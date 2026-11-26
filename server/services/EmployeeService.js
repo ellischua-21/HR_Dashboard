@@ -76,11 +76,18 @@ async function listEmployees(req, params = {}) {
 
 async function getEmployee(req, recordId) {
   const user = await requireEmployeeAccess(req, 'emp.read');
+  if (
+    typeof recordId !== 'string' ||
+    !recordId.trim() ||
+    recordId.trim().length > 20
+  )
+    throw httpError('Choose a valid employee record.', 400);
+  recordId = recordId.trim();
   const [rows] = await pool.execute(
     'SELECT * FROM employees WHERE record_id = ? LIMIT 1',
     [recordId]
   );
-  if (!rows.length) throw new Error('Employee not found.');
+  if (!rows.length) throw httpError('Employee not found.', 404);
   const employee = normalizeEmployee(rows[0]);
   await logAudit(
     user.email,

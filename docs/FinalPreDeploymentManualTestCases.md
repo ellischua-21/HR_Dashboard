@@ -1,8 +1,8 @@
 # Final Pre-Deployment Manual Test Cases
 
-**Execute one case, record the result, then continue.** See the [main plan](FinalPreDeploymentManualTestingPlan.md) for roster aliases, fixtures, permissions, API replay instructions and release gates. Use the [results CSV](FinalPreDeploymentManualTestResults.csv) to track execution.
+**Execute one case, record the result, then continue.** See the [main plan](FinalPreDeploymentManualTestingPlan.md) for roster aliases, fixtures, permissions, API replay instructions and release gates. Case results are mirrored below; detailed run notes and evidence are in the [results CSV](FinalPreDeploymentManualTestResults.csv).
 
-Prepared 11/13/2026; reviewed 11/23/2026 against application commit `5056004`. 190 cases. This revision updates procedures only; no manual case was executed or marked Pass. Previously recorded results/evidence are preserved; retest changed requirements. QA-only actions must not mutate imported real employee records.
+Prepared 11/13/2026; procedures reviewed 11/23/2026 against application commit `5056004`. 190 cases. These labels show the latest verified case outcome as of 11/26/2026; the results CSV preserves original execution results and records retests separately. Partial runs remain Not Tested. QA-only actions must not mutate imported real employee records.
 
 Execution Scope separates live observation of business records from QA-only work. In mixed cases, perform only observational steps that fit existing data on the imported database; execute mutations, fixture creation and fault/security variants in QA. A live subset is not a full-case Pass. Every listed variant is required for complete sign-off. Preserve per-variant results in Notes / Evidence. “Reopen” means close the view and reload it through the named menu or Refresh; use a full page reload if necessary. “QA replay” means the credential-isolated API recipe in the main plan; never carry a privileged session cookie into an unauthorized-role test.
 
@@ -52,7 +52,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Read-only navigation creates no employee or account records.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -76,7 +77,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No partial form or employee save occurs.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -100,7 +102,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Accounts retain their own queues; navigating does not change stored business states.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -172,7 +175,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Cancelled actions create no employee, form, archive or decision change.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -246,7 +250,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No duplicate identity or account is created; employee data is read from the linked employee.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -270,7 +275,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Rejected request removal does not delete its employee; approved account remains unchanged.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -294,7 +300,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No placeholder employee is generated; ambiguous identities remain unrepaired by login.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -342,7 +349,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No protected mutation succeeds after logout; response contains no employee or document payload.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -390,7 +398,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Only the authorized fixture alteration exists; no extra grants appear.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -414,7 +423,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** ACCOUNT_PASSWORD_CHANGED audit exists; stored hash changes; no plaintext password in responses or audit details.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -438,7 +448,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Rejected attempts do not change the hash; capture no actual passwords in evidence.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -462,7 +473,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No other account hash changes; evidence redacts request passwords.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -489,7 +501,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One employee identity; HR leaves one account_requests row and no login; ADMIN leaves one user_roles row and no pending request. Employee and account audit events commit together. An account/audit failure rolls back all related writes.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -513,7 +526,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Invalid requests save neither employee nor pending account.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -537,7 +551,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** JSON uses supported columns only, at most 20 rows per section and 200 characters per cell; excess direct-API data is bounded rather than assumed rejected.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -563,7 +578,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Read-only operations preserve employee count and values.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Fail
+
+**Retest (11/26/2026):** Targeted mobile-layout fix passed in real Chrome at 375/768/1440 CSS px. At 375 px, Account Status and No. stayed frozen, Name and Employee Number scrolled, 230 px remained for later columns, and headers aligned with body cells. The full case remains Fail because its search, filter, sort, and account-status data variants were not rerun.
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -587,7 +605,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Same record_id and created metadata; modified metadata and UPDATE field list change once.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -611,7 +630,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Existing profiles and credentials are unchanged; exactly one final valid registration appears.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -635,7 +655,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No second nonblank identity is committed; no historic attribution changes.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -659,7 +680,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Existing logins, reviewer assignments, signatures and pending requests keep their original identity.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -683,7 +705,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** record_status becomes Archived; no employee or historical form/case deletion; ARCHIVE audit recorded.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -707,7 +730,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Stored text obeys existing sanitization; export does not execute a spreadsheet formula.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -731,7 +755,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No second profile or stale old-account details; calculated age follows birthday.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -755,7 +780,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Neither employee nor request nor success audit remains committed; a later valid retry can use the number/email.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -779,7 +805,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No automatic deletion of account/history; status change is distinct from record_status archive.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -806,7 +833,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No landline_no or duplicate account; optional values persist without changing unrelated fields.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
+**Result:** Pass
+
 **Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -834,7 +862,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Edits retain record_id; new entries do not overwrite the previous employee or leak previous passwords/reviewers.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
+**Result:** Pass
+
 **Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -862,7 +891,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Employee count and counter are unchanged by preview.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -886,7 +916,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One new employee per committed valid row; imported metadata and bulk CREATE audit; invalid rows absent.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -910,7 +941,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No duplicate nonblank email or employee number; two valid blank-email employees may exist.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -934,7 +966,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Exactly one owner per duplicate identity; partial success is accurately reported, never represented as atomic full-file rollback.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -958,7 +991,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No one-day date shift or unintended field mapping; errors identify original source rows.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Fail
+
+**Retest (11/26/2026):** Targeted import fix passed. Quoted and unquoted CSV values `00090228`/`00090229` survived preview and API payload; valid `00090228` was imported and read back unchanged. Impossible `02/29/2025`, `04/31/2025`, and `2025-02-30` dates were rejected in preview and direct API validation; valid leap/ISO and XLSX Date cells normalized without shifting. Mixed-case/unknown lookup variants remain incomplete, so the full case remains Fail.
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -982,7 +1018,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No changes from invalid inputs; successful retry imports only the selected file.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass (Retested 11/26/2026)
+
+**Retest:** Header-only/corrupt files cleared prior rows and disabled Import; a missing required First Name mapping failed validation; optional Employee Number mapping remained valid. After invalid files, only the newly selected valid synthetic file imported. A paused stale-validation response and a file change during confirmation did not restore eligibility or send an import request.
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1006,7 +1045,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Failed library load creates no import records.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1057,7 +1097,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Commit only the intended first import. Keep the source-to-generated-ID manifest in protected QA evidence; do not reimport the completed real workbook to test this.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
+**Result:** Pass
+
 **Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1084,7 +1125,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Requests disappear only on approval; user_roles has correct role/reviewer and ACCOUNT_APPROVED audits; no password appears in payloads.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1108,7 +1150,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One ACCOUNT_REJECTED event; employee remains; no newly active account.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1134,7 +1177,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Only saved assignments change; HEAD_ASSIGNED audit for each saved assignment.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1158,7 +1202,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** All assignments in a failed batch retain their previous values; no success audit committed.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1182,7 +1227,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Same form/task identity and earned time; previous approval signatures/history retained; old HEAD owner released.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1206,7 +1252,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Head HR flag, form route, task owner and audit remain unchanged after failed save.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1232,7 +1279,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** INCIDENT_WORKFLOW_CONFIG_UPDATED records counts and selected/cleared status, without policy or copied employee details.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1257,7 +1305,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Existing map and manager remain unchanged after failure; verify the intended departments and eligible reviewers were actually configured.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1281,7 +1330,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Historical documents/attribution unchanged; record any stranded old reviewer as an operational blocker.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1331,7 +1381,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Exactly one employee identity remains; the request and approval are audited. Failed account requests roll back the accompanying employee edit.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1358,7 +1409,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** lookup_values and LOOKUP_ADDED audit match successful changes. Use QA-only names because no general delete-choice UI exists.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
+**Result:** Pass
+
 **Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1386,7 +1438,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Only valid selected identities save. Passwords stay out of previews/logs; failed combined updates roll back; repeated entry creates no duplicate search handlers.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
+**Result:** Pass
+
 **Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1413,7 +1466,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Profile response excludes supporting-document field; no third-party employee data.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1537,7 +1591,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** ATD serial and stored particulars/amount agree; approval records authorization only, no payroll deduction engine is established.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1585,7 +1640,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** TRV reference, destination and canonical datetime values persist; no travel-booking operation is assumed.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1609,7 +1665,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** OT serial and exact requested hours persist; no scanner or payroll overtime is generated.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1657,7 +1714,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One property form, no separate inventory/asset custody engine assumed; final APPROVED state has no fabricated HEAD signature.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1681,7 +1739,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Rejected requests leave no NAC form; accepted quantity is exact.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1705,7 +1764,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No invalid form saved; valid signature is attached to the correct account and serial.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1730,7 +1790,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Saved reviewer/stage match each route; no self-review or additional invented approval stage.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1754,7 +1815,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Failed ordinary submission creates no pending form or serial assignment.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1778,7 +1840,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Same form ID/control number; updated form payload and edit audit; no duplicate form.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1802,7 +1865,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** All rejected edits preserve payload, signature, reviewer, status and serial.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1852,7 +1916,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** FORM_REVIEWED and task completion commit with status; no fabricated signature for signature-free templates.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1876,7 +1941,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One final decision each; no paid leave deduction; audit and task completion where applicable.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1924,7 +1990,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One decision, one final audit/task completion and at most one leave deduction.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -1972,7 +2039,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No rewrite of historical control number, signer email or approval attribution.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2050,7 +2118,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** WITHOUT_PAY approval creates no SL/VL deduction.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2074,7 +2143,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Invalid requests save no form; accepted dates/days are exact.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2098,7 +2168,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Ineligible balances are zero; old ledger rows are preserved.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2122,7 +2193,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One annual grant per type/year and one -1.5 deduction linked to form; approval/task/audit agree.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2146,7 +2218,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One final deduction; losing form remains pending and its approval/audit/task changes roll back.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2170,7 +2243,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No new deduction or completed task; prior approved history remains.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2194,7 +2268,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Separate deductions match each year/type; no carryover between years.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2218,7 +2293,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No duplicate grants/deductions or partially committed approval.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2242,7 +2318,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Applicant payload, calculated balances and identity remain intact; SIL text is not an automatic allowance ledger.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2266,7 +2343,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** EMPLOYEE_REGULARIZED once; regularized_on is six-month date; job transaction is consistent.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2646,7 +2724,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Dashboard excludes archived rows; active means Regular/Probationary/Contractual, distinct from archive status.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2670,7 +2749,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No inferred missing-data repair or employee edits.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2694,7 +2774,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Read-only; no payroll, scheduling or other unimplemented report inferred.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2766,7 +2847,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No fabricated separation history or hidden dataset in HR response.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2790,7 +2872,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Configuration events contain counts rather than employee/policy copies; passwords, tokens and file bodies absent.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2814,7 +2897,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No unrelated sensitive payload on denial; counts/exports match and no data changes.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2840,7 +2924,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One announcement and ANNOUNCEMENT_CREATED audit on successful path; no update/delete workflow assumed.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2864,7 +2949,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One announcement_views pair per account/announcement; message retained.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2961,7 +3047,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Only own notification viewed_at changes; internal HR details absent from unauthorized responses.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3035,7 +3122,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Denied filing creates no group, serial or file.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3083,7 +3171,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Invalid grouped request rolls back every report rather than leaving a partial group.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3107,7 +3196,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Rejected filing leaves no orphan group/evidence; intended route persisted on successful report.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3131,7 +3221,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** assigned_head_email written once; one successful claim activity; no initial HR ownership/time.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3155,7 +3246,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Reporter attribution preserved; no HR self-review ownership.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3179,7 +3271,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Request PENDING→RESPONDED once; response evidence tied to request; restricted text/file not exposed to other participants.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3203,7 +3296,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Immutable issued document snapshot/version and issuer signature; response deadline is set immediately to the Manila issuance date plus five calendar days.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3227,7 +3321,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No leaked unissued notice/file content in successful unauthorized response or print.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3251,7 +3346,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Closure activity/reason retained; no disciplinary history row or HR task added.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3299,7 +3395,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Draft cleared; submitted statement/signature/version snapshot retained; evidence preserved without unintended duplicate uploads.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3323,7 +3420,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No receipt/deadline/explanation/task or success audit changes from denied actions.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3347,7 +3445,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One PENDING extension; original deadline preserved while awaiting review.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3371,7 +3470,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Approved/rejected extension keeps old/new deadline, days, reviewer/time/reason; no HR task prematurely started.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3421,7 +3521,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One task identity/owner; no HR time charged to HEAD/employee phase.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3445,7 +3546,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Responses immutable and tied to distinct requests; request completion and task pause/resume consistent.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3469,7 +3571,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Hearing details, completion time/remarks and task history retained.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3493,7 +3596,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No disciplinary entry before issuance; recommendation captures matrix, counts and reviewer.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3517,7 +3621,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Evaluation and decision retained without disciplinary row.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3541,7 +3646,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Invalid attempt leaves assessment phase/approval unchanged; valid send creates one approved-version candidate, not final decision.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3565,7 +3671,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Earlier management review snapshot remains; no approval timestamp or final decision from returned review.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3589,7 +3696,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Matching approval/review version; one evaluation/decision and at most one disciplinary row; signature-free Management record names approver/time.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3613,7 +3721,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Old snapshots retained; latest approval version matches latest assessment.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3637,7 +3746,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No second stale disciplinary row; approved snapshots remain historically unchanged.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3661,7 +3771,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Closure time/reason, decision, disciplinary history and task earnings preserved; no duplicate closure.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3685,7 +3796,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No mutation or unrelated case payload.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Fail
+
+**Retest (11/26/2026):** Targeted Escape fix passed with a native Chrome Escape event as STAFF: suggestions closed, focus and query remained, and no clearing input event fired. The full case remains Fail because other selector/keyboard variants were not rerun.
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3733,7 +3847,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Neither JSON, printable document, filename nor file body leaks forbidden sections; record metadata leaks separately.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3757,7 +3872,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Invalid operation rolls back; successful evidence uses safe attachment names, nosniff and private no-store headers.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Fail
+
+**Retest (11/26/2026):** Upload-capacity fix passed on the isolated QA database. Exact 8 MiB uploaded and downloaded with a matching SHA-256; 8 MiB + 1 byte was rejected without changing files/revision. An exact 18 MiB group succeeded; 18 MiB + 1 byte was rejected without changes. Prior 10/11-file results remain recorded and were not repeated. The full case remains Fail because not all supported MIME-family variants were exercised.
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3855,7 +3973,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No pending allegation converted into disciplinary history by reading.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3879,7 +3998,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No unrelated employee violation payload in denied responses.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3903,7 +4023,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One INCIDENT_MATRIX_UPDATED event with row count; saved matrix matches displayed rows.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3927,7 +4048,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Failed save preserves original matrix and audit; no guessed disciplinary action.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3951,7 +4073,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Stored snapshots, prior corrective actions and approval versions unchanged.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -3977,7 +4100,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One task identity and successful claim event; no duplicate earnings.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4001,7 +4125,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Previous owner retains credited time/history; HR_TASK_REASSIGNED audit and ownership agree.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4025,7 +4150,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Denied attempts preserve owner/time and disclose no expanded case data.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4073,7 +4199,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Total equals recorded reviewers’ shares; histories retain reasons and pause/resume events.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4097,7 +4224,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Historical completions not assigned invented timing; no data mutations from analytics.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4121,7 +4249,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Fixture task state/owners unchanged; reconcile total minus unassigned with owned unfinished count.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4145,7 +4274,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No duplicate ownership rows attributed as separate incident reviews; closed historical work retained.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4169,7 +4299,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No permission grants, task changes or manufactured target statistics.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4193,7 +4324,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No restricted case payload or mutation; permitted aggregate/reference information is distinguished from confidential content.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass (Retested 11/26/2026)
+
+**Retest:** Unrelated ADMIN task/history access was redacted in the performance API/UI; direct incident history returned 403 and View/History controls were absent. The assigned ADMIN Head and designated management reviewer retained access; ordinary FORM history still returned 200. No data changed.
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4219,7 +4353,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No unauthorized rows/files or committed changes; ACCESS_DENIED audit where permission middleware records it.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4243,7 +4378,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Do not save secret-bearing response bodies if a failure occurs; redact and stop using real data.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4267,7 +4403,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No mutation from rejected malformed requests; record unexpected 500s as error-handling defects.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass (Retested 11/26/2026)
+
+**Retest:** Negative, object, array, null, missing, blank, and oversized employee IDs returned 400; a valid-shaped absent ID returned 404; a permitted existing employee returned 200; unauthorized access remained 403. Invalid reads created no `VIEW_SENSITIVE` audit rows. Previously passing method/search/sort variants remain recorded in the original execution.
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4413,7 +4552,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Compare record counts/keys/snapshots/ledger and task earnings; planned obsolete-column/table removal reviewed separately before production restart.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4485,7 +4625,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No writes before failed lock; subsequent pooled connection not left holding lock; one successful employee/request.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4535,7 +4676,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One employee, one approved account, one form and one final review; imports/credentials/historical identity not overwritten.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4559,7 +4701,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One form/task identity, one deduction; prior owner credit retained; no balance change from transfer itself.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4607,7 +4750,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No disciplinary rows for either; task completion only on the explained HR-workflow report.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Result:** Pass
+
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -4681,7 +4825,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One employee/intended account/link per variant; real imported records, credentials, roles and links remain unchanged.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
+**Result:** Blocked
+
 **Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 

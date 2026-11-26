@@ -1786,6 +1786,10 @@ legend {
     --employee-name-width: 136px;
     --employee-number-width: 96px;
   }
+  .tablewrap.employee-list-with-status > table tr > :nth-child(n + 2):nth-child(-n + 3) {
+    position: static;
+    box-shadow: none;
+  }
 }
 @media print {
   .tablewrap.employee-list-with-status > table tr > :nth-child(-n + 3) {

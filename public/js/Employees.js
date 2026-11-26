@@ -4,6 +4,8 @@ let META = null,
   CUR = null,
   IMP = null,
   HEAD_OPTIONS = [];
+let importVersion = 0;
+let validatedImport = null;
 let registrationReviewerSearch = null;
 let registrationSecondarySearch = null;
 window.addEventListener('employee-options-changed', () => { META = null; });
@@ -841,23 +843,50 @@ $('i_tpl').onclick = guard(async () => {
       .join(',') + '\n'
   );
 });
+function resetImportSelection() {
+  importVersion++;
+  IMP = null;
+  validatedImport = null;
+  $('i_map').replaceChildren();
+  $('i_map').hidden = true;
+  $('i_act').hidden = true;
+  $('i_commit').disabled = true;
+  $('i_result').replaceChildren();
+  return importVersion;
+}
+$('i_map').addEventListener('change', () => {
+  importVersion++;
+  validatedImport = null;
+  $('i_commit').disabled = true;
+  $('i_result').replaceChildren();
+});
 $('i_file').onchange = guard(async (e) => {
-  const file = e.target.files[0];
+  const version = resetImportSelection();
+  const file = e.target.files?.[0];
   if (!file) return;
-  META = await api('getFormMeta');
-  await loadXlsx();
-  const wb = XLSX.read(await file.arrayBuffer(), {
-    type: 'array',
-    cellDates: true
-  });
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {
-    header: 1,
-    raw: true,
-    defval: '',
-    blankrows: false
-  });
-  if (rows.length < 2) throw new Error('The file has no data rows.');
-  IMP = { head: rows[0].map(String), data: rows.slice(1) };
+  try {
+    META = await api('getFormMeta');
+    await loadXlsx();
+    const fileData = await file.arrayBuffer();
+    if (version !== importVersion) return;
+    const wb = XLSX.read(fileData, {
+      type: 'array',
+      raw: true,
+      cellDates: true
+    });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {
+      header: 1,
+      raw: true,
+      defval: '',
+      blankrows: false
+    });
+    if (version !== importVersion) return;
+    if (rows.length < 2) throw new Error('The file has no data rows.');
+    IMP = { head: rows[0].map(String), data: rows.slice(1) };
+  } catch (error) {
+    if (version !== importVersion) return;
+    throw error;
+  }
   const m = $('i_map');
   m.innerHTML = '';
   const t = el('table'),
@@ -913,18 +942,18 @@ $('i_file').onchange = guard(async (e) => {
   $('i_result').innerHTML = '';
 });
 const isoDate = (v) => {
-  if (v instanceof Date)
-    return (
+  if (v instanceof Date) {
+    const date =
       v.getFullYear() +
       '-' +
       String(v.getMonth() + 1).padStart(2, '0') +
       '-' +
-      String(v.getDate()).padStart(2, '0')
-    );
+      String(v.getDate()).padStart(2, '0');
+    return DateUtils.isValidDate(date) ? date : 'Invalid date';
+  }
   const s = String(v ?? '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const d = new Date(s);
-  return s && !isNaN(d) ? isoDate(d) : s;
+  if (!s) return '';
+  return DateUtils.parseInput(s, 'date') || s;
 };
 function buildRecords() {
   const map = {};
@@ -947,15 +976,25 @@ function buildRecords() {
   });
 }
 async function runImport(commit) {
-  const recs = buildRecords(),
-    res = { total: 0, valid: 0, imported: 0, errors: [] };
+  const version = importVersion;
+  if (!IMP) throw new Error('Choose and load an employee file first.');
+  if (commit && validatedImport?.version !== version)
+    throw new Error('The file or column mapping changed. Validate it again.');
+  if (!commit) {
+    validatedImport = null;
+    $('i_commit').disabled = true;
+  }
+  const recs = commit ? validatedImport.records : buildRecords();
+  const res = { total: 0, valid: 0, imported: 0, errors: [] };
   for (let i = 0; i < recs.length; i += 300) {
     const r = await api('importEmployees', recs.slice(i, i + 300), commit);
+    if (!commit && version !== importVersion) return;
     res.total += r.total;
     res.valid += r.valid;
     res.imported += r.imported;
     res.errors = res.errors.concat(r.errors);
   }
+  if (!commit && version !== importVersion) return;
   const box = $('i_result');
   box.innerHTML = '';
   const summary =
@@ -980,11 +1019,18 @@ async function runImport(commit) {
           .join('\n')
     );
   } else AppFeedback.success(summary);
+  if (!commit && res.valid > 0) validatedImport = { version, records: recs };
+  if (commit) validatedImport = null;
   $('i_commit').disabled = commit || res.valid === 0;
   if (commit) loadEmployees();
 }
 $('i_validate').onclick = guard(() => runImport(false));
 $('i_commit').onclick = guard(async () => {
+  const version = importVersion;
+  if (validatedImport?.version !== version) {
+    $('i_commit').disabled = true;
+    return;
+  }
   if (
     await window.appConfirm(
       'Import all valid rows now? Rows with errors will be skipped.',
@@ -993,6 +1039,11 @@ $('i_commit').onclick = guard(async () => {
         confirmText: 'Import'
       }
     )
-  )
+  ) {
+    if (version !== importVersion || validatedImport?.version !== version) {
+      $('i_commit').disabled = true;
+      throw new Error('The file or column mapping changed. Validate it again.');
+    }
     await runImport(true);
+  }
 });

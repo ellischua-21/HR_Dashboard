@@ -11242,5 +11242,171 @@
       "tablesChecked": 54,
       "changedTables": 0
     }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "EMP-04",
+    "passed": true,
+    "detail": {
+      "variant": "targeted-mobile-layout-retest",
+      "defect": "QA-20261125-01",
+      "checks": [
+        {
+          "width": 375,
+          "frozen": [
+            "Account Status",
+            "No."
+          ],
+          "scrollable": [
+            "Name of Employee",
+            "Employee Number"
+          ],
+          "visibleWidth": 230,
+          "aligned": true
+        },
+        {
+          "width": 768,
+          "fourIdentityColumnsFrozen": true,
+          "aligned": true
+        },
+        {
+          "width": 1440,
+          "fourIdentityColumnsFrozen": true,
+          "aligned": true
+        }
+      ],
+      "fullCase": "incomplete; remaining search/filter/sort/account-status variants were not retested"
+    }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "SEC-03",
+    "passed": true,
+    "detail": {
+      "variant": "full-case-retest",
+      "defect": "QA-20261125-02",
+      "invalidArgumentStatuses": {
+        "negative": 400,
+        "object": 400,
+        "array": 400,
+        "null": 400,
+        "missing": 400,
+        "blank": 400,
+        "oversized": 400
+      },
+      "validAbsentStatus": 404,
+      "permittedExistingStatus": 200,
+      "unauthorizedStatus": 403,
+      "invalidReadSuccessAuditCountUnchanged": true,
+      "fullCase": "passed"
+    }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "IMP-05",
+    "passed": true,
+    "detail": {
+      "variant": "import-integrity-retest",
+      "defects": [
+        "QA-20261125-03",
+        "QA-20261125-04"
+      ],
+      "quotedAndUnquotedCsvNumbersPreserved": true,
+      "syntheticNumber": "00090228",
+      "apiPayloadAndDatabasePreserved": true,
+      "invalidDatesRejected": [
+        "02/29/2025",
+        "04/31/2025",
+        "2025-02-30"
+      ],
+      "validLeapIso": "2024-02-29",
+      "validIso": "1990-01-15",
+      "optionalTransferDateBlankValid": true,
+      "xlsxNumericCellPreservedAsNumeric": true,
+      "xlsxDateCellsNormalizedWithoutShift": true,
+      "previewNoWrite": true,
+      "fullCase": "incomplete; lookup variants remain"
+    }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "IMP-06",
+    "passed": true,
+    "detail": {
+      "variant": "stale-import-full-case-retest",
+      "defect": "QA-20261125-05",
+      "headerOnlyAndCorruptResetPriorData": true,
+      "missingRequiredNameMappingRejected": true,
+      "optionalEmployeeNumberMappingValid": true,
+      "delayedValidationDidNotRestoreCommit": true,
+      "confirmationFileChangeSentNoImport": true,
+      "validRetryImportedOnlySelectedSyntheticFile": true,
+      "fullCase": "passed"
+    }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "TASK-10",
+    "passed": true,
+    "detail": {
+      "variant": "restricted-history-full-case-retest",
+      "defect": "QA-20261125-06",
+      "unrelatedAdminTaskAndAssignmentRedacted": true,
+      "unrelatedHistoryStatus": 403,
+      "historyControlsHidden": true,
+      "assignedAdminHeadHistoryStatus": 200,
+      "managementReviewerHistoryStatus": 200,
+      "formHistoryStatus": 200,
+      "fullCase": "passed"
+    }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "INC-32",
+    "passed": true,
+    "detail": {
+      "variant": "upload-capacity-retest",
+      "defect": "QA-20261125-07",
+      "database": "hr_dashboard_test",
+      "mysqlGlobalAndSessionMaxAllowedPacket": 33554432,
+      "express25MbBodyAccepted18MiBGroup": true,
+      "eightMiBUploadStatus": 200,
+      "eightMiBDownloadSha256Matched": true,
+      "eightMiBPlusOneStatus": 400,
+      "rejectedPerFileRevisionAndFilesUnchanged": true,
+      "eighteenMiBGroupStatus": 200,
+      "eighteenMiBPlusOneStatus": 400,
+      "rejectedGroupRevisionAndFilesUnchanged": true,
+      "fullCase": "incomplete; remaining MIME-family variants were not exercised"
+    }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "variant": "native-staff-escape-retest",
+      "defect": "QA-20261126-08",
+      "actualChromeKeyEvent": true,
+      "role": "STAFF",
+      "suggestionsClosed": true,
+      "focusAndQueryPreserved": true,
+      "nativeClearingInputEvent": false,
+      "fullCase": "incomplete; other selector/keyboard variants remain"
+    }
+  },
+  {
+    "time": "2026-11-26T07:36:48.783Z",
+    "id": "ENV-UPLOAD",
+    "passed": true,
+    "detail": {
+      "variant": "isolated-qa-environment",
+      "database": "hr_dashboard_test",
+      "myIniMysqldMaxAllowedPacket": "32M",
+      "effectiveGlobalAndNewSessionBytes": 33554432,
+      "mysqlRestarted": true,
+      "apiRestartedAndCurrentSourceLoaded": true,
+      "originalDatabaseNotSelected": true
+    }
   }
 ]

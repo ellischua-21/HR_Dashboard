@@ -1,10 +1,22 @@
-# Manual QA execution — 11/25/2026
+# Manual QA execution and fix retest — 11/25–26/2026
 
-**Overall verdict: REQUEST REVISION. Priority testing resumed on 11/26/2026; this batch is saved. Application fixes still require separate approval. Remaining partial/prerequisite-dependent cases are not passed.**
+**Overall verdict: REQUEST REVISION.** The user approved and all eight fixes were implemented and targeted-retested on 11/26/2026. Latest case status is **126 Pass, 4 Fail, 1 Blocked, 59 Not Tested** (130 finished of 190). The four remaining failed cases are incomplete full-case runs; their specific reported defects passed retest. This is not a launch-readiness claim.
 
-The [results CSV](../../FinalPreDeploymentManualTestResults.csv) is the case-level record. At the latest saved checkpoint: **123 Pass, 7 Fail, 1 Blocked, 59 Not Tested** across 190 cases. Not Tested includes partially executed cases; it does not mean every variant was untouched. Partial executions remain Not Tested or Blocked. A demonstrated defect makes its case Fail even if other variants remain unfinished. [Observations](observations.json) contain sanitized per-variant observations, distinguishing real browser actions, live API requests and SQL checks. Counts are checkpoints, not completion percentages.
+The [results CSV](../../FinalPreDeploymentManualTestResults.csv) preserves each original `Result` and records retests separately. The pre-fix checkpoint was **123 Pass, 7 Fail, 1 Blocked, 59 Not Tested**. Three previously failed cases now pass in full: **SEC-03, TASK-10 and IMP-06**. The other four affected cases remain Fail because the entire case was not rerun. [Observations](observations.json) records sanitized real-browser, API and SQL evidence.
 
-## Resumed priority checkpoint ? 11/26/2026
+## Approved fixes and targeted retests — 11/26/2026
+
+- All eight findings passed their specific retests: restricted task-history access, employee-ID errors, CSV leading-zero preservation, impossible-date rejection, stale-import invalidation, MySQL upload capacity, mobile frozen columns and native Escape handling.
+- Full-case retests passed for **SEC-03, TASK-10 and IMP-06**. **EMP-04, IMP-05, INC-29 and INC-32 remain Fail** because remaining search/filter/sort, lookup, selector/keyboard and attachment-family variants are incomplete. Their defect-specific checks passed; they are not counted as full-case passes.
+- The API returned 400/404/403/200 for invalid, absent, unauthorized and permitted employee IDs as expected. Restricted ADMIN task history returned 403; an assigned ADMIN Head, the management reviewer and ordinary FORM history remained accessible. Real Chrome verified the restricted UI controls are hidden.
+- Actual Chrome import checks preserved quoted and unquoted leading zeros through the API and database; impossible leap-day, April 31 and invalid ISO dates failed validation. Valid CSV and XLSX date cells remained correct. Stale files, mappings, delayed validation and file changes during confirmation did not restore commit eligibility. A valid retry imported only the selected synthetic row.
+- The test-only MySQL setting in `C:\xampp\mysql\bin\my.ini` now sets `[mysqld] max_allowed_packet=32M`; global and new-session values were verified at 33,554,432 bytes. The real API accepted an 18 MiB JSON/base64 group, uploaded/downloaded an exact 8 MiB file with a matching SHA-256, and rejected 8 MiB + 1 byte and 18 MiB + 1 byte without changing attachments or revisions. MySQL and the Node API were restarted; the API now serves the changed source.
+- Retest mutations were limited to `hr_dashboard_test`: two synthetic employee rows (including `00090228`) and four synthetic incident evidence files remain there. The launch database was not selected. The four evidence files were added to existing synthetic QA incidents; the API's current database guard and SQL readback confirmed the test database.
+- `npm.cmd run check` and `git diff --check` pass. The focused Node run reports **30 passed, 1 failed**; the known failure is the startup mock that only permits `employees`/`user_roles` table creation and rejects the existing `attendance_employee_links` schema. The broader focused selection reports **39 passed, 4 failed**; its three additional `CleanupRegression.test.js` failures are unrelated expectation mismatches (stale report column, permission expectation and obsolete lookup fixture). No tests or assertions were changed.
+
+**Remaining:** the four full cases above, 59 Not Tested, one Blocked case and the documented launch-perimeter/provider/clock fixtures remain outside this fix batch. No new application fix is pending approval.
+
+## Original resumed priority checkpoint — before fix approval, 11/26/2026
 
 **Finished: 130/190 cases (123 passed, 7 failed).** This batch adds 15 passed cases and one failed case to the paused checkpoint. Eight confirmed findings now span seven failed cases; two findings were established in this batch. Partial cases remain Not Tested. The full priority plan is not complete; no fixes were made and Netlify remains cancelled.
 
@@ -19,9 +31,9 @@ Completed cases: **EMP-01, LEAVE-01, LEAVE-02, LEAVE-08, LEAVE-09, REPORT-03, RE
 
 The account-switch privacy attempt did **not** complete: global network throttling delayed startup assets after logout, causing the loader recovery screen before the harness could finish STAFF login. This is a harness limitation, not proof of a stale-data leak or a pass. Throttling was reset. A request-specific delay is needed if this variant is resumed. A prior safe same-browser own-profile switch remains recorded separately. Temporary scripts also corrected the employee search selector, leave template/fixture choice, current History-to-Track route and nested Management response assumption; completed mutations were not rerun to repair assertions.
 
-The user-facing app, dependencies, test suite and configuration files are unchanged. Apache/MySQL and the QA API were restarted because they were stopped; the isolated headless Chrome profile was relaunched. All54 original launch-database table checksums matched at the resumed integrity checkpoint. QA state now contains an additional unpaid leave approval, cross-year rollback fixtures, a saved-HR incident and one completed browser-race form; this remains a test dataset. Private credentials, logs, PDFs and raw browser artifacts stay outside the repository.
+At this earlier checkpoint, the user-facing app, test suite, dependencies and configuration had not yet been changed. Apache/MySQL and the QA API were restarted because they were stopped; the isolated headless Chrome profile was relaunched. All 54 original launch-database table checksums matched at that integrity checkpoint. QA state then contained an additional unpaid leave approval, cross-year rollback fixtures, a saved-HR incident and one completed browser-race form; it remains a test dataset. Private credentials, logs, PDFs and raw browser artifacts stay outside the repository.
 
-**Resume from the CSV/private case results, not old batch scripts.** Remaining attachment work starts after a reviewed fix or an explicitly approved test-environment setting change; do not rerun the successful ten-file upload. No automatic continuation or application fix is scheduled. Review the findings before approving fixes.
+This section records the pre-fix checkpoint only. The later implementation and retest disposition is recorded above. The successful ten-file upload was not repeated.
 
 ## Independent assessment
 
@@ -50,13 +62,13 @@ Announcement publishing and mandatory acknowledgment passed in Chrome for STAFF,
 | QA-20261125-05 | High / High | Selecting an invalid new file must invalidate prior import state; header-only upload errors but retains prior rows and enabled Import. Confirming imports the old file. | IMP-06: valid synthetic file → Validate → select header-only file → Import → confirm. One `QA25-STALE-IMPORT` row proves the stale write. `Employees.js` file-change handler does not clear prior state before a read failure. |
 | QA-20261125-06 | High / High | Restricted incident identity must remain hidden from an unrelated ADMIN. The overview redacts it and direct case access returns 403, but task history returns the reported employee's name/email as the REGISTERED event actor. | TASK-10: ADMIN-U obtains the redacted task ID from HR Performance, then POSTs `/api/getReviewTaskHistory`. HTTP 200 exposes actor identity associated with that restricted incident. Reproduced on synthetic case 2 only. `PerformanceService.history` checks ADMIN permission without checking case scope or redacting actor identities. |
 
-No application fix or established-test modification has been made. These six findings require correction and focused retest before accepting the affected functionality.
+At this original checkpoint, no application fix or established-test modification had been made. The findings below are the original reproduced failures; their implementation and retest outcomes are recorded at the top of this report.
 
-## Current testing scope and remaining checks
+## Broader testing scope and remaining checks
 
 The user cancelled Netlify deployment, paused the broad run, then authorized a narrower priority-first continuation. Do not work through all 190 cases mechanically. Defer cosmetic repetition, exhaustive filter combinations and repeated browser variants where existing evidence already covers the same rule. Deferred cases remain Not Tested; obvious behavior is not a passing result.
 
-Finish bounded batches covering unauthorized access/confidentiality, irreversible data or balance changes, and the essential employee-to-reviewer-to-HR and incident-to-decision paths. Reuse existing fixtures and observations. Do not repeat passed cases unless a change or conflicting result justifies it. Application fixes, including the six confirmed defects, require the user's approval after the priority testing checkpoint.
+The user authorized this bounded fix batch after priority testing. It is complete. Continue only with the user's next testing direction; preserve the incomplete case statuses and reuse existing fixtures rather than rerunning passed mutations.
 
 The latest bounded batch completed ACC-04: eight invalid reviewer variants and unauthorized HR replay, followed by an actual Chrome reload comparing both reviewer slots for 25 synthetic accounts with SQL. No assignments or success-audit counts changed. SEC-07 remains partial: three invalid logins returned 401 without session cookies, and unapproved-origin preflight/direct HTTP requests returned no credentialed CORS headers. A direct authenticated HTTP read still executes server-side; this does not prove browser cross-origin mutation protection or a launch perimeter. No deployment target is currently selected.
 
@@ -83,7 +95,7 @@ Two harness assumptions were corrected without application changes: the ledger c
 - **INC-13 passed:** actual employee browser explanation submission after notification acknowledgment; one shared acknowledgment signature, one receipt/explanation, unchanged deadline and immutable submission. Earlier saved-receipt/draft-attachment API evidence supplies the complementary variant.
 - **INC-31 passed:** raw payload checks for reported employee, filer, other participant, assigned HEAD, two HR reviewers and Management, plus the stored assigned ADMIN. Actual Chrome document tabs preserve filer/reported/HR boundaries. Other-recipient private request text, response and attachment filenames/bytes remain inaccessible. An unsubmitted draft was visible only to its author.
 - **SEC-04 and INC-35 remain partial:** current evidence bytes, safe download headers, signed-out/unrelated denials, private recipient-file isolation, adversarial Unicode/quote/path/control-character names and direct case/version denials passed. Legacy attachment/mutation variants were deferred rather than claimed complete.
-- Existing QA case 8 progressed to HR-owned review with two answered information requests and two private synthetic attachments. No new incident or production code change was needed. All 54 original launch-database table checksums still match. No new defect was confirmed; the six recorded defects remain open.
+- At that earlier checkpoint, existing QA case 8 had progressed to HR-owned review with two answered information requests and two private synthetic attachments. No new defect had been confirmed; the original findings remained open at that time.
 
 ## Adversarial checks
 
@@ -91,7 +103,7 @@ Executed negative role replays; prototype/unknown API names; malformed input and
 
 ## Regression assessment
 
-Production code, tests, dependencies and configuration files are unchanged. The existing three uncommitted documentation files were preserved. This run adds QA evidence and updates only execution results/documentation. No automated suite pass is substituted for manual-case evidence.
+Production code and the local MySQL setting changed only within the approved eight-fix scope. No tests, expectations or dependencies changed. README and QA records were updated, and existing uncommitted documentation work was preserved. Live browser/API/SQL retests are recorded separately from automated checks; the known automated failures above remain visible.
 
 ## Verification limitations and harness corrections
 
@@ -105,4 +117,4 @@ An assigned non-HR reviewer can forward a leave request while an extra `hrFields
 
 ## Recommended decision
 
-Keep testing limited to the outstanding high-risk cases and preserve the isolated test environment. Lower-risk checks are deferred rather than marked passed. At the priority checkpoint, present the confirmed defects for the user's approval before changing application code. No Netlify work is planned. Keep private backups, credentials and raw artifacts local; never copy QA records over the launch database.
+Keep the isolated QA data and private artifacts local. The eight approved fixes are implemented and their targeted retests pass; four case-level failures remain because broader variants were not completed. Resume broader testing only when requested. No Netlify work is planned. Never copy QA records over the launch database.

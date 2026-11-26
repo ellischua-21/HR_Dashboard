@@ -98,7 +98,11 @@
     input.value = selected ? label(selected) : '';
   });
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') return closeOptions();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeOptions();
+      return;
+    }
     if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault();
       if (options.hidden) showOptions();

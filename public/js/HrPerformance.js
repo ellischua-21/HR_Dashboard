@@ -267,7 +267,8 @@
         true
       );
       if (task.canViewCase !== false) actions.appendChild(view);
-      actions.append(log, ...ownership.querySelectorAll('button'));
+      if (task.canViewCase !== false) actions.appendChild(log);
+      actions.append(...ownership.querySelectorAll('button'));
       body.appendChild(row);
     });
     if (!body.children.length) AppUI.emptyRow(body, 10, 'No matching tasks.');

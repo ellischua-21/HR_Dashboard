@@ -308,10 +308,26 @@ async function getDashboard(req, input = {}) {
   };
 }
 async function history(req, taskId) {
-  await admin(req);
+  const user = await admin(req);
   const id = Number(taskId);
   if (!Number.isSafeInteger(id) || id < 1)
     throw httpError('Choose a valid task.', 400);
+  const [tasks] = await pool.execute(
+    'SELECT resource_type, resource_id FROM hr_tasks WHERE id = ? LIMIT 1',
+    [id]
+  );
+  if (!tasks.length) throw httpError('Task not found.', 404);
+  if (tasks[0].resource_type === 'INCIDENT') {
+    const scope = incidentAccessScope(user, 'i');
+    const [incidents] = await pool.execute(
+      `SELECT i.id, (${scope.sql}) AS canViewCase
+      FROM incident_reports i WHERE i.id = ? LIMIT 1`,
+      [...scope.values, tasks[0].resource_id]
+    );
+    if (!incidents.length) throw httpError('Incident not found.', 404);
+    if (!incidents[0].canViewCase)
+      throw httpError('You cannot view this incident history.', 403);
+  }
   const [rows] = await pool.execute(
     `SELECT e.*, COALESCE(NULLIF(u.full_name, ''), e.actor_email) AS actorName
     FROM hr_task_events e LEFT JOIN user_roles u ON u.email = e.actor_email WHERE e.task_id = ? ORDER BY e.id`,

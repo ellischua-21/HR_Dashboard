@@ -11,6 +11,7 @@ notifications, and account management.
 ## Requirements
 
 - XAMPP with Apache and MySQL
+- MySQL `max_allowed_packet` set to at least `32M` for the supported evidence upload limits
 - Node.js 18 or newer
 - The project folder located at `C:\xampp\htdocs\HR_Dashboard`
 
@@ -60,6 +61,9 @@ See [Employee Email Integrity](docs/EmployeeEmailIntegrity.md) for locking limit
 and isolated QA scenarios.
 
 1. Start **Apache** and **MySQL** in the XAMPP Control Panel.
+   In `C:\xampp\mysql\bin\my.ini`, set `max_allowed_packet=32M` under `[mysqld]`
+   before uploading evidence up to 8 MiB per file. Restart MySQL after changing
+   this setting, then restart the Node API so its new database connections use it.
 2. The current workspace already has an empty `hr_dashboard` database and its tables. On a different XAMPP installation, create a database named `hr_dashboard` using `utf8mb4`; the Node setup command creates the tables and default lookup values.
 3. If Node.js is installed in the default location but PowerShell cannot find `node`, add it to this terminal's PATH:
 
