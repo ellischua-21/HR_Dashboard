@@ -10794,5 +10794,453 @@
       "earlierTenSupportedFilesSavedAndDownloaded": true,
       "18MiBGroupTestsExecuted": false
     }
+  },
+  {
+    "time": "2026-11-26T05:40:20.586Z",
+    "id": "INC-32",
+    "passed": true,
+    "detail": {
+      "variant": "exact-8MiB-reproduction-1126",
+      "httpStatus": 500,
+      "databasePacketBytes": 1048576,
+      "filesUnchanged": 10,
+      "revisionUnchanged": 2,
+      "errorCodes": [
+        "ECONNRESET"
+      ]
+    }
+  },
+  {
+    "time": "2026-11-26T05:41:09.438Z",
+    "id": "EMP-01",
+    "passed": true,
+    "detail": {
+      "variant": "evidence-reconciliation-1126",
+      "priorObservationsReviewed": true,
+      "missingVariantCoveredByOtherRecordedCase": true,
+      "noMutationRepeated": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:41:09.472Z",
+    "id": "LEAVE-02",
+    "passed": true,
+    "detail": {
+      "variant": "evidence-reconciliation-1126",
+      "priorObservationsReviewed": true,
+      "missingVariantCoveredByOtherRecordedCase": true,
+      "noMutationRepeated": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:41:09.493Z",
+    "id": "REPORT-06",
+    "passed": true,
+    "detail": {
+      "variant": "evidence-reconciliation-1126",
+      "priorObservationsReviewed": true,
+      "missingVariantCoveredByOtherRecordedCase": true,
+      "noMutationRepeated": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:10.600Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "master",
+      "rows": 481,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:10.842Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "active",
+      "rows": 379,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:11.041Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "inactive",
+      "rows": 102,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:11.263Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "hc_company",
+      "rows": 7,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:11.472Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "hc_department",
+      "rows": 22,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:11.692Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "hc_location",
+      "rows": 12,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:11.896Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "demographics",
+      "rows": 13,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:12.139Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "tenure",
+      "rows": 481,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:12.350Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "rank",
+      "rows": 5,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:12.552Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "education",
+      "rows": 1,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:12.761Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "hmo",
+      "rows": 481,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:12.980Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "gov_complete",
+      "rows": 481,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:13.222Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "quality",
+      "rows": 481,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:43:13.465Z",
+    "id": "REPORT-03",
+    "passed": true,
+    "detail": {
+      "variant": "clear-filters-rerun-1126",
+      "report": "directory",
+      "rows": 481,
+      "chromeMatchesApi": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:44:41.609Z",
+    "id": "LEAVE-01",
+    "passed": true,
+    "detail": {
+      "variant": "actual-saved-unpaid-halfday-reader-1126",
+      "storedPayChoiceVisible": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:44:41.720Z",
+    "id": "E2E-04",
+    "passed": true,
+    "detail": {
+      "variant": "closed-outcome-readback-1126",
+      "incidentId": 3,
+      "phase": "CLOSED",
+      "reasonPresent": true,
+      "noDisciplinaryHistory": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:44:41.763Z",
+    "id": "E2E-04",
+    "passed": true,
+    "detail": {
+      "variant": "closed-outcome-readback-1126",
+      "incidentId": 6,
+      "phase": "CLOSED",
+      "reasonPresent": true,
+      "noDisciplinaryHistory": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:46:14.630Z",
+    "id": "E2E-04",
+    "passed": true,
+    "detail": {
+      "actualChromeArchivedDetailsRoute": true,
+      "incidentId": 3,
+      "referenceMatches": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:46:15.267Z",
+    "id": "E2E-04",
+    "passed": true,
+    "detail": {
+      "actualChromeArchivedDetailsRoute": true,
+      "incidentId": 6,
+      "referenceMatches": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:46:18.874Z",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "actor": "HEAD-A",
+      "roleCategoriesAndCountersMatch": true,
+      "emptySearchAndViewRoute": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:46:21.993Z",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "actor": "HR-A",
+      "roleCategoriesAndCountersMatch": true,
+      "emptySearchAndViewRoute": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:46:25.910Z",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "actor": "ADMIN-M",
+      "roleCategoriesAndCountersMatch": true,
+      "emptySearchAndViewRoute": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:48:05.797Z",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "variant": "real-Chrome-Escape-native-search-reopens-1126",
+      "events": [
+        {
+          "type": "keydown",
+          "key": "Escape",
+          "length": 2,
+          "optionsHidden": true
+        },
+        {
+          "type": "input",
+          "key": "",
+          "length": 0,
+          "optionsHidden": false
+        },
+        {
+          "type": "keyup",
+          "key": "Escape",
+          "length": 0,
+          "optionsHidden": false
+        }
+      ],
+      "optionsHidden": false,
+      "valueLength": 0
+    }
+  },
+  {
+    "time": "2026-11-26T05:48:19.768Z",
+    "id": "TASK-08",
+    "passed": true,
+    "detail": {
+      "authorizedActualViewCaseCorrect": true,
+      "navigateAwayBack": true,
+      "focusedDirtyDateRetainedOnBackgroundEvent": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:49:14.099Z",
+    "id": "TASK-01",
+    "passed": true,
+    "detail": {
+      "variant": "actual-visible-HR-badge-poll-1126",
+      "before": 15,
+      "after": 14,
+      "elapsedMs": 9115,
+      "noManualRefresh": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:49:15.738Z",
+    "id": "LEAVE-09",
+    "passed": true,
+    "detail": {
+      "variant": "actual-owning-HR-Chrome-SIL-control-1126",
+      "calculatedBalancesReadonly": true,
+      "manualSilSaved": true,
+      "noLedgerForUnpaidForm": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:50:40.660Z",
+    "id": "ACC-08",
+    "passed": true,
+    "detail": {
+      "variant": "inactive-linked-ADMIN-reviewer-1126",
+      "rejectedStatus": 409,
+      "mapAndManagerUnchanged": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:52:46.909Z",
+    "id": "ACC-09",
+    "passed": true,
+    "detail": {
+      "variant": "stored-explicit-manager-readback-1126",
+      "newHeadRetained": true,
+      "selectedManagerRetained": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:56:08.388Z",
+    "id": "LEAVE-08",
+    "passed": true,
+    "detail": {
+      "variant": "later-year-insufficient-1126",
+      "httpStatus": 400,
+      "firstYearUndeducted": true,
+      "secondYearZero": true,
+      "formTaskLedgerUnchanged": true,
+      "repeatedBalancesNoDuplicates": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:56:08.433Z",
+    "id": "LEAVE-08",
+    "passed": true,
+    "detail": {
+      "variant": "temporary-synthetic-ambiguous-approved-history-1126",
+      "httpStatus": 409,
+      "requiresHrAllocation": true,
+      "noGuessedDeduction": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:56:56.419Z",
+    "id": "ORIGINAL-DB-INTEGRITY",
+    "passed": true,
+    "detail": {
+      "variant": "resume-1126",
+      "tablesChecked": 54,
+      "changedTables": 0
+    }
+  },
+  {
+    "time": "2026-11-26T05:58:32.630Z",
+    "id": "ACC-07",
+    "passed": true,
+    "detail": {
+      "actualAdminSettingsSaveAndReopenHrReviewer": true,
+      "uninvolvedAssignedHeadHrPreNteAccess": true,
+      "savedAssignmentSurvivesDesignationChange": true,
+      "oldAssignedHrCanIssueNte": true,
+      "fixtureIncidentId": 25
+    }
+  },
+  {
+    "time": "2026-11-26T05:59:34.186Z",
+    "id": "FORM-18",
+    "passed": true,
+    "detail": {
+      "actualTwoAssignedBrowserRace": true,
+      "actualSameOwnerTwoBrowserFinalRace": true,
+      "oneHeadAndFinalAudit": true,
+      "staleRejectionDenied": true,
+      "noLedger": true,
+      "adminHrProcessingDenied": true
+    }
+  },
+  {
+    "time": "2026-11-26T05:59:34.222Z",
+    "id": "FORM-22",
+    "passed": true,
+    "detail": {
+      "actualDualReviewerInboxes": true,
+      "actualDualBrowserRaceOneTransition": true,
+      "assignedAdminIncluded": true,
+      "earlierPrimaryRejectionAndSecondaryStaleDenialReused": true
+    }
+  },
+  {
+    "time": "2026-11-26T06:01:03.822Z",
+    "id": "ORIGINAL-DB-INTEGRITY",
+    "passed": true,
+    "detail": {
+      "variant": "resume-1126",
+      "tablesChecked": 54,
+      "changedTables": 0
+    }
   }
 ]
