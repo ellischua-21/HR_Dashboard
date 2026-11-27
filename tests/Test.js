@@ -396,7 +396,7 @@ test('leave requests validate required dates, leave type, duration, and pay type
   assert.deepEqual(validateLeaveForm(valid), []);
   assert.ok(
     validateLeaveForm({ ...valid, signature: '' }).includes(
-      'Draw your electronic signature before submitting.'
+      'Add your signature before submitting.'
     )
   );
   assert.ok(
@@ -602,23 +602,23 @@ test('user forms require a bounded PNG electronic signature', () => {
     validateUserForm('authority-to-deduct', {
       ...valid,
       signature: 'data:image/svg+xml;base64,PHN2Zz4='
-    }).errors.includes('Draw your electronic signature before submitting.')
+    }).errors.includes('Add your signature before submitting.')
   );
   assert.ok(
     validateUserForm('authority-to-deduct', {
       ...valid,
       signature: `data:image/png;base64,iVBORw0KGgo${'A'.repeat(200000)}`
-    }).errors.includes('Draw your electronic signature before submitting.')
+    }).errors.includes('Add your signature before submitting.')
   );
 });
 
 test('Head and HR/Admin approvals require a valid electronic signature', () => {
   assert.throws(() => validateApprovalSignature(false, 'APPROVED', ''), {
-    message: 'Draw your signature before approving this form.',
+    message: 'Add your signature before approving this form.',
     status: 400
   });
   assert.throws(() => validateApprovalSignature(true, 'APPROVED', ''), {
-    message: 'Draw your signature before forwarding this form.',
+    message: 'Add your signature before forwarding this form.',
     status: 400
   });
   assert.doesNotThrow(() =>

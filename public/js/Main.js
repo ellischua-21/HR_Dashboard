@@ -23,6 +23,7 @@ const apiBackground = async (fn, ...args) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ args })
   });
+  if (response.status === 401) window.clearSavedSignaturePads?.();
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'The request failed.');
   return result;
@@ -96,14 +97,16 @@ const NAV = [
   ['announcements', 'Create Announcement', 'announcements.manage'],
   ['accounts', 'Accounts', 'admin.manage'],
   ['account-requests', 'Account Requests', 'admin.manage'],
-  ['account-settings', 'Change Password', 'account.password']
+  ['account-settings', 'Change Password', 'account.password'],
+  ['my-signature', 'My Signature', 'account.password']
 ];
 const USER_NAV = [
   ['employee-dashboard', 'Dashboard', 'employee.self'],
   ['user-dashboard', 'Submitted Forms', 'forms.self'],
   ['inbox', 'Inbox', 'inbox.read'],
   ['user-forms', 'Forms', 'forms.self'],
-  ['account-settings', 'Change Password', 'account.password']
+  ['account-settings', 'Change Password', 'account.password'],
+  ['my-signature', 'My Signature', 'account.password']
 ];
 const FORM_NAV = [
   ['user-forms', 'Fill Out', 'forms.self'],
@@ -310,9 +313,9 @@ async function init() {
         'reports',
         'audit',
         'announcements',
-        ...(session.role === 'ADMIN'
-          ? ['accounts', 'account-requests', 'account-settings']
-          : [])
+        'account-settings',
+        'my-signature',
+        ...(session.role === 'ADMIN' ? ['accounts', 'account-requests'] : [])
       ]);
       const groupItems = (ids) =>
         visibleNavItems.filter((n) => ids.includes(n[0]));
@@ -335,7 +338,17 @@ async function init() {
       if (session.role === 'ADMIN') {
         addNavGroup(
           'Manage Accounts',
-          groupItems(['accounts', 'account-requests', 'account-settings'])
+          groupItems([
+            'accounts',
+            'account-requests',
+            'account-settings',
+            'my-signature'
+          ])
+        );
+      } else {
+        addNavGroup(
+          'My Account',
+          groupItems(['account-settings', 'my-signature'])
         );
       }
       visibleNavItems
@@ -356,8 +369,21 @@ async function init() {
           session.is_hr_head
         )
       );
+      addNavGroup(
+        'My Account',
+        visibleNavItems.filter((n) =>
+          ['account-settings', 'my-signature'].includes(n[0])
+        )
+      );
       visibleNavItems
-        .filter((n) => n[0] !== 'employee-dashboard')
+        .filter(
+          (n) =>
+            ![
+              'employee-dashboard',
+              'account-settings',
+              'my-signature'
+            ].includes(n[0])
+        )
         .forEach(addNavLink);
     }
     $('nav').addEventListener('scroll', positionNavigationNotificationDots, {
@@ -365,6 +391,7 @@ async function init() {
     });
     window.addEventListener('resize', positionNavigationNotificationDots);
     $('logoutBtn').onclick = async () => {
+      window.clearSavedSignaturePads?.();
       const finishLoading = AppLoading.begin();
       try {
         const response = await fetch(API_BASE + '/logout', {
@@ -473,6 +500,7 @@ async function init() {
 }
 
 function showLogin(message = '', isError = false) {
+  window.clearSavedSignaturePads?.();
   const bootstrap = $('bootstrap-screen');
   if (bootstrap) bootstrap.remove();
   let main = $('login-screen');
@@ -572,6 +600,7 @@ function go(n) {
     n = ['hr-performance', 'Dashboard', 'admin.manage'];
   }
   if (n[0] === 'executive' && !can('exec.view')) return;
+  window.clearSavedSignaturePads?.();
   window.AttendanceUI?.closeAll();
   window.AppOutsideDismiss.closeSidebar();
   showErr('');

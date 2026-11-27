@@ -278,6 +278,45 @@ test('all browser controllers initialize in the declared asset order', () => {
   assert.equal(typeof browser.context.IncidentInvestigation.render, 'function');
 });
 
+test('self-service account links share one sidebar group for every role', async () => {
+  for (const [role, groupName] of [
+    ['STAFF', 'My Account'],
+    ['SUPERVISOR', 'My Account'],
+    ['HEAD', 'My Account'],
+    ['HR', 'My Account'],
+    ['ADMIN', 'Manage Accounts']
+  ]) {
+    const browser = createBrowser();
+    browser.loadDashboard();
+    browser.context.fetch = async (url) => ({
+      ok: true,
+      json: async () =>
+        new URL(url).pathname.endsWith('/getSession')
+          ? { role, email: 'person@example.invalid', perms: ['account.password'] }
+          : {}
+    });
+    await browser.context.initializeDashboard();
+
+    const nav = browser.document.getElementById('nav');
+    const group = nav
+      .querySelectorAll('.nav-group')
+      .find((item) => item.querySelector('summary').textContent === groupName);
+    assert.ok(group, `${role} has a ${groupName} group`);
+    assert.deepEqual(
+      Array.from(group.querySelectorAll('a'), (link) => link.dataset.id).sort(),
+      ['account-settings', 'my-signature']
+    );
+    for (const id of ['account-settings', 'my-signature'])
+      assert.equal(
+        Array.from(nav.querySelectorAll('a')).filter(
+          (link) => link.dataset.id === id
+        ).length,
+        1,
+        `${role} shows ${id} exactly once`
+      );
+  }
+});
+
 test('registration exposes the supplied workbook headers without moving existing controls or submitting generated fields', async (t) => {
   const { pool } = require('../server/db/database');
   const { LISTS } = require('../server/config/EmployeeSchema');

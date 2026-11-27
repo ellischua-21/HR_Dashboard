@@ -41,7 +41,10 @@ You can return to it using the first item in the menu.
   and start date.
 - **Daily Attendance** shows your Time In, AM Out/In, Lunch Out/In, PM Out/In,
   and Time Out. Use the arrows to change day or choose a date from the calendar.
-  Select **Refresh** to retrieve the latest records. A dash means no time is available.
+  The selected day's status appears above the time entries. **Refresh** sits beside
+  **Time Logs**; the weekday appears directly above **Time In**. A small italic
+  disclaimer at the bottom explains that schedule-specific status flags are still
+  being refined. A dash means no time is available.
   Unique first-and-last-name matches load automatically even when scanner IDs differ
   from employee numbers. If HR confirmation is requested, ask HR to link the record.
 - Select **Time Logs** at the top of Daily Attendance to see each scan, its device name,
@@ -95,7 +98,7 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 
 ### Signatures and confirmations
 
-Draw your signature in the signature box using a mouse. Use **Clear signature** to start again, then select **Sign** or the form's submit button. Only sign while using your own account.
+All roles—STAFF, SUPERVISOR, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically. Use **Clear signature** to draw a different one for that document, then select **Sign** or the form's submit button. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
 
 ### Notification marks
 
@@ -113,7 +116,7 @@ Draw your signature in the signature box using a mouse. Use **Clear signature** 
 2. Check your automatically filled employee details.
 3. Complete the remaining fields. Dates intended to record today's date are filled automatically.
 4. Tick the confirmation and any form-specific acknowledgment boxes.
-5. Draw your signature and select **Submit for review**.
+5. Check the automatically filled signature, if present, and select **Submit for review**. You can clear it to sign differently for this document.
 6. Open **Forms → My Submissions** to check the saved request and serial number.
 
 | Form                               | What to enter                                                                                                            |
@@ -258,7 +261,7 @@ The list loads automatically for today. Records from all connected scanner
 accounts appear in the same list, grouped by department.
 
 1. Select a date, or use **Previous day** and **Next day**.
-2. Enter an employee name or choose a **Department** or **Status**.
+2. Enter an employee name, choose a **Department**, or open **Status** and check one or more conditions. Multiple checked statuses must all match; clear the selection to show all records.
 3. Select **Apply filters**.
 4. Select **Refresh** to request the latest records.
 5. Use **Previous page** and **Next page** for additional records.
@@ -361,7 +364,7 @@ For each IR, the assigned HEAD can:
   HEAD must wait for the response before another request, NTE issuance, or closure.
 - **Prepare Notice To Explain**, completing Sections III, IV, and VI. The notice
   retains Sections I and II from the IR and includes Section V's explanation
-  directive. Save a draft or draw the issuing HEAD signature and **Issue NTE**.
+  directive. Save a draft or check the issuing HEAD signature and **Issue NTE**.
 - **Close For Documentation**, recording the closure reason. This does not add a
   confirmed violation. Other reports in the same case remain independent.
 

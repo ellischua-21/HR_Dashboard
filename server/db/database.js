@@ -107,6 +107,8 @@ async function initializeDatabase() {
     active TINYINT(1) NOT NULL DEFAULT 1,
     extra_perms TEXT NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+    saved_signature MEDIUMTEXT NULL,
+    saved_signature_updated_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (email)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
@@ -119,6 +121,20 @@ async function initializeDatabase() {
       "ALTER TABLE user_roles ADD COLUMN full_name VARCHAR(191) NOT NULL DEFAULT '' AFTER email"
     );
   }
+  const [savedSignatureColumns] = await pool.query(
+    "SHOW COLUMNS FROM user_roles LIKE 'saved_signature'"
+  );
+  if (!savedSignatureColumns.length)
+    await pool.query(
+      'ALTER TABLE user_roles ADD COLUMN saved_signature MEDIUMTEXT NULL AFTER password_hash'
+    );
+  const [savedSignatureUpdatedColumns] = await pool.query(
+    "SHOW COLUMNS FROM user_roles LIKE 'saved_signature_updated_at'"
+  );
+  if (!savedSignatureUpdatedColumns.length)
+    await pool.query(
+      'ALTER TABLE user_roles ADD COLUMN saved_signature_updated_at DATETIME NULL AFTER saved_signature'
+    );
   const [setupAdminColumns] = await pool.query(
     "SHOW COLUMNS FROM user_roles LIKE 'is_setup_admin'"
   );

@@ -11408,5 +11408,404 @@
       "apiRestartedAndCurrentSourceLoaded": true,
       "originalDatabaseNotSelected": true
     }
+  },
+  {
+    "time": "2026-11-26T09:15:41.000Z",
+    "id": "EMP-04",
+    "passed": true,
+    "detail": {
+      "variant": "read-only-hr-admin-api-search-filter-sort-retest",
+      "rowsBeforeSyntheticImport": 483,
+      "roles": [
+        "HR",
+        "ADMIN"
+      ],
+      "employeeNumberSearch": true,
+      "partialNameSearch": true,
+      "combinedCompanyDepartmentStatusFilters": true,
+      "numericAscending": true,
+      "numericDescending": true,
+      "noMatchSearch": true,
+      "activeAccountCountMatchesLinkedAccounts": 150,
+      "blankEmailRowsInactive": 325,
+      "fullCase": "incomplete; visible search/filter/sort controls and per-row account-status behavior through sorting were not retested because the Chrome page renderer was unresponsive"
+    }
+  },
+  {
+    "time": "2026-11-26T09:15:41.000Z",
+    "id": "IMP-05",
+    "passed": true,
+    "detail": {
+      "variant": "case-insensitive-lookup-import-retest",
+      "database": "hr_dashboard_test",
+      "mixedCaseConfiguredLookupsPreviewedAndImported": true,
+      "storedValuesNormalizedToConfiguredValues": true,
+      "unknownDepartmentRejectedInPreview": true,
+      "syntheticEmployeeRowsAdded": 1,
+      "fullCase": "passed when combined with prior real-browser CSV/XLSX leading-zero and date variants"
+    }
+  },
+  {
+    "time": "2026-11-26T09:15:41.000Z",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "variant": "review-dashboard-role-search-api-retest",
+      "roleCategories": {
+        "HEAD": [
+          "ALL",
+          "FOR_REVIEW",
+          "NTE_ISSUED",
+          "CLOSED"
+        ],
+        "HR": [
+          "ALL",
+          "NTE_ISSUED",
+          "FOR_REVIEW",
+          "CLOSED"
+        ],
+        "ADMIN": [
+          "ALL",
+          "IR_FILED",
+          "NTE_ISSUED",
+          "CLOSED"
+        ]
+      },
+      "countersMatch": true,
+      "noMatchSearch": true,
+      "searchFields": [
+        "caseNumber",
+        "subject",
+        "reportedEmployeeName",
+        "reporterName"
+      ],
+      "staffReviewDenied": 409,
+      "supervisorReviewDenied": 409,
+      "fullCase": "incomplete; Track arrows/Enter suggestion selection and selected-case navigation were not retested because the Chrome page renderer was unresponsive"
+    }
+  },
+  {
+    "time": "2026-11-26T09:15:41.000Z",
+    "id": "INC-32",
+    "passed": true,
+    "detail": {
+      "variant": "mime-family-transport-retest",
+      "database": "hr_dashboard_test",
+      "allowedMimeTypesValidated": 18,
+      "unsupportedHtmlRejected": true,
+      "additionalFamiliesRoundTripped": [
+        "application/rtf",
+        "text/csv",
+        "image/gif",
+        "audio/mpeg",
+        "video/mp4",
+        "video/quicktime"
+      ],
+      "filesUploadedAndDownloadedByteIdentically": 6,
+      "expectedMimeAndSecurityHeaders": true,
+      "syntheticFilesAdded": 6,
+      "postCheckFixture": {
+        "status": "IR FILED",
+        "phase": "HEAD",
+        "revision": 3,
+        "fileCount": 16
+      },
+      "fixturesWereInertTransportSamples": true,
+      "semanticOpenOrPlaybackChecked": false,
+      "fullCase": "passed when combined with earlier supported-family downloads, unsupported/malformed/11-file rejection and size-boundary checks"
+    }
+  },
+  {
+    "time": "2026-11-27T09:06:52+08:00",
+    "id": "EMP-04",
+    "passed": true,
+    "detail": {
+      "actor": "HR-A",
+      "visibleSearchFiltersSortAndEmptyResults": true,
+      "accountStatusStayedPairedThroughSortAndFilter": true,
+      "desktopFrozenColumnsAndHeaderAlignment": true,
+      "desktopHorizontalAndVerticalScroll": true,
+      "narrowViewportWidthPx": 390,
+      "narrowTableContentWidthPx": 338,
+      "frozenColumnsTotalWidthPx": 355,
+      "narrowHorizontalScroll": "unverified_after_timeout_and_required_retry",
+      "numberedRows": 482,
+      "syntheticQaRowsWithBlankNo": 2,
+      "fullCase": "incomplete; narrow-width horizontal scrolling was not verified"
+    }
+  },
+  {
+    "time": "2026-11-27T09:06:52+08:00",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "actor": "HEAD-A",
+      "authorizedTrackSuggestions": 18,
+      "referenceSearchCount": 1,
+      "subjectSearchReturnedMatch": true,
+      "reportedEmployeeSearchReturnedMatch": true,
+      "escapeClosedSuggestions": true,
+      "arrowDownActivatedSuggestion": true,
+      "enterLoadedSelectedCaseProgressAndContent": true,
+      "readOnlySelection": true,
+      "fullCase": "incomplete; Track selector role variants beyond HEAD-A were not completed"
+    }
+  },
+  {
+    "time": "2026-11-27T09:18:25+08:00",
+    "id": "INC-29",
+    "passed": false,
+    "detail": {
+      "variant": "saved-role-login-precondition",
+      "rolesAttempted": [
+        "STAFF",
+        "SUPERVISOR",
+        "ADMIN",
+        "HR"
+      ],
+      "trackRoleVariantsCompleted": false,
+      "fullCase": "Historical initial attempt was a browser-harness locator false negative; corrected form-scoped logins later authenticated STAFF-A, SUP-A, ADMIN-M and HR-A.",
+      "initialSessionsEstablished": 0,
+      "initialVisibleLoginFeedback": false,
+      "additionalAttemptsAtThatPoint": false,
+      "rootCauseFound": "The initial browser field lookup targeted a hidden email search input instead of the email field inside #login-screen.",
+      "supersededBy": "INC-29-track-role-search-keyboard-retest-2026-11-27"
+    }
+  },
+  {
+    "time": "2026-11-27T10:03:57+08:00",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "variant": "track-role-search-and-keyboard-browser-retest",
+      "trackSuggestionCountByRole": {
+        "HEAD": 18,
+        "STAFF": 18,
+        "SUPERVISOR": 21,
+        "ADMIN": 6,
+        "HR": 13
+      },
+      "searchMatchCountsByRole": {
+        "HEAD": {
+          "reference": 1,
+          "subject": 11,
+          "reportedEmployee": 18
+        },
+        "STAFF": {
+          "reference": 1,
+          "subject": 1,
+          "reportedEmployee": 18
+        },
+        "SUPERVISOR": {
+          "reference": 1,
+          "subject": 13,
+          "reportedEmployee": 16
+        },
+        "ADMIN": {
+          "reference": 1,
+          "subject": 1,
+          "reportedEmployee": 4
+        },
+        "HR": {
+          "reference": 1,
+          "subject": 1,
+          "reportedEmployee": 7
+        }
+      },
+      "searchesMatchedForAllRoles": true,
+      "suggestionCap50RespectedForAllRoles": true,
+      "nativeKeyboardChecks": {
+        "HEAD": "passed: Escape closed; ArrowDown activated; Enter loaded selected case progress and content",
+        "STAFF": "passed: Escape closed; ArrowDown activated; Enter loaded selected case progress and content",
+        "SUPERVISOR": "passed: Escape closed; ArrowDown activated; Enter loaded selected case progress and content",
+        "ADMIN": "unverified: page remained hidden; captured no native keydown after activation attempts",
+        "HR": "not attempted: page remained hidden after the ADMIN browser session"
+      },
+      "correctedLoginFormScopingAuthenticated": [
+        "STAFF-A",
+        "SUP-A",
+        "ADMIN-M",
+        "HR-A"
+      ],
+      "readOnly": true,
+      "fullCase": "incomplete; native ADMIN and HR keyboard checks remain unverified"
+    }
+  },
+  {
+    "time": "2026-11-27T10:19:31+08:00",
+    "id": "INC-29",
+    "passed": true,
+    "detail": {
+      "variant": "track-role-native-keyboard-completion",
+      "keyboardChecksByRole": {
+        "ADMIN": {
+          "visibleFocusedPage": true,
+          "escapeClosedOptionsAndKeptFocus": true,
+          "arrowDownActivatedSuggestion": true,
+          "enterLoadedSelectedCaseProgressAndContent": true
+        },
+        "HR": {
+          "visibleFocusedPage": true,
+          "escapeClosedOptionsAndKeptFocus": true,
+          "arrowDownActivatedSuggestion": true,
+          "enterLoadedSelectedCaseProgressAndContent": true
+        }
+      },
+      "allFiveRoleSearchAndKeyboardCoverageComplete": true,
+      "readOnly": true,
+      "fullCase": "passed; combined with previously completed Track role searches and Review role checks"
+    }
+  },
+  {
+    "time": "2026-11-27T10:44:57+08:00",
+    "id": "EMP-04",
+    "passed": true,
+    "detail": {
+      "variant": "narrow-viewport-browser-retest-completion",
+      "viewportWidthCssPx": 375,
+      "checksByRole": {
+        "HR": {
+          "horizontalScrollOffset": 700,
+          "maxHorizontalScroll": 6835,
+          "verticalScrollOffset": 450,
+          "rows": 484,
+          "accountStatusRows": 484,
+          "laterColumnsReachable": true,
+          "accountStatusAndNoRemainPinned": true,
+          "visibleHeaderBodyPairsAligned": 5,
+          "allAccountStatusRowsAligned": true
+        },
+        "ADMIN": {
+          "horizontalScrollWorked": true,
+          "laterColumnsReachable": true,
+          "visibleHeaderBodyPairsAligned": 5,
+          "allAccountStatusRowsAligned": true
+        }
+      },
+      "responsiveBehavior": "At 600px and below, Account Status and No. remain frozen while Name of Employee and Employee Number scroll.",
+      "readOnly": true,
+      "fullCase": "passed; combined with prior visible HR controls, desktop scroll, and HR/ADMIN API checks"
+    }
+  },
+  {
+    "time": "2026-11-27T11:10:36+08:00",
+    "id": "AUTH-04",
+    "passed": true,
+    "detail": {
+      "database": "hr_dashboard_authqa_20261127 (separate QA database)",
+      "beforeFirstLogin": {
+        "employeeRows": 0,
+        "accounts": 1,
+        "setupAdminFlags": 1
+      },
+      "flaggedSetupAdminWithoutEmployee": "Chrome sign-in succeeded",
+      "secondUnlinkedAdmin": {
+        "loginStatus": 403,
+        "error": "unique employee required",
+        "sessionCreated": false
+      },
+      "afterImport": {
+        "syntheticEmployeeRows": 1,
+        "primaryEmailMatched": true
+      },
+      "setupAdminAfterImport": {
+        "browserLoginStatus": 200,
+        "role": "ADMIN",
+        "employeeProfileLinked": true,
+        "appShellLoaded": true
+      },
+      "postImportLoginMethod": "browser API route; native form inputs did not receive focus",
+      "launchDatabaseAccessed": false,
+      "isolatedDatabaseRetained": true
+    }
+  },
+  {
+    "time": "2026-11-27T13:23:28+08:00",
+    "id": "SELF-04",
+    "passed": false,
+    "detail": {
+      "variant": "actual-Chrome-controlled-attendance-failure-and-provider-outage",
+      "sessionRole": "STAFF",
+      "controlledFailure": {
+        "httpStatus": 409,
+        "profileAndJobFieldsRemainPopulated": true,
+        "allEightAttendanceFieldsRemainBlank": true,
+        "formsNavigationRemainsUsable": true
+      },
+      "afterRestoringBrowserFetch": {
+        "refreshReportedProviderUnreachable": true,
+        "profileRemainedPopulated": true,
+        "providerRecoveryVerified": false
+      },
+      "requiredHeadRoleVerified": false,
+      "readOnly": true,
+      "fullCase": "partial; provider recovery and required HEAD-role execution remain outstanding"
+    }
+  },
+  {
+    "time": "2026-11-27T13:23:28+08:00",
+    "id": "ATT-10",
+    "passed": false,
+    "detail": {
+      "variant": "actual-Chrome-STAFF-listAttendance-replay",
+      "httpStatus": 403,
+      "rowsReturned": false,
+      "providerUnavailable": true,
+      "unconfiguredProviderUiVerified": false,
+      "readOnly": true,
+      "fullCase": "partial; provider-configuration UI remains outstanding"
+    }
+  },
+  {
+    "time": "2026-11-27T13:23:28+08:00",
+    "id": "ATT-11",
+    "passed": false,
+    "detail": {
+      "variant": "actual-Chrome-cached-empty-day-and-forced-refresh",
+      "sessionRole": "STAFF",
+      "date": "2026-11-27",
+      "cachedResponse": {
+        "populatedTimeFields": 0,
+        "timeLogCount": 0,
+        "dashboardBlankFieldsMatched": true
+      },
+      "forcedRefreshProviderUnreachable": true,
+      "nameMatchingVariantsVerified": false,
+      "readOnly": true,
+      "fullCase": "partial; scanner fixtures are unavailable"
+    }
+  },
+  {
+    "time": "2026-11-27T13:39:49+08:00",
+    "id": "FORM-06",
+    "passed": false,
+    "detail": {
+      "variant": "actual-Chrome-STAFF-empty-and-date-only",
+      "emptyAttempt": {
+        "nativeValidationBlocked": true,
+        "requiredFields": [
+          "Date, day record 1",
+          "confirmation"
+        ]
+      },
+      "dateOnlyAttempt": {
+        "date": "2026-11-26",
+        "acknowledged": true,
+        "signed": true,
+        "validationMessage": "Enter at least one time-in, break, or time-out value."
+      },
+      "mySubmissionsAfterAttempt": {
+        "totalForms": 30,
+        "existingTimeInOutRecords": [
+          "TIO-2026-000005",
+          "TIO-2026-000001"
+        ],
+        "newRecordSaved": false
+      },
+      "rowDeleteControlAvailable": false,
+      "cancelledUnsavedDialog": true,
+      "qaOnly": true,
+      "fullCase": "partial; row deletion is unavailable in the UI and two-row save/document verification remains outstanding"
+    }
   }
 ]

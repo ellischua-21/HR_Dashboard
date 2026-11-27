@@ -2,8 +2,9 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
   const context = canvas.getContext('2d');
   let hasSignature = false;
   let drawing = false;
+  let interaction = 0;
 
-  function clear() {
+  function clearSurface() {
     const bounds = canvas.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(bounds.width * ratio));
@@ -18,6 +19,11 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
     hasSignature = false;
   }
 
+  function clear() {
+    interaction++;
+    clearSurface();
+  }
+
   function position(event) {
     const bounds = canvas.getBoundingClientRect();
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
@@ -25,6 +31,7 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
 
   canvas.addEventListener('pointerdown', (event) => {
     event.preventDefault();
+    interaction++;
     drawing = true;
     canvas.setPointerCapture(event.pointerId);
     const point = position(event);
@@ -54,6 +61,38 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
   return {
     clear,
     hasSignature: () => hasSignature,
+    interactionVersion: () => interaction,
+    loadImage: (source, expectedVersion = interaction) => {
+      if (expectedVersion !== interaction) return Promise.resolve(false);
+      const version = interaction;
+      const bounds = canvas.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return Promise.resolve(false);
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => {
+          if (version !== interaction) return resolve(false);
+          clearSurface();
+          const scale = Math.min(
+            bounds.width / image.naturalWidth,
+            bounds.height / image.naturalHeight
+          );
+          const width = image.naturalWidth * scale;
+          const height = image.naturalHeight * scale;
+          context.drawImage(
+            image,
+            (bounds.width - width) / 2,
+            (bounds.height - height) / 2,
+            width,
+            height
+          );
+          hasSignature = true;
+          resolve(true);
+        };
+        image.onerror = () =>
+          reject(new Error('Could not load the saved signature.'));
+        image.src = source;
+      });
+    },
     toDataURL: () => {
       if (!hasSignature) return '';
       const { data, width, height } = context.getImageData(

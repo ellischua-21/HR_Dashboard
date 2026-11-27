@@ -51,7 +51,7 @@ function normalizeTime(value) {
 }
 
 function normalizeSignature(value) {
-  if (typeof value !== 'string') throw httpError('Draw your signature.', 400);
+  if (typeof value !== 'string') throw httpError('A signature is required.', 400);
   const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
   if (!match) throw httpError('The signature image is invalid.', 400);
   const bytes = Buffer.from(match[1], 'base64');

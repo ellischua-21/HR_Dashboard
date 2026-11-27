@@ -38,6 +38,26 @@
     });
   }
 
+  function renderAttendanceStatus(record) {
+    const target = $('employee-attendance-status');
+    target.replaceChildren();
+    if (!record || !record.status) {
+      target.textContent = '—';
+      return;
+    }
+    const status = el('span', record.status, 'attendance-status-badge');
+    status.classList.add(AttendanceUI.statusClass(record.status));
+    target.appendChild(status);
+    if (record.overtime) {
+      const overtime = el(
+        'span',
+        'Overtime',
+        'attendance-status-badge attendance-additional-status is-overtime'
+      );
+      target.appendChild(overtime);
+    }
+  }
+
   async function loadProfile() {
     const ticket = ++profileRequest;
     const owner = session.email;
@@ -131,6 +151,7 @@
     logs.close();
     currentRecord = null;
     renderTimes();
+    renderAttendanceStatus(null);
     $('employee-attendance-weekday').textContent =
       AttendanceUI.weekday(selectedDate);
     setPending(true);
@@ -142,6 +163,7 @@
       if (ticket !== attendanceRequest || owner !== session?.email) return;
       currentRecord = record;
       renderTimes(record.times);
+      renderAttendanceStatus(record);
     } catch (error) {
       if (
         ticket === attendanceRequest &&

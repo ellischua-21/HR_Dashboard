@@ -10,6 +10,13 @@
     ['pmBreakIn', 'PM In'],
     ['timeOut', 'Time Out']
   ];
+  const statusColors = {
+    'on-time': 'is-normal',
+    late: 'is-late',
+    'early departure': 'is-early',
+    'late and early departure': 'is-late-early',
+    absent: 'is-absent'
+  };
   const popovers = new Set();
 
   function formatEmployeeName(value) {
@@ -38,6 +45,10 @@
     return new Date(Date.parse(`${date}T00:00:00Z`) + offset * 86400000)
       .toISOString()
       .slice(0, 10);
+  }
+
+  function statusClass(status) {
+    return statusColors[String(status || '').toLowerCase()] || 'is-neutral';
   }
 
   function createTimeLogPopover(panel) {
@@ -112,6 +123,7 @@
     formatEmployeeName,
     weekday,
     shiftDate,
+    statusClass,
     createTimeLogPopover,
     closeAll: () => popovers.forEach((popover) => popover.close())
   };

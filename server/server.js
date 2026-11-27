@@ -18,6 +18,7 @@ const userForms = require('./services/FormService');
 const incidents = require('./services/IncidentWorkflowService');
 const tasks = require('./services/TaskService');
 const performance = require('./services/PerformanceService');
+const signatures = require('./services/SignatureService');
 const incidentArchive = require('./services/incident-management/Archive');
 const incidentConduct = require('./services/incident-management/Conduct');
 const { verifyPassword } = require('./utils/Password');
@@ -127,6 +128,10 @@ const methods = {
   getPerformanceForm: (req, id) => userForms.getPerformanceForm(req, id),
   getReviewTaskHistory: (req, id) => performance.history(req, id),
   getSession: (req) => getSession(req),
+  getMySavedSignature: (req) => signatures.getMySavedSignature(req),
+  saveMySavedSignature: (req, signature) =>
+    signatures.saveMySavedSignature(req, signature),
+  deleteMySavedSignature: (req) => signatures.deleteMySavedSignature(req),
   getFilterOptions: (req) => dashboard.getFilterOptions(req),
   getDashboard: (req, filters) => dashboard.getDashboard(req, filters),
   getExecutiveSummary: (req, filters) =>
@@ -278,6 +283,8 @@ app.post('/api/:method', async (req, res, next) => {
       ? methods[req.params.method]
       : null;
     if (!method) return res.status(404).json({ error: 'Unknown API method.' });
+    if (req.params.method.endsWith('MySavedSignature'))
+      res.setHeader('Cache-Control', 'no-store, private');
     const args = Array.isArray(req.body.args) ? req.body.args : [];
     res.json(await method(req, ...args));
   } catch (error) {

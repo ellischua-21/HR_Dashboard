@@ -1,20 +1,42 @@
-# Manual QA execution and fix retest — 11/25–26/2026
+# Manual QA execution and fix retest — 11/25–27/2026
 
-**Overall verdict: REQUEST REVISION.** The user approved and all eight fixes were implemented and targeted-retested on 11/26/2026. Latest case status is **126 Pass, 4 Fail, 1 Blocked, 59 Not Tested** (130 finished of 190). The four remaining failed cases are incomplete full-case runs; their specific reported defects passed retest. This is not a launch-readiness claim.
+**Overall verdict: REQUEST REVISION.** The user approved and all eight fixes were implemented and targeted-retested on 11/26/2026. Latest case status is **135 Pass, 0 Fail, 2 Blocked, 53 Not Tested** (135 of 190 cases are recorded Pass; four are user-reported and not independently verified. The two blocked cases are separate). All recorded Pass cases pass at their stated evidence level; blocked and Not Tested cases remain open. All eight approved defects passed their targeted retests. This is not a launch-readiness claim.
 
-The [results CSV](../../FinalPreDeploymentManualTestResults.csv) preserves each original `Result` and records retests separately. The pre-fix checkpoint was **123 Pass, 7 Fail, 1 Blocked, 59 Not Tested**. Three previously failed cases now pass in full: **SEC-03, TASK-10 and IMP-06**. The other four affected cases remain Fail because the entire case was not rerun. [Observations](observations.json) records sanitized real-browser, API and SQL evidence.
+The [results CSV](../../FinalPreDeploymentManualTestResults.csv) preserves each original `Result` and records retests separately. The pre-fix checkpoint was **123 Pass, 7 Fail, 1 Blocked, 59 Not Tested**. Five previously failed cases now pass in full following fixes: **SEC-03, TASK-10, IMP-06, IMP-05 and INC-32**. **INC-29 and EMP-04 passed their full retests on 11/27**. That earlier checkpoint had 130 finished cases before the resumed checks. [Observations](observations.json) records sanitized real-browser, API and SQL evidence.
+
+## Resumed browser checks — 11/27/2026
+
+- **EMP-04 passed in full:** HR-A’s visible search, filters, sort directions, empty results, status pairing, and desktop frozen-column alignment passed. At 375 px, HR-A scrolled horizontally 700 px and vertically 450 px; later columns remained reachable, Account Status/No. stayed pinned, five visible header/body pairs aligned, and all 484 status rows aligned with employee rows. ADMIN-M also passed the narrow horizontal scroll and alignment checks. Mobile expectations follow the approved responsive behavior: only Account Status and No. stay pinned at 600 px and below. No employee data changed.
+- **INC-29 passed in full:** Track reference, subject, and reported-employee searches returned matches for STAFF-A, SUP-A, HEAD-A, ADMIN-M, and HR-A, within the 50-option cap. All five roles passed Escape, ArrowDown/Enter selection, and selected-case progress/content checks. ADMIN-M and HR-A completed these keyboard checks after Chrome was made visible and focused. Existing Review category/counter/search/View checks for HEAD/HR/ADMIN and Review denials for STAFF/SUPERVISOR remain valid. The earlier hidden-page limitation and login-field locator error were browser-harness issues, superseded by the completed visible-browser checks.
+- **AUTH-04 passed:** on separate `hr_dashboard_authqa_20261127`, the flagged setup ADMIN signed in before any employee existed; an unlinked second ADMIN was denied with HTTP 403; after one synthetic matching employee was imported, the setup ADMIN login returned its linked profile. The post-import login used the browser API route because native form input did not receive focus. The launch database was untouched; the isolated QA database remains available.
+- These checks used only isolated test data. EMP-04, INC-29 and AUTH-04 are complete; the cumulative count is 131 passing cases, 1 separately blocked, and 58 Not Tested (131 / 190 passing cases completed).
+
+## User-reported case updates - 11/27/2026
+
+- The user reports **SELF-02, SELF-03, FORM-03 and FORM-17 passed**. Results are marked Pass in the cases and CSV, but no execution dates or artifacts were supplied, so these four outcomes are not independently verified. FORM-03's report is retained alongside the earlier partial Chrome observation that found no Remove row control; that discrepancy remains unresolved.
+- **AUTH-06 is Blocked:** the required eight-hour idle wait was not available, so session expiry was not exercised.
+- **BOOT-04 and BOOT-05** are deferred for future testing. Further **BOOT-08** network testing is deferred; earlier latency/offline/retry observations were partial, and stale-data labeling remains unassessed. **BOOT-07** has related impossible-date evidence from IMP-05, but its direct date, midnight/noon and back-to-top steps remain incomplete.
+- For **SELF-04**, ?provider? means the attendance source/service that supplies scanner punches to HRIS. The prior API-blocking check did not simulate an outage at that provider, so SELF-04 remains Not Tested.
+
+After recording these updates, the cumulative status is **135 Pass, 0 Fail, 2 Blocked and 53 Not Tested** out of 190 cases.
+
+## Incidental QA write during FORM-01 - 11/27/2026
+
+- Actual STAFF Chrome Leave Application showed locked identity fields, accepted a one-day `WITHOUT_PAY` request for 12/22/2026 with the required acknowledgment and a drawn signature, and saved session-matching identity plus the signature.
+- The page appeared unchanged after repeated STAFF submit attempts. The later My Submissions read showed two matching pending QA rows, **LEAVE-2026-000024** and **LEAVE-2026-000025**, 28 seconds apart. Both have distinct serials, the same test marker/date/pay type, a signature, and identity matching the signed-in profile. SUPERVISOR, HEAD and HR each saved one unpaid leave row, **LEAVE-2026-000026** through **LEAVE-2026-000028**, with unique serial, signature and session-matching identity. No print dialog or additional browser tab appeared.
+- ADMIN has no own-submissions or Fill Out navigation; direct `POST /api/listMyForms` returned 403. This was an uncontrolled STAFF retry, not the planned FORM-19 interrupted-response test. FORM-01 and FORM-19 remain Not Tested overall; this evidence is Partial and is not classified as a product failure because each repeated request may create a new submission. The test database now contains five additional pending unpaid QA requests. No approval or cleanup was performed.
 
 ## Approved fixes and targeted retests — 11/26/2026
 
 - All eight findings passed their specific retests: restricted task-history access, employee-ID errors, CSV leading-zero preservation, impossible-date rejection, stale-import invalidation, MySQL upload capacity, mobile frozen columns and native Escape handling.
-- Full-case retests passed for **SEC-03, TASK-10 and IMP-06**. **EMP-04, IMP-05, INC-29 and INC-32 remain Fail** because remaining search/filter/sort, lookup, selector/keyboard and attachment-family variants are incomplete. Their defect-specific checks passed; they are not counted as full-case passes.
+- Full-case retests now pass for **SEC-03, TASK-10, IMP-06, IMP-05 and INC-32**. **EMP-04 and INC-29 remain Fail**: server-backed checks passed, but visible employee-list controls and Track suggestion keyboard/navigation interactions remain unverified.
 - The API returned 400/404/403/200 for invalid, absent, unauthorized and permitted employee IDs as expected. Restricted ADMIN task history returned 403; an assigned ADMIN Head, the management reviewer and ordinary FORM history remained accessible. Real Chrome verified the restricted UI controls are hidden.
 - Actual Chrome import checks preserved quoted and unquoted leading zeros through the API and database; impossible leap-day, April 31 and invalid ISO dates failed validation. Valid CSV and XLSX date cells remained correct. Stale files, mappings, delayed validation and file changes during confirmation did not restore commit eligibility. A valid retry imported only the selected synthetic row.
 - The test-only MySQL setting in `C:\xampp\mysql\bin\my.ini` now sets `[mysqld] max_allowed_packet=32M`; global and new-session values were verified at 33,554,432 bytes. The real API accepted an 18 MiB JSON/base64 group, uploaded/downloaded an exact 8 MiB file with a matching SHA-256, and rejected 8 MiB + 1 byte and 18 MiB + 1 byte without changing attachments or revisions. MySQL and the Node API were restarted; the API now serves the changed source.
-- Retest mutations were limited to `hr_dashboard_test`: two synthetic employee rows (including `00090228`) and four synthetic incident evidence files remain there. The launch database was not selected. The four evidence files were added to existing synthetic QA incidents; the API's current database guard and SQL readback confirmed the test database.
+- Retests used only `hr_dashboard_test`. This follow-up added one synthetic employee and six synthetic incident evidence files; the target case remains IR FILED/HEAD at revision 3 with 16 files. Earlier fix-batch mutations are recorded above. The launch database was not selected.
 - `npm.cmd run check` and `git diff --check` pass. The focused Node run reports **30 passed, 1 failed**; the known failure is the startup mock that only permits `employees`/`user_roles` table creation and rejects the existing `attendance_employee_links` schema. The broader focused selection reports **39 passed, 4 failed**; its three additional `CleanupRegression.test.js` failures are unrelated expectation mismatches (stale report column, permission expectation and obsolete lookup fixture). No tests or assertions were changed.
 
-**Remaining:** the four full cases above, 59 Not Tested, one Blocked case and the documented launch-perimeter/provider/clock fixtures remain outside this fix batch. No new application fix is pending approval.
+**Remaining:** 58 Not Tested cases, one Blocked case and the documented launch-perimeter/provider/clock fixtures remain outside this fix batch. Browser automation was unavailable for the remaining UI interactions: Chrome accepted connections but its page renderer did not respond, and no browser integration tool was available. No new application fix is pending approval.
 
 ## Original resumed priority checkpoint — before fix approval, 11/26/2026
 
@@ -114,6 +136,36 @@ Harness mistakes were corrected without changing the application: the audit even
 Published observation checks found no current synthetic account passwords/cookies and no non-synthetic email addresses. Raw browser artifacts, database backups and account credentials remain private. The synthetic-only mobile screenshot is the sole published browser capture. The test database now includes QA rows, announcements, archived fixtures, forms and incidents; it is not a clean launch dataset.
 
 An assigned non-HR reviewer can forward a leave request while an extra `hrFields` object is ignored. The attempted HR-only values are not stored. This is recorded as an API-contract observation, not a balance-edit privilege escalation; strict request rejection was an unproven harness assumption. The owning-HR tests did reject calculated SL/VL, identity and oversized SIL fields.
+
+## Priority checks resumed in Chrome on 11/27/2026
+
+No full case was completed in this read-only batch; the cumulative completed count remains **135 / 190**. Across Critical/High cases, **131 / 179** pass; **46 remain Not Tested and 2 remain Blocked**.
+
+- **FORM-01 remains partial:** a synthetic STAFF session showed all seven templates, read-only identity fields in the Time-In/Out Correction Request, and 30 submitted forms with 16 pending. No form was submitted because this account already has a large pending QA queue. The single-submit and post-submit print checks remain unresolved.
+- **SELF-04 remains partial:** a controlled HTTP 409 on the attendance request left the STAFF profile populated, all eight time fields blank, and Forms reachable. After the interception was removed, an actual Refresh reported that the Hik-Connect source was unreachable; the profile still rendered, but provider recovery and the required HEAD-role run remain unverified.
+- **ATT-10 remains partial:** an actual STAFF `listAttendance` request returned HTTP 403 without rows. Earlier invalid-range and own-selector checks remain documented; the unconfigured-provider screen and recovery remain untested.
+- **ATT-11 remains partial:** the cached response for 11/27 had zero time fields and logs and matched the blank dashboard. A forced Refresh then reported the Hik-Connect source unreachable, so this is not evidence for scanner-name matching. Unique-name and case/accent/spacing variants remain untested.
+- **SEC-07 remains partial:** from a Chrome `data:` origin (`null`), fetches using `credentials: include` could not read the self-profile response or submit an invalid form payload. The same-session submission count remained 30. This does not verify a deployed origin or a valid state-changing request.
+
+These checks created no form, account, or attendance-link rows. The QA database remains `hr_dashboard_test`; the existing API process was already listening on port 3001.
+
+## Priority checks paused on user request — 11/27/2026
+
+The cumulative status remains **135 Pass, 0 Fail, 2 Blocked and 53 Not Tested (135 / 190)**; no full case was completed in this batch. The browser session was STAFF, so no HR/HEAD/ADMIN cases were attempted.
+
+- **FORM-06 remains partial:** Chrome's native validation blocked the empty form. A date-only attempt with the required acknowledgment and drawn signature was rejected with “Enter at least one time-in, break, or time-out value.” My Submissions still contained only the two existing TIO records, so the attempt saved nothing. The form provides Add row but no Remove row control; two-row saved-document verification remains outstanding.
+- The unsaved dialog was cancelled. No application source, database configuration or test data was changed. Testing was paused here; on resume, FORM-06 was skipped because the UI lacks its planned Remove row control.
+
+## Priority checks resumed — 11/27/2026
+
+**No new cases were completed; total remains 135 / 190.** I reviewed the remaining Critical/High cases against the current setup and skipped cases that cannot be completed with the available prerequisites, as requested.
+
+- **FORM-06:** skipped after the recorded partial check because the form has no Remove row control; a full two-row save/document check cannot follow the written steps.
+- **SEC-07:** skipped because the QA environment is local-only and has no selected deployment/reverse-proxy origin for its final required check.
+- Multi-role or multi-applicant cases were not run in this pass. The attached Chrome session was STAFF, but the user confirmed QA role switching had worked earlier; the STAFF session alone is not a blocker. Chrome reported the tab hidden and unfocused, and activation plus one scroll retry did not expose the login controls. No role switch was completed, so these cases remain untested; this is not evidence that role switching is unavailable.
+- Attendance cases requiring HR configuration or scanner data were skipped; the previously tested Hik-Connect source was unreachable. **BOOT-05/BOOT-08** remain user-deferred, and **AUTH-06** still requires the unavailable eight-hour idle wait.
+
+No application, database or QA fixture changes were made in this resumed pass. The uncompleted cases remain for the user to run when their prerequisites are available.
 
 ## Recommended decision
 

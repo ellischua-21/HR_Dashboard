@@ -51,60 +51,68 @@
           </svg>
           Daily Attendance
         </h2>
-        <button
-          id="employee-time-logs-toggle"
-          class="ghost employee-time-logs-button"
-          type="button"
-          aria-label="Show All Time Logs"
-          aria-controls="employee-time-logs"
-          aria-expanded="false"
-        >
-          Time Logs <span aria-hidden="true">&#9662;</span>
-        </button>
+        <div class="employee-attendance-heading-actions">
+          <button
+            id="employee-attendance-refresh"
+            class="ghost"
+            type="submit"
+            form="employee-attendance-filters"
+          >
+            Refresh
+          </button>
+          <span id="employee-attendance-loading" class="loading-slot"></span>
+          <button
+            id="employee-time-logs-toggle"
+            class="ghost employee-time-logs-button"
+            type="button"
+            aria-label="Show All Time Logs"
+            aria-controls="employee-time-logs"
+            aria-expanded="false"
+          >
+            Time Logs <span aria-hidden="true">&#9662;</span>
+          </button>
+        </div>
       </div>
       <form
         id="employee-attendance-filters"
         class="toolbar employee-attendance-filters"
       >
-        <button
-          id="employee-previous-day"
-          class="ghost"
-          type="button"
-          aria-label="Previous Day"
-          title="Previous Day"
+        <label
+          class="employee-attendance-date-label"
+          for="employee-attendance-date"
+          >Date</label
         >
-          &#8249;
-        </button>
-        <label for="employee-attendance-date"
-          >Date
+        <div class="employee-attendance-date-controls">
+          <button
+            id="employee-previous-day"
+            class="ghost"
+            type="button"
+            aria-label="Previous Day"
+            title="Previous Day"
+          >
+            &#8249;
+          </button>
           <input id="employee-attendance-date" type="date" required />
-        </label>
-        <button
-          id="employee-next-day"
-          class="ghost"
-          type="button"
-          aria-label="Next Day"
-          title="Next Day"
-        >
-          &#8250;
-        </button>
-        <div class="employee-attendance-tools">
-          <p
-            id="employee-attendance-weekday"
-            class="employee-attendance-weekday"
-          ></p>
-          <div class="employee-refresh-action">
-            <button
-              id="employee-attendance-refresh"
-              class="ghost"
-              type="submit"
-            >
-              Refresh
-            </button>
-            <span id="employee-attendance-loading" class="loading-slot"></span>
-          </div>
+          <button
+            id="employee-next-day"
+            class="ghost"
+            type="button"
+            aria-label="Next Day"
+            title="Next Day"
+          >
+            &#8250;
+          </button>
         </div>
       </form>
+      <div class="employee-attendance-status-row">
+        <strong>Status</strong>
+        <div id="employee-attendance-status" aria-live="polite">—</div>
+      </div>
+      <p
+        id="employee-attendance-weekday"
+        class="employee-attendance-weekday"
+        aria-live="polite"
+      ></p>
       <dl
         id="employee-daily-times"
         class="employee-daily-times"
@@ -117,6 +125,11 @@
         aria-label="All Time Logs"
         hidden
       ></div>
+      <p class="employee-attendance-disclaimer">
+        Attendance status may be inaccurate because office hours vary by company
+        and location. This is an early version; support for each work schedule
+        is being developed. Your recorded time logs are unchanged.
+      </p>
     </section>
   </div>
 </section>

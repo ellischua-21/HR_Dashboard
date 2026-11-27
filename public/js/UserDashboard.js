@@ -152,6 +152,26 @@ const hrSignaturePad = window.createSignaturePad(
   $('hr-signature-pad'),
   $('hr-signature-clear')
 );
+const signaturePadDialogs = new Map([
+  [$('user-template-dialog'), templateSignaturePad],
+  [$('leave-form-dialog'), leaveSignaturePad],
+  [$('head-signature-dialog'), headSignaturePad],
+  [$('hr-signature-dialog'), hrSignaturePad]
+]);
+const signatureLoadCancels = new Map();
+signaturePadDialogs.forEach((pad, dialog) =>
+  dialog.addEventListener('close', () => {
+    signatureLoadCancels.get(pad)?.();
+    signatureLoadCancels.delete(pad);
+    pad.clear();
+  })
+);
+
+function loadDialogSignature(pad, dialog) {
+  signatureLoadCancels.get(pad)?.();
+  pad.clear();
+  signatureLoadCancels.set(pad, fillSavedSignature(pad, dialog));
+}
 
 function buildLeaveSheet(data, metadata = {}) {
   const sheet = document.createElement('article');
@@ -683,7 +703,7 @@ function openTemplateForm(template, existingForm = null) {
     ? 'Save changes'
     : 'Submit for review';
   $('user-template-dialog').showModal();
-  templateSignaturePad.clear();
+  loadDialogSignature(templateSignaturePad, $('user-template-dialog'));
 }
 
 function setOtherLeaveVisibility() {
@@ -782,7 +802,7 @@ function openLeaveForm(existingForm = null) {
   if (!existingForm) form.elements.payType.value = 'WITH_PAY';
   refreshLeaveBalances(!existingForm);
   $('leave-form-dialog').showModal();
-  leaveSignaturePad.clear();
+  loadDialogSignature(leaveSignaturePad, $('leave-form-dialog'));
 }
 
 async function submitLeaveRequest(event) {
@@ -794,7 +814,7 @@ async function submitLeaveRequest(event) {
     return;
   }
   if (!leaveSignaturePad.hasSignature()) {
-    showErr('Draw your electronic signature before submitting.');
+    showErr('Add your signature before submitting.');
     return;
   }
   const submit = form.querySelector('button[type="submit"]');
@@ -1209,7 +1229,7 @@ function openHeadSignature(form) {
   $('head-signature-form').querySelector('[type="submit"]').textContent =
     'Sign';
   $('head-signature-dialog').showModal();
-  headSignaturePad.clear();
+  loadDialogSignature(headSignaturePad, $('head-signature-dialog'));
 }
 
 async function signAndForwardForm(event) {
@@ -1218,8 +1238,8 @@ async function signAndForwardForm(event) {
   if (!headSignaturePad.hasSignature()) {
     showErr(
       session.is_hr_head && formToSign.submitter_role === 'HR'
-        ? 'Draw your signature before approving this HR form.'
-        : 'Draw your signature before forwarding this form.'
+        ? 'Add your signature before approving this HR form.'
+        : 'Add your signature before forwarding this form.'
     );
     return;
   }
@@ -1293,14 +1313,14 @@ function openHrSignature(form) {
   $('hr-signature-control').textContent = `Serial Number ${form.control_no}`;
   setHrLeaveBalances('hr-leave-balances', form);
   $('hr-signature-dialog').showModal();
-  hrSignaturePad.clear();
+  loadDialogSignature(hrSignaturePad, $('hr-signature-dialog'));
 }
 
 async function signAndApproveForm(event) {
   event.preventDefault();
   if (!formToApprove) return;
   if (!hrSignaturePad.hasSignature()) {
-    showErr('Draw your signature before approving this form.');
+    showErr('Add your signature before approving this form.');
     return;
   }
   const submit = $('hr-signature-form').querySelector('[type="submit"]');
@@ -1402,7 +1422,7 @@ async function submitTemplateForm(event) {
     return;
   }
   if (!templateSignaturePad.hasSignature()) {
-    showErr('Draw your electronic signature before submitting.');
+    showErr('Add your signature before submitting.');
     return;
   }
   submit.disabled = true;

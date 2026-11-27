@@ -102,10 +102,11 @@
     let pad;
     requestAnimationFrame(() => {
       pad = window.createSignaturePad(canvas, clear);
+      fillSavedSignature(pad, canvas);
     });
     return () => {
       const data = pad?.toDataURL();
-      if (!data) throw new Error('Draw your signature first.');
+      if (!data) throw new Error('Add your signature before continuing.');
       return data;
     };
   }

@@ -127,8 +127,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No writes; record any inaccessible action or clipped required field.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
+**Result:** Not Tested
+**Notes / Evidence:** Deferred by user for future testing (comment received 11/27/2026); no execution evidence recorded.
 **Variant / tester / execution date / defect reference:** ____________________
 
 ### BOOT-05 — Keyboard, zoom and signatures
@@ -151,8 +151,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Exactly one signed form is saved; clearing an unsaved signature changes no prior record.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
+**Result:** Not Tested
+**Notes / Evidence:** Deferred by user for future testing (comment received 11/27/2026); no execution evidence recorded.
 **Variant / tester / execution date / defect reference:** ____________________
 
 ### BOOT-06 — Confirm, cancel and unsaved dialogs
@@ -200,9 +200,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Canonical dates and 24-hour times round-trip unchanged in saved test records.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Not Tested
+**Notes / Evidence:** Related IMP-05 evidence found impossible 02/29/2025 normalized to 2025-03-01 in employee import. BOOT-07 direct date entry, midnight/noon distinction and back-to-top steps are not all recorded as completed.
+**Variant / tester / execution date / defect reference:** Related date evidence only; user asked whether already tested; full case not completed.
 
 ### BOOT-08 — Loading and network recovery
 
@@ -224,8 +224,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Compare list and reference numbers before retrying writes; report duplicate submissions separately.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
+**Result:** Not Tested
+**Notes / Evidence:** User defers further network testing because slow-network setup is difficult; prior latency/offline/retry observations remain partial, with stale-data labeling unassessed.
 **Variant / tester / execution date / defect reference:** ____________________
 
 ## AUTH cases
@@ -325,9 +325,11 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No fabricated employee or broadened setup flag; inspect is_setup_admin read-only if needed.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Pass
+
+**Notes / Evidence:** 11/27/2026, isolated `hr_dashboard_authqa_20261127`: flagged first setup ADMIN signed in with no employee; second unlinked ADMIN was denied (HTTP 403); one synthetic matching profile was imported, then the setup ADMIN logged in with the linked employee profile. Final post-import login used the browser API route after native input focus failed. The launch database was untouched; the isolated QA database remains available.
+
+**Variant / tester / execution date / defect reference:** Codex; browser, API and SQL; 11/27/2026
 
 ### AUTH-05 — Logout and browser Back
 
@@ -374,9 +376,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Compare form/case version before and after the denied request.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Blocked - required eight-hour idle wait unavailable
+**Notes / Evidence:** User reports the required eight-hour idle wait is unavailable; session-expiry behavior was not exercised.
+**Variant / tester / execution date / defect reference:** User-reported 11/27/2026; test date and artifact not supplied.
 
 ### AUTH-07 — Current role and account status
 
@@ -571,16 +573,20 @@ Execution Scope separates live observation of business records from QA-only work
 1. Open the master list and verify No. ascending, including 1, 2, 10 and a three-digit value. Search a partial name/employee number with Enter and Search.
 2. Change the visible Company, Department and Status filters, then clear them. Location/Rank are report/API filters, not additional list controls.
 3. Click sortable headers twice, then search an absent term.
-4. Scroll horizontally/vertically at desktop and narrow widths. Check Account Status, No., Name of Employee and Employee Number stay frozen and header/body edges align.
+4. Scroll horizontally and vertically at desktop and narrow widths. At desktop, check Account Status, No., Name of Employee and Employee Number stay frozen. At 600 px and below, check Account Status and No. stay frozen while Name of Employee and Employee Number scroll; verify header/body alignment and that later columns remain reachable.
 5. Sort/filter again and resize. Inspect centered text, two-line Account Status, light green Active/light red Inactive, and unclipped three-digit No. values.
 
-**Expected Result:** Rows/count and sort directions agree; default No. order is numeric ascending and all rows load without pagination. The separate account-status strip shows Active only for an active linked account; missing, inactive-account, pending-only and blank-email records show Inactive. Status follows the correct employee through sort/filter/resize. Four identity columns stay frozen/aligned; scrolling fields do not cover frozen headers. Record any mobile overlap/clipping as a defect.
+**Expected Result:** Rows/count and sort directions agree; default No. order is numeric ascending and all rows load without pagination. The separate account-status strip shows Active only for an active linked account; missing, inactive-account, pending-only and blank-email records show Inactive. Status follows the correct employee through sort/filter/resize. At desktop all four identity columns stay frozen and aligned. At 600 px and below, Account Status and No. stay frozen and aligned while later columns remain horizontally reachable. Record any mobile overlap/clipping as a defect.
 
 **Data Integrity Check:** Read-only operations preserve employee count and values.
 
 **Result:** Fail
 
-**Retest (11/26/2026):** Targeted mobile-layout fix passed in real Chrome at 375/768/1440 CSS px. At 375 px, Account Status and No. stayed frozen, Name and Employee Number scrolled, 230 px remained for later columns, and headers aligned with body cells. The full case remains Fail because its search, filter, sort, and account-status data variants were not rerun.
+**Retest (11/26/2026):** Read-only API checks passed for HR/ADMIN listing, employee-number and partial-name search, combined company/department/status filters, numeric ascending/descending sort, empty results, active-linked account count and blank-email inactivity. Full case remains incomplete: visible search/filter/sort controls and per-row account-status behavior through sorting were not retested because Chrome page rendering was unresponsive.
+
+**Retest (11/27/2026):** Real HR-A Chrome checks passed for visible partial-name and employee-number search, company/department/employment-status filters and clearing, No. ascending/descending sorting, empty results, account-status pairing through sorting/filtering, and desktop frozen-column/header alignment. At 390 px, the four frozen columns total 355 px against 338 px of table content; the horizontal-scroll attempt timed out after the required browser retry, so narrow-width scrolling remains unverified. The table showed 482 numbered records plus two synthetic QA duplicate rows with blank No. values. Full case remains Fail pending narrow-width scroll verification.
+
+**Retest (11/27/2026, completion):** At 375 CSS px in visible HR-A Chrome, horizontal scrolling exposed later columns at scroll offset 700 and vertical scrolling advanced 450 px. Account Status and No. remained pinned; Name of Employee and Employee Number scrolled as specified for the mobile breakpoint. Five visible header/body pairs and all 484 Account Status rows aligned with their employee rows. ADMIN-M also passed the 375 px horizontal scroll, later-column visibility, and header/body alignment checks. Combined with the earlier HR-A visible search/filter/sort/status checks, desktop scroll checks, and HR/ADMIN API checks, EMP-04 passed in full. These were read-only checks; no employee data changed. This supersedes the earlier incomplete note above.
 
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
@@ -991,9 +997,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No one-day date shift or unintended field mapping; errors identify original source rows.
 
-**Result:** Fail
+**Result:** Pass
 
-**Retest (11/26/2026):** Targeted import fix passed. Quoted and unquoted CSV values `00090228`/`00090229` survived preview and API payload; valid `00090228` was imported and read back unchanged. Impossible `02/29/2025`, `04/31/2025`, and `2025-02-30` dates were rejected in preview and direct API validation; valid leap/ISO and XLSX Date cells normalized without shifting. Mixed-case/unknown lookup variants remain incomplete, so the full case remains Fail.
+**Retest (11/26/2026):** Full case passed by combining the earlier real CSV/XLSX number and date checks with this retest: mixed-case company, location, department, rank and employment status values previewed and imported, then normalized to configured values; an unknown department was rejected before commit. One synthetic employee row was added to hr_dashboard_test.
 
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
@@ -1491,9 +1497,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Attendance reads do not alter scanner, employee or form data.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Pass - user-reported; not independently verified
+**Notes / Evidence:** User reports the full case passed; exact execution date and evidence were not supplied. Earlier Codex observation on 11/25/2026 covered date arrows/Refresh and an empty Time Logs view only; the user-reported completion is not independently verified.
+**Variant / tester / execution date / defect reference:** User-reported; exact execution date and artifact not supplied.
 
 ### SELF-03 — Identity collision privacy
 
@@ -1517,9 +1523,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No unrelated scan payload; link and audit are committed together. Confirmed links preserve provider-account boundaries. Use isolated data for link mutations.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Pass - user-reported; not independently verified
+**Notes / Evidence:** User reports the full case passed; exact execution date and evidence were not supplied. Not independently verified.
+**Variant / tester / execution date / defect reference:** User-reported; exact execution date and artifact not supplied.
 
 ### SELF-04 — Independent profile and attendance failures
 
@@ -1541,8 +1547,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No profile mutation; unavailable scans remain blank/error.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
+**Result:** Not Tested (partial execution; required HEAD role and provider recovery remain outstanding)
+**Notes / Evidence:** Earlier Chrome request blocking left the profile and Forms usable, then recovered after unblocking and Refresh. On 11/27, a controlled 409 attendance response left the STAFF profile populated, all eight attendance fields blank, and Forms reachable. After restoring normal fetch, a real Refresh reported the Hik-Connect source unreachable; the profile remained populated, but recovery could not be checked. This was STAFF, not the required HEAD session. Provider means the attendance source/service that supplies scanner punches to HRIS. See Report.md.
 **Variant / tester / execution date / defect reference:** ____________________
 
 ## FORM cases
@@ -1567,10 +1573,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** One saved form per intentional submit with session-derived applicant details and PNG signature.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Not Tested (partial execution; single-submit check remains unresolved).
 
+**Notes / Evidence:** Prior seven-template catalog and role submissions remain. This session verified seven template cards, read-only identity fields in the Time-In/Out Correction Request, and 30 My Submissions rows (16 pending). No new form was submitted; the STAFF single-submit and post-submit print checks remain unresolved. Earlier STAFF retries produced two matching signed rows; ADMIN lacks a personal form page and `listMyForms` returns 403. See Report.md.
+**Variant / tester / execution date / defect reference:** Codex; actual Chrome/API; 11/27/2026; incomplete
 ### FORM-02 — Authority To Deduct amounts
 
 **Test ID:** FORM-02  
@@ -1616,9 +1622,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Only a form is created; scanner attendance is unchanged; NIO serial and row count are correct.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Pass - user-reported; not independently verified
+**Notes / Evidence:** User reports the full case passed; exact execution date and evidence were not supplied. Earlier Codex observation on 11/25/2026 noted no Remove row control and incomplete persistence/print checks; that discrepancy is unresolved and the user-reported completion is not independently verified.
+**Variant / tester / execution date / defect reference:** User-reported; exact execution date and artifact not supplied.
 
 ### FORM-04 — Official Business / Travel schedule
 
@@ -1966,9 +1972,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Printing/cancelling creates no new form and changes no decision.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Pass - user-reported; not independently verified
+**Notes / Evidence:** User reports the full case passed; exact execution date and evidence were not supplied. Not independently verified.
+**Variant / tester / execution date / defect reference:** User-reported; exact execution date and artifact not supplied.
 
 ### FORM-18 — Unauthorized, self and duplicate review
 
@@ -2016,9 +2022,8 @@ Execution Scope separates live observation of business records from QA-only work
 **Data Integrity Check:** One serial per saved row; prior serials retained; sequence gaps alone are not data loss.
 
 **Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
-
+**Notes / Evidence:** Partial: earlier concurrent submissions from two accounts had distinct serials. Incidental 11/27 Chrome retry after stale UI saved two identical unpaid QA rows under LEAVE-2026-000024 and -000025, 28 seconds apart, each with signature and session-matching identity. This was not a controlled interrupted-response test; pre-retry My Submissions check remains outstanding. See Report.md.
+**Variant / tester / execution date / defect reference:** Codex; actual Chrome/API; 11/27/2026; incomplete
 ### FORM-20 — Profile changes preserve historical applicant
 
 **Test ID:** FORM-20  
@@ -2091,8 +2096,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Stored slots and actual signing actor retained; one stage change/audit/notification outcome, no duplicate leave deduction.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
-**Notes / Evidence:** ____________________
+**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
+**Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
 
@@ -2586,8 +2591,8 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No provider calls with invalid config/ranges or unrelated attendance payload.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
+**Result:** Not Tested (partial execution; provider-configuration UI remains outstanding)
+**Notes / Evidence:** On 11/27, an actual STAFF request to `listAttendance` returned HTTP 403 with no rows. Earlier QA checks covered invalid/reversed/32-day ranges and own-endpoint selectors. The provider was unreachable, so the unconfigured-provider screen and recovery were not verified. See Report.md.
 **Variant / tester / execution date / defect reference:** ____________________
 
 
@@ -2613,9 +2618,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Session determines self identity; caller selectors do not. Automatic reads create no confirmed mapping and never change punches; namespaces remain separate.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.
-**Notes / Evidence:** ____________________
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Not Tested (partial execution; matching variants remain untested).
+**Notes / Evidence:** On 11/27, the cached response for synthetic STAFF on 2026-11-27 had zero time fields and zero logs, matching the eight blank dashboard fields. A forced Refresh then reported the Hik-Connect source unreachable; all eight fields stayed blank. This does not confirm matching behavior. Unique-name matching and case/accent/spacing variants still need provider fixtures. See Report.md.
+**Variant / tester / execution date / defect reference:** Codex; actual Chrome/API; 11/27/2026; incomplete
 
 
 
@@ -3798,7 +3803,11 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Result:** Fail
 
-**Retest (11/26/2026):** Targeted Escape fix passed with a native Chrome Escape event as STAFF: suggestions closed, focus and query remained, and no clearing input event fired. The full case remains Fail because other selector/keyboard variants were not rerun.
+**Retest (11/26/2026):** Review API checks passed for HEAD, HR and ADMIN category sets, counters, no-match search and case-number/subject/reported-employee/reporter search; STAFF and SUPERVISOR Review access was denied. Full case remains incomplete: Track suggestion selection with arrows/Enter and the selected-case navigation path were not retested because Chrome page rendering was unresponsive.
+
+**Retest (11/27/2026):** Track reference, subject, and reported-employee searches returned matches for STAFF-A, SUP-A, HEAD-A, ADMIN-M, and HR-A, within the 50-option cap. HEAD-A, STAFF-A, and SUP-A also passed Escape, ArrowDown/Enter selection, and selected-case progress/content checks. ADMIN-M and HR-A keyboard checks remain unverified because Chrome reported the app tab hidden; an ADMIN-M keydown capture received no native key events, and no HR-A keyboard attempt was made. Tab/window activation attempts did not make the ADMIN-M page visible. The earlier failed login attempt was a browser-harness locator error against a hidden email search field; corrected login-form scoping authenticated STAFF-A, SUP-A, ADMIN-M, and HR-A. Earlier HEAD/HR/ADMIN Review category/counter/search/View checks and STAFF/SUPERVISOR Review denials remain valid.
+
+**Retest (11/27/2026, completion):** In visible, focused Chrome, ADMIN-M and HR-A each passed Escape (suggestions closed while focus remained), ArrowDown (a suggestion became active), and Enter (the selected case loaded progress and content). Combined with the all-role Track search results, HEAD-A/STAFF-A/SUP-A keyboard results, and the prior Review category/counter/search/View and access-denial results, INC-29 passed in full. Track selection was read-only; no application or database data changed. This supersedes the earlier incomplete note above.
 
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
@@ -3872,9 +3881,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** Invalid operation rolls back; successful evidence uses safe attachment names, nosniff and private no-store headers.
 
-**Result:** Fail
+**Result:** Pass
 
-**Retest (11/26/2026):** Upload-capacity fix passed on the isolated QA database. Exact 8 MiB uploaded and downloaded with a matching SHA-256; 8 MiB + 1 byte was rejected without changing files/revision. An exact 18 MiB group succeeded; 18 MiB + 1 byte was rejected without changes. Prior 10/11-file results remain recorded and were not repeated. The full case remains Fail because not all supported MIME-family variants were exercised.
+**Retest (11/26/2026):** Full case passed by combining prior supported-file downloads, unsupported/malformed/11-file rejection and size-boundary checks with this retest. All 18 configured MIME types passed the validator and HTML was rejected. Six small QA fixtures (RTF, CSV, GIF, MPEG audio, MP4 and QuickTime) uploaded through the API and downloaded byte-identically with expected MIME, nosniff and private-cache headers. The synthetic case remains IR FILED/HEAD (revision 3, 16 files). These inert media fixtures were checked for transport integrity, not opened or played.
 
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
@@ -4502,9 +4511,11 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Data Integrity Check:** No real account lockout or sensitive request bodies in evidence; check original test record for unintended write.
 
-**Result:** Not Tested — choose Pass / Fail / Blocked / Not Tested.  
-**Notes / Evidence:** ____________________  
-**Variant / tester / execution date / defect reference:** ____________________
+**Result:** Not Tested (partial execution; deployment-origin checks remain outstanding).
+
+**Notes / Evidence:** Earlier synthetic login and direct HTTP checks remain partial. On 11/27, Chrome fetches with `credentials: include` from a `data:` (`null`) origin could not read the self-profile response or submit an invalid form payload; the same-session form count stayed at 30. This does not verify a deployed origin or a valid state-changing request. See Report.md.
+
+**Variant / tester / execution date / defect reference:** Codex; actual Chrome/API; 11/27/2026; incomplete
 
 ### SEC-08 — Account switching and cached downloads
 

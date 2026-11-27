@@ -63,6 +63,7 @@ for (const [id, path] of [
       'js/DateTimeInputs.js',
       'js/incident-management/Navigation.js',
       'js/SignaturePad.js',
+      'js/SavedSignature.js',
       'js/UI.js',
       'js/RequiredFields.js',
       'js/AppConfirm.js',

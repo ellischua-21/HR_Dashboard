@@ -24,6 +24,14 @@ const text = (value) =>
     : '';
 const attendanceCache = new Map();
 const attendanceLoads = new Map();
+const ATTENDANCE_STATUS_FILTERS = new Set([
+  'Late',
+  'Early departure',
+  'Late and early departure',
+  'On-time',
+  'Absent',
+  'Overtime'
+]);
 const PROVIDER_PAGE_SIZE = 200;
 const MAX_PROVIDER_ROWS = 10000;
 const BREAK_RULES = {
@@ -70,13 +78,46 @@ function normalizeQuery(input = {}) {
       throw httpError(`Choose a valid ${key}.`, 400);
     }
   }
+  let statuses = null;
+  if (Object.prototype.hasOwnProperty.call(input, 'statuses')) {
+    if (
+      !Array.isArray(input.statuses) ||
+      input.statuses.some(
+        (status) =>
+          typeof status !== 'string' ||
+          !ATTENDANCE_STATUS_FILTERS.has(status)
+      )
+    )
+      throw httpError('Choose valid attendance statuses.', 400);
+    statuses = [...new Set(input.statuses)];
+  }
   return {
     dateFrom,
     dateTo,
     employee: (input.employee || '').trim().slice(0, 100),
     department: (input.department || '').trim().slice(0, 200),
-    status: (input.status || '').trim().slice(0, 100)
+    status: (input.status || '').trim().slice(0, 100),
+    statuses
   };
+}
+
+function matchesStatusFilters(row, statuses, legacyStatus = '') {
+  if (statuses === null) {
+    return !legacyStatus ||
+      (legacyStatus === 'Overtime'
+        ? row.overtime
+        : row.status === legacyStatus);
+  }
+  return statuses.every((status) => {
+    if (status === 'Late')
+      return ['Late', 'Late and early departure'].includes(row.status);
+    if (status === 'Early departure')
+      return ['Early departure', 'Late and early departure'].includes(
+        row.status
+      );
+    if (status === 'Overtime') return Boolean(row.overtime);
+    return row.status === status;
+  });
 }
 
 function manilaParts(value) {
@@ -605,12 +646,8 @@ async function listAttendance(req, input) {
   ].sort((a, b) => a.localeCompare(b));
   const filtered = cached.rows
     .filter((row) => !query.department || row.department === query.department)
-    .filter(
-      (row) =>
-        !query.status ||
-        (query.status === 'Overtime'
-          ? row.overtime
-          : row.status === query.status)
+    .filter((row) =>
+      matchesStatusFilters(row, query.statuses, query.status)
     )
     .sort(
       (a, b) =>
@@ -762,9 +799,19 @@ async function getMyDailyAttendance(req, input = {}) {
     'pmBreakIn',
     'timeOut'
   ];
+  const matchedStatuses = [
+    ...new Set(rows.map((row) => row.status).filter(Boolean))
+  ];
   return {
     date: query.dateFrom,
     times: Object.fromEntries(keys.map((key) => [key, times[key] || ''])),
+    status:
+      matchedStatuses.length === 1
+        ? matchedStatuses[0]
+        : attendanceStatus(times.timeIn, times.timeOut),
+    overtime: rows.length
+      ? rows.some((row) => row.overtime)
+      : isOvertime(times.timeIn, times.timeOut),
     timeLogs: events.map(({ time, seconds, device, deviceSerialNo }) => ({
       time,
       seconds,
@@ -782,6 +829,7 @@ module.exports = {
   getAttendanceIdentity,
   confirmAttendanceIdentity,
   normalizeQuery,
+  matchesStatusFilters,
   normalizeRecords,
   normalizeDailySummaries,
   manilaParts

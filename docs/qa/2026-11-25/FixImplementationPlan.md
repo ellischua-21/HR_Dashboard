@@ -197,17 +197,17 @@ still follows the workspace rules.
 - Implemented all eight approved findings across the seven failed cases. No test
   files, assertions, dependencies, schema, or workflow rules were changed.
 - Live retests passed for all eight defects. Full-case retests passed for
-  `SEC-03`, `TASK-10`, and `IMP-06`; `EMP-04`, `IMP-05`, `INC-29`, and `INC-32`
-  remain case-level Fail because their other variants were not completed. The
-  CSV keeps the original `Result` values and records the separate retest result.
+  `SEC-03`, `TASK-10`, `IMP-06`, `IMP-05`, and `INC-32`; `EMP-04` and `INC-29`
+  remain case-level Fail because their browser interactions were not completed.
+  The CSV keeps original `Result` values and records retest outcomes separately.
 - `npm.cmd run check` and `git diff --check` passed. The focused Node run was 30
   pass / 1 known stale startup-mock failure; the broader focused selection was
   39 pass / 4 failures, including that same failure and three unrelated stale
   expectations in `CleanupRegression.test.js`.
-- The isolated QA database is `hr_dashboard_test`. Retesting left two synthetic
-  employee rows and four synthetic evidence files there. The local XAMPP
-  `[mysqld] max_allowed_packet` setting is now `32M`; global and new-session
-  values were verified. MySQL and the Node API were restarted. The launch
-  database was not selected.
-- No full launch-readiness claim is made. The four incomplete cases, one blocked
-  case, and 59 Not Tested cases remain outside this approved fix batch.
+- The isolated QA database is `hr_dashboard_test`. This follow-up added one
+  synthetic employee and six evidence files; the attachment fixture remains
+  IR FILED/HEAD at revision 3 with 16 files. The local XAMPP `[mysqld]
+  max_allowed_packet` setting is `32M`; MySQL and the Node API were restarted.
+  The launch database was not selected.
+- No full launch-readiness claim is made. EMP-04 and INC-29 remain incomplete,
+  along with one blocked case and 59 Not Tested cases.

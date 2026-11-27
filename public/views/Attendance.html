@@ -26,12 +26,59 @@
           <option value="">All</option>
         </select></label
       >
-      <label class="attendance-status"
-        >Status
-        <select id="attendance-status">
-          <option value="">All</option>
-        </select></label
-      >
+      <div class="attendance-status attendance-status-filter">
+        <details id="attendance-status-menu" class="attendance-status-menu">
+          <summary
+            id="attendance-status-summary"
+            aria-controls="attendance-status-options"
+            aria-expanded="false"
+          >
+            Status: All
+          </summary>
+          <div
+            id="attendance-status-options"
+            class="attendance-status-options"
+            role="group"
+            aria-label="Attendance statuses"
+          >
+            <label
+              ><input type="checkbox" value="Late" data-attendance-status />
+              Late</label
+            >
+            <label
+              ><input
+                type="checkbox"
+                value="Early departure"
+                data-attendance-status
+              />
+              Early departure</label
+            >
+            <label
+              ><input
+                type="checkbox"
+                value="Late and early departure"
+                data-attendance-status
+              />
+              Late and early departure</label
+            >
+            <label
+              ><input type="checkbox" value="On-time" data-attendance-status />
+              On-time</label
+            >
+            <label
+              ><input type="checkbox" value="Absent" data-attendance-status />
+              Absent</label
+            >
+            <label
+              ><input type="checkbox" value="Overtime" data-attendance-status />
+              Overtime</label
+            >
+            <button id="attendance-status-clear" class="ghost" type="button">
+              Clear selection
+            </button>
+          </div>
+        </details>
+      </div>
       <div class="attendance-filter-actions">
         <button id="attendance-load" type="submit">Apply filters</button>
         <button id="attendance-refresh" class="ghost" type="button">

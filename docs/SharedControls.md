@@ -25,3 +25,7 @@ Checkboxes, radio buttons, hidden inputs, file controls, switches, and icon butt
 retain the behavior and geometry appropriate to their purpose. Multiline fields
 keep their requested rows and resize vertically; they do not receive a fixed
 single-line height.
+
+Compact multi-choice filters can use a native `<details>` menu with labeled
+checkboxes. Keep selected values while dates or other filters change, support
+Escape and outside dismissal, and leave filtering until the existing Apply action.

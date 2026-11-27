@@ -5,6 +5,47 @@
   let selectedEmployee = null;
   let linkSaving = false;
   const linkDialog = $('attendance-link-dialog');
+  const statusMenu = $('attendance-status-menu');
+  const statusSummary = $('attendance-status-summary');
+  const statusOptions = Array.from(
+    document.querySelectorAll('[data-attendance-status]')
+  );
+  statusMenu.addEventListener('toggle', () =>
+    statusSummary.setAttribute('aria-expanded', String(statusMenu.open))
+  );
+  function updateStatusSummary() {
+    const selected = statusOptions
+      .filter((input) => input.checked)
+      .map((input) => input.value);
+    statusSummary.textContent =
+      selected.length === 0
+        ? 'Status: All'
+        : selected.length === 1
+          ? `Status: ${selected[0]}`
+          : `Status: ${selected.length} selected`;
+    statusSummary.setAttribute('aria-label', statusSummary.textContent);
+  }
+  statusOptions.forEach((input) =>
+    input.addEventListener('change', updateStatusSummary)
+  );
+  $('attendance-status-clear').onclick = () => {
+    statusOptions.forEach((input) => (input.checked = false));
+    updateStatusSummary();
+  };
+  document.addEventListener('pointerdown', (event) => {
+    if (statusMenu.open && !statusMenu.contains(event.target))
+      statusMenu.open = false;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (
+      event.key === 'Escape' &&
+      statusMenu.open &&
+      !document.querySelector('dialog[open]')
+    ) {
+      statusMenu.open = false;
+      statusSummary.focus();
+    }
+  });
   const employeeCaption = (employee) =>
     [
       employee.seq_no != null ? `No. ${employee.seq_no}` : '',
@@ -122,14 +163,6 @@
     ['timeLogs', 'Time Logs']
   ];
   const timeColumns = new Set(AttendanceUI.timeFields.map(([key]) => key));
-  const statusColors = {
-    'on-time': 'is-normal',
-    late: 'is-late',
-    'early departure': 'is-early',
-    'late and early departure': 'is-late-early',
-    absent: 'is-absent'
-  };
-
   const formatEmployeeName = AttendanceUI.formatEmployeeName;
 
   function setPending(value) {
@@ -257,10 +290,9 @@
       const statusCell =
         row.children[columns.findIndex(([key]) => key === 'status')];
       const status = String(record.status || '—');
-      const normalizedStatus = status.toLowerCase();
       const statusBadge = document.createElement('span');
       statusBadge.className = 'attendance-status-badge';
-      statusBadge.classList.add(statusColors[normalizedStatus] || 'is-neutral');
+      statusBadge.classList.add(AttendanceUI.statusClass(status));
       statusBadge.textContent = status;
       statusBadge.title = status;
       statusCell.replaceChildren(statusBadge);
@@ -312,7 +344,6 @@
     try {
       const result = await api('listAttendance', { ...query, refresh });
       updateOptions($('attendance-department'), result.departments || []);
-      updateOptions($('attendance-status'), result.statuses || []);
       drawTable(result.rows);
       $('attendance-info').textContent =
         `${result.total} matching records | Retrieved ${AppUI.dateTime(result.fetchedAt)}`;
@@ -331,7 +362,9 @@
       dateTo: $('attendance-date').value,
       employee: $('attendance-employee').value.trim(),
       department: $('attendance-department').value,
-      status: $('attendance-status').value
+      statuses: statusOptions
+        .filter((input) => input.checked)
+        .map((input) => input.value)
     };
   }
 

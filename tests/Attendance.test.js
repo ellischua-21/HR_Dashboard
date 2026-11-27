@@ -6,6 +6,7 @@ const {
 } = require('../server/integrations/HikConnectClient');
 const {
   normalizeQuery,
+  matchesStatusFilters,
   normalizeRecords,
   normalizeDailySummaries,
   manilaParts,
@@ -34,8 +35,38 @@ const response = (data) => ({
   json: async () => ({ errorCode: '0', data })
 });
 
+test('attendance status conditions combine with AND and include composite statuses', () => {
+  const lateAndEarly = { status: 'Late and early departure', overtime: true };
+  assert.equal(matchesStatusFilters(lateAndEarly, ['Late']), true);
+  assert.equal(matchesStatusFilters(lateAndEarly, ['Early departure']), true);
+  assert.equal(
+    matchesStatusFilters(lateAndEarly, ['Late', 'Overtime']),
+    true
+  );
+  assert.equal(
+    matchesStatusFilters(lateAndEarly, ['Late', 'On-time']),
+    false
+  );
+  assert.equal(matchesStatusFilters(lateAndEarly, [], 'Late'), true);
+  assert.equal(matchesStatusFilters(lateAndEarly, null, 'Late'), false);
+});
+
+test('attendance status filters reject malformed conditions and preserve legacy requests', () => {
+  assert.deepEqual(
+    normalizeQuery({ statuses: ['Late', 'Overtime', 'Late'] }).statuses,
+    ['Late', 'Overtime']
+  );
+  assert.deepEqual(normalizeQuery({ statuses: [] }).statuses, []);
+  assert.equal(normalizeQuery({ status: 'Late' }).status, 'Late');
+  for (const statuses of ['Late', ['Unknown'], ['Late', 2]])
+    assert.throws(
+      () => normalizeQuery({ statuses }),
+      (error) => error.status === 400
+    );
+});
+
 // Exercise the complete merge/sort path without scanner credentials or a database.
-function attendanceWithAccounts(accounts) {
+function attendanceWithAccounts(accounts, { employeePool } = {}) {
   const filename = path.resolve(
     __dirname,
     '../server/services/AttendanceService.js'
@@ -45,7 +76,27 @@ function attendanceWithAccounts(accounts) {
     module: { exports: {} },
     require(name) {
       if (name === '../middleware/Auth')
-        return { requirePerm: async () => ({ role: 'HR' }) };
+        return {
+          requirePerm: async (_req, permission) =>
+            permission === 'employee.self'
+              ? {
+                  role: 'STAFF',
+                  email: 'employee@example.invalid',
+                  employee_id: 'employee-1'
+                }
+              : { role: 'HR' }
+        };
+      if (name === '../db/database' && employeePool)
+        return { pool: employeePool };
+      if (name === './AttendanceIdentityService')
+        return {
+          attendanceIdentities: async (rows) =>
+            rows.map((row) => ({
+              row,
+              employee: { record_id: 'employee-1' }
+            })),
+          saveAttendanceIdentity: async () => {}
+        };
       if (name === '../integrations/HikConnectAccounts')
         return {
           createHikConnectAccounts: () => ({
@@ -59,6 +110,62 @@ function attendanceWithAccounts(accounts) {
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
   return context.module.exports;
 }
+
+test('personal attendance status matches the HR row and uses Absent only on an empty successful day', async () => {
+  const date = '2026-11-02';
+  const employeePool = {
+    execute: async () => [[{
+      emp_no: '001',
+      first_name: 'Synthetic',
+      last_name: 'Employee'
+    }]]
+  };
+  const client = {
+    search: async () => ({
+      totalNum: 2,
+      recordList: [
+        {
+          deviceTime: `${date}T08:15:00+08:00`,
+          personInfo: { personCode: 'SCANNER-1', firstName: 'Synthetic', lastName: 'Employee' }
+        },
+        {
+          deviceTime: `${date}T19:05:00+08:00`,
+          personInfo: { personCode: 'SCANNER-1', firstName: 'Synthetic', lastName: 'Employee' }
+        }
+      ]
+    }),
+    searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+  };
+  const service = attendanceWithAccounts(
+    [{ name: 'Office', prefix: 'office', client }],
+    { employeePool }
+  );
+  const filters = { dateFrom: date, dateTo: date };
+  const [hr, personal] = await Promise.all([
+    service.listAttendance({}, filters),
+    service.getMyDailyAttendance({}, { date })
+  ]);
+  assert.equal(personal.status, hr.rows[0].status);
+  assert.equal(personal.overtime, hr.rows[0].overtime);
+  assert.equal(personal.status, 'Late');
+  assert.equal(personal.overtime, true);
+
+  const empty = attendanceWithAccounts(
+    [{
+      name: 'Office',
+      prefix: 'office',
+      client: {
+        search: async () => ({ totalNum: 0, recordList: [] }),
+        searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+      }
+    }],
+    { employeePool }
+  );
+  assert.equal(
+    (await empty.getMyDailyAttendance({}, { date })).status,
+    'Absent'
+  );
+});
 
 test('attendance remains sortable when names or departments and daily summaries are missing', async () => {
   const client = {
@@ -614,7 +721,8 @@ test('attendance filters reject invalid dates, oversized ranges and invalid filt
   assert.deepEqual(normalizeQuery(query), {
     ...query,
     department: '',
-    status: ''
+    status: '',
+    statuses: null
   });
   assert.equal(
     normalizeQuery({}).dateFrom,

@@ -36,3 +36,27 @@
     </form>
   </section>
 </section>
+<section id="view-my-signature" class="view" hidden>
+  <section class="panel password-panel my-signature-panel">
+    <h2>My Signature</h2>
+    <div class="signature-pad-field">
+      <label for="my-saved-signature-pad">Signature</label>
+      <canvas
+        id="my-saved-signature-pad"
+        class="signature-pad"
+        width="560"
+        height="130"
+        aria-label="Draw or preview your saved signature"
+      ></canvas>
+      <button id="my-saved-signature-clear" class="ghost" type="button">
+        Clear
+      </button>
+    </div>
+    <div class="actions my-signature-actions">
+      <button id="my-saved-signature-save" type="button">Save Signature</button>
+      <button id="my-saved-signature-delete" class="ghost" type="button" hidden>
+        Delete Saved Signature
+      </button>
+    </div>
+  </section>
+</section>

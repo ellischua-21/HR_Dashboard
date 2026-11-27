@@ -91,7 +91,7 @@ function validateLeaveForm(data = {}) {
   if (sanitize(data.otherLeaveType).length > 100)
     errors.push('Other leave type must be 100 characters or fewer.');
   if (!validSignature(data.signature))
-    errors.push('Draw your electronic signature before submitting.');
+    errors.push('Add your signature before submitting.');
   return errors;
 }
 
@@ -104,7 +104,7 @@ function validateUserForm(templateKey, data = {}) {
   const errors = [];
   const clean = {};
   if (!validSignature(data.signature))
-    errors.push('Draw your electronic signature before submitting.');
+    errors.push('Add your signature before submitting.');
 
   template.fields.forEach((field) => {
     if (field.type === 'time-records' || field.legacyTimeRecordColumn) return;
@@ -334,8 +334,8 @@ function validateApprovalSignature(isHead, decision, signature, templateKey) {
   ) {
     throw httpError(
       isHead
-        ? 'Draw your signature before forwarding this form.'
-        : 'Draw your signature before approving this form.',
+        ? 'Add your signature before forwarding this form.'
+        : 'Add your signature before approving this form.',
       400
     );
   }

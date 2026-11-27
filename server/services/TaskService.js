@@ -345,7 +345,7 @@ async function changeOwner(
     let owner = user;
     if (reassign) {
       const [[account]] = await db.execute(
-        'SELECT * FROM user_roles WHERE email = ? AND active = 1',
+        'SELECT email, role FROM user_roles WHERE email = ? AND active = 1',
         [String(nextOwner || '')]
       );
       owner = account;

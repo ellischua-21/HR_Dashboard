@@ -40,7 +40,7 @@ when the provider cannot supply the summary.
 
 Use the regional API host supplied for the account, not a portal login URL, and omit any `/api/...` path. The API key and secret do not identify the region or API product. Credentials for consumer Hik-Connect or another Hikvision platform may require a different integration. Hikvision's [integration guide](https://tpp.hikvision.com/products/HC-Integration) describes Teams credentials and account setup.
 
-Attendance opens on today's transactions. Select one date or use Previous day and Next day to load another day automatically. Employee, department, and status filters narrow the list. Transactions are grouped by department and sorted newest first within each department. Employee numbers and names are displayed as supplied by Hik-Connect. Refresh fetches fresh records for the selected day and filters.
+Attendance opens on today's transactions. Select one date or use Previous day and Next day to load another day automatically. Employee, department, and status filters narrow the list. Open **Status** and check one or more conditions; a single condition includes records with that attribute, while multiple conditions use AND. The **Late** condition includes Late and Late and early departure rows; **Early departure** also includes the combined row. **Late and early departure** selects only that exact main status, while **Overtime** checks the separate overtime flag. For example, Late + Overtime shows records that are both late and overtime, and Late + On-time returns no records. Clear the selection to show all statuses. Transactions are grouped by department and sorted newest first within each department. Employee numbers and names are displayed as supplied by Hik-Connect. Refresh fetches fresh records for the selected day and filters.
 
 Requests use HTTPS with timeouts and no redirects. Tokens stay in server memory; the browser receives no secrets or tokens. No database changes or new packages are required.
 
@@ -89,7 +89,7 @@ device work-duration calculations are ignored.
 | Overtime | Time Out at or after 7:01 PM, with a valid Time In. |
 
 On-time or Late is shown when Time Out is missing. Overtime appears as a separate
-badge alongside On-time or Late and is available in the status filter. Since scanner
+badge alongside On-time or Late and is available as a separate checkbox condition in the status filter. Since scanner
 events do not reliably identify direction, Time Out and Overtime are estimates.
 No Leave status
 is inferred or copied from the device. Daily-report employees with no scans are
@@ -122,9 +122,18 @@ attendance status. The status filter applies to the main attendance status.
 
 ## Personal-dashboard identity links
 
-The existing Daily Attendance card reads the same calculated times and raw logs
-as HR Attendance. The server derives the employee from the authenticated account;
-caller-supplied employee selectors cannot change that identity.
+The Daily Attendance card shows the selected day's status from the matched HR
+attendance row, along with the same eight calculated times and raw logs. When
+multiple linked scanner rows have different statuses, the card calculates one status
+from the combined attendance times. It is blank while loading or if the provider/link
+request fails, and shows Absent only for a successful empty-day response. Refresh
+sits beside Time Logs; the weekday appears
+in a bar directly above Time In. A small italic disclaimer at the bottom reads:
+“Attendance status may be inaccurate because office hours vary by company and
+location. This is an early version; support for each work schedule is being
+developed. Your recorded time logs are unchanged.” The server derives the employee
+from the authenticated account; caller-supplied employee selectors cannot change
+that identity.
 
 Automatic matching requires a unique normalized first-and-last-name match in the
 employee roster and one unconfirmed scanner identity for that employee in the
