@@ -4,7 +4,7 @@ function buildReviewScope(reviewer, requestedScope = null) {
   );
   const defaultScope =
     reviewer &&
-    (['SUPERVISOR', 'HEAD'].includes(reviewer.role) ||
+    (['OFFICER', 'HEAD'].includes(reviewer.role) ||
       (reviewer.role === 'HR' && reviewer.is_hr_head))
       ? 'HEAD'
       : 'HR';
@@ -13,10 +13,10 @@ function buildReviewScope(reviewer, requestedScope = null) {
   const hrQueueStageFilter =
     "(f.review_stage = 'HR' OR (f.template_key = 'nexus-accountability' AND f.review_stage = 'HEAD'))";
   const assignedSubmitters =
-    reviewer.role === 'SUPERVISOR'
-      ? "role IN ('STAFF', 'SUPERVISOR')"
+    reviewer.role === 'OFFICER'
+      ? "role IN ('USER', 'OFFICER')"
       : reviewer.role === 'HEAD'
-        ? "role IN ('STAFF', 'SUPERVISOR', 'HEAD')"
+        ? "role IN ('USER', 'OFFICER', 'HEAD')"
         : "role = 'HR'";
 
   function addBranch(where, values, pendingStage) {
@@ -29,14 +29,14 @@ function buildReviewScope(reviewer, requestedScope = null) {
     ['ALL', 'HEAD'].includes(scope)
   ) {
     addBranch(
-      "f.template_key <> 'nexus-accountability' AND (f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?) AND f.user_email IN (SELECT email FROM user_roles WHERE role IN ('STAFF', 'SUPERVISOR', 'HEAD'))",
+      "f.template_key <> 'nexus-accountability' AND (f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?) AND f.user_email IN (SELECT email FROM user_roles WHERE role IN ('USER', 'OFFICER', 'HEAD'))",
       [reviewer.email, reviewer.email],
       'HEAD'
     );
   }
 
   if (scope === 'ALL') {
-    if (['SUPERVISOR', 'HEAD'].includes(reviewer.role)) {
+    if (['OFFICER', 'HEAD'].includes(reviewer.role)) {
       addBranch(
         `f.template_key <> 'nexus-accountability' AND (f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?) AND f.user_email IN (SELECT email FROM user_roles WHERE ${assignedSubmitters})`,
         [reviewer.email, reviewer.email],
@@ -60,7 +60,7 @@ function buildReviewScope(reviewer, requestedScope = null) {
     }
   } else if (scope === 'HEAD') {
     if (
-      ['SUPERVISOR', 'HEAD'].includes(reviewer.role) ||
+      ['OFFICER', 'HEAD'].includes(reviewer.role) ||
       (reviewer.role === 'HR' && reviewer.is_hr_head)
     ) {
       addBranch(

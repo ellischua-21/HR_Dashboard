@@ -140,7 +140,7 @@ async function review(req, input = {}) {
 async function history(req, input = {}) {
   const { user, cases } = await rows(req);
   A.assert(
-    ['STAFF', 'SUPERVISOR'].includes(user.role),
+    ['USER', 'OFFICER'].includes(user.role),
     'Use the Closed filter in Review for this role.'
   );
   for (const value of [input.from, input.to])
@@ -178,7 +178,7 @@ async function badges(req) {
   const user = await A.actor(req),
     scope = incidentAccessScope(user, 'r'),
     values = [];
-  let trackSql = ['STAFF', 'SUPERVISOR'].includes(user.role)
+  let trackSql = ['USER', 'OFFICER'].includes(user.role)
       ? '1 = 1'
       : '1 = 0',
     reviewSql = '1 = 0';

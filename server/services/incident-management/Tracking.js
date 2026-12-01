@@ -15,7 +15,7 @@ function sameEmail(left, right) {
 
 function canViewIncident(user, incident) {
   if (user.role === 'HR') return true;
-  if (!['STAFF', 'SUPERVISOR', 'HEAD', 'ADMIN'].includes(user.role))
+  if (!['USER', 'OFFICER', 'HEAD', 'ADMIN'].includes(user.role))
     return false;
   return [
     incident.reporterEmail ?? incident.reporter_email,
@@ -37,7 +37,7 @@ function incidentAccessScope(user, alias = '') {
       SELECT lp.incident_id FROM incident_participants lp JOIN employees le ON le.record_id = lp.employee_record_id WHERE LOWER(le.personal_email) = LOWER(?)))`,
           values: Array(4).fill(user.email)
         };
-  if (['HR', 'ADMIN', 'HEAD', 'SUPERVISOR', 'STAFF'].includes(user.role)) {
+  if (['HR', 'ADMIN', 'HEAD', 'OFFICER', 'USER'].includes(user.role)) {
     return {
       sql: `((${prefix}workflow_version = 1 AND (${legacy.sql})) OR (${prefix}workflow_version = 2 AND (
         LOWER(${prefix}reporter_email) = LOWER(?) OR LOWER(${prefix}reported_employee_email) = LOWER(?) OR LOWER(${prefix}assigned_head_email) = LOWER(?)

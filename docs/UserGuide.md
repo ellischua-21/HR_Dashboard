@@ -31,7 +31,7 @@ or cannot remember your password, contact HR or the system administrator.
 
 ## 2. Find your menus
 
-STAFF, SUPERVISOR, and HEAD accounts open on **Dashboard** after signing in.
+USER, OFFICER, and HEAD accounts open on **Dashboard** after signing in.
 You can return to it using the first item in the menu.
 
 - **Employee Profile** shows your main personal details. Select **View Full Profile**
@@ -55,9 +55,9 @@ their existing dashboard and attendance list.
 
 | Account | Main features |
 | ------- | ------------- |
-| STAFF   | Fill out forms, check personal submissions, track incidents involving you, view case history and the Code of Conduct, read the Inbox, and change your password. |
-| SUPERVISOR | STAFF features, plus review assigned STAFF form requests and file Incident Reports. |
-| HEAD    | Personal dashboard and forms, assigned HEAD form reviews (and stored older SUPERVISOR reviews), Incident Report filing and assigned department incident reviews. Closed incidents are in Review. |
+| USER   | Fill out forms, check personal submissions, track incidents involving you, view case history and the Code of Conduct, read the Inbox, and change your password. |
+| OFFICER | USER features, plus review assigned USER form requests and file Incident Reports. |
+| HEAD    | Personal dashboard and forms, assigned HEAD form reviews (and stored older OFFICER reviews), Incident Report filing and assigned department incident reviews. Closed incidents are in Review. |
 | HR      | Dashboard, employee records, attendance, reports, announcements, personal forms, form reviews, and incident filing and review. |
 | ADMIN   | HR Performance Dashboard, employee records, attendance, reports, announcements, View Forms, account management, and assigned incident access. ADMINs acting as department HEADs can file/review IRs; designated Management approvers approve recommendations. ADMIN has no personal form submission pages. |
 
@@ -79,10 +79,10 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 | Find an employee                                   | **Employees → Employee Master List** |
 | Register an employee                               | **Employees → Employee Registration** |
 | Check scanner attendance                           | **Employees → Attendance** |
-| File an incident                                   | **Incident Management → File**; available to SUPERVISOR, HEAD, and HR  |
+| File an incident                                   | **Incident Management → File**; available to OFFICER, HEAD, and HR  |
 | Open a case and its available actions              | **Incident Management → Track** |
 | Find incidents awaiting HR attention               | **Incident Management → Review**; HR and ADMIN |
-| Find completed personal cases                      | **Incident Management → History**; STAFF and SUPERVISOR; HEAD uses **Review → Closed** |
+| Find completed personal cases                      | **Incident Management → History**; USER and OFFICER; HEAD uses **Review → Closed** |
 | View the disciplinary matrix and violation history | **Incident Management → Code of Conduct** |
 | Create an announcement                             | **Reports → Create Announcement**; HR and ADMIN |
 | Approve account requests                           | **Manage Accounts → Account Requests**; ADMIN |
@@ -98,7 +98,7 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 
 ### Signatures and confirmations
 
-All roles—STAFF, SUPERVISOR, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically. Use **Clear signature** to draw a different one for that document, then select **Sign** or the form's submit button. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
+All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically. Use **Clear signature** to draw a different one for that document, then select **Sign** or the form's submit button. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
 
 ### Notification marks
 
@@ -138,10 +138,19 @@ no carryover. The Leave Application shows the remaining balances and selects
 Without Pay when the selected allowance is unavailable. Eligibility and balance
 are checked again at final approval.
 
+The system creates each yearly allowance once. Approved paid leave is deducted
+when HR gives final approval; a pending request does not use leave. Without Pay
+requests do not use SL or VL. When the one-time 2026 closure is run for a
+database, it sets all remaining 2026 SL and VL balances to zero while keeping
+the original grants, approved forms, signatures, and deductions in history. No
+2026 balance is restored through December 31. In 2027, eligible employees
+receive the normal five SL and five VL days for that year; any 2027 leave
+already used remains deducted.
+
 ### Understand where a form goes
 
-- STAFF forms go to their assigned Supervisor(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
-- SUPERVISOR forms go to their assigned Supervisor(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
+- USER forms go to their assigned Officer(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
+- OFFICER forms go to their assigned Officer(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
 - HEAD forms go to another assigned Head or ADMIN, then HR.
 - HR forms go to the designated Head HR. The Head HR's own forms go to another
   eligible HR reviewer.
@@ -159,9 +168,9 @@ serial number or details.
 1. Open **Forms → Review Requests**, or **View Forms** for ADMIN.
 2. Use status, form type, search, and submission-date filters to find the request.
 3. Select **View form** and read the request.
-   HR must select **Take Task** before processing it. ADMIN can review the first stage of STAFF/SUPERVISOR/HEAD forms explicitly assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
+   HR must select **Take Task** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
    reviewer has taken it, their name is shown and you can still view the form.
-4. Select **Sign** when a signature is required, or **Approve** when it is not. Supervisor or Head approval normally forwards the request to HR.
+4. Select **Sign** when a signature is required, or **Approve** when it is not. Officer or Head approval normally forwards the request to HR.
 5. To reject a request, select **Reject** and enter the reason.
 
 When reviewing a Leave Application, HR can complete the **For HR Use Only**
@@ -196,21 +205,21 @@ it. Read the confirmation before archiving an employee.
    leave it blank to save a record without a login account. Secondary Email and
    Corporate Email do not create accounts.
 3. If Primary Email is entered, select the correct **Reports To** suggestion:
-   a Supervisor or ADMIN for STAFF; another Supervisor, Head, or ADMIN for SUPERVISOR; or another Head or ADMIN for HEAD.
+   an Officer or ADMIN for USER; another Officer, Head, or ADMIN for OFFICER; or another Head or ADMIN for HEAD.
    Optionally select a second reviewer under Account Access Request. Without Primary Email,
    Reports To can be recorded as optional text.
-4. **Account access request** stays visible and can be filled in any order. Choose STAFF,
-   SUPERVISOR, HEAD, or HR, then enter and confirm the initial password.
+4. **Account access request** stays visible and can be filled in any order. Choose USER,
+   OFFICER, HEAD, or HR, then enter and confirm the initial password.
 5. Select **Review and save**, check the preview, and save.
 6. If HR saved the account, ask ADMIN to approve it in **Manage Accounts → Account Requests**. Accounts saved by ADMIN are ready immediately; assigned reviewers must already be active.
 
-STAFF needs a Supervisor or ADMIN. SUPERVISOR needs another Supervisor, Head, or ADMIN. HEAD needs another Head or ADMIN.
+USER needs an Officer or ADMIN. OFFICER needs another Officer, Head, or ADMIN. HEAD needs another Head or ADMIN.
 An optional second reviewer must be a different account with an eligible role. Either reviewer can approve or reject a submitted form.
 The first approval forwards it to HR; the other reviewer cannot approve that stage
 again. Both assigned reviewers see it in their review queue and inbox. Approve any
 pending reviewer accounts before approving the employee account request.
 
-In Manage Accounts, open the STAFF, SUPERVISOR, or HEAD role tab and choose the first reviewer and optional second reviewer in the
+In Manage Accounts, open the USER, OFFICER, or HEAD role tab and choose the first reviewer and optional second reviewer in the
 Assignment column, then select Save Changes. New submissions capture these
 assignments; forms already submitted keep their original reviewers. Imported
 Reports To text does not automatically assign reviewer accounts.
@@ -282,8 +291,8 @@ or contact HR. Scanner-account connections are managed by the system administrat
 
 | Role | Pages |
 | --- | --- |
-| STAFF | Track, History, Code of Conduct |
-| SUPERVISOR | File, Track, History, Code of Conduct |
+| USER | Track, History, Code of Conduct |
+| OFFICER | File, Track, History, Code of Conduct |
 | HEAD | File, Track, Review, Code of Conduct |
 | HR | Track, Review, Code of Conduct; the designated Head HR also sees File |
 | ADMIN | File, Track, Review, Code of Conduct; filing and HEAD review require a department assignment |
@@ -318,7 +327,7 @@ it does not create accounts. Assign any departments left Unassigned after the
 corresponding HEAD account is available.
 
 Reports against HEAD accounts enter a shared queue for the two ADMIN reviewers
-assigned to **Heads**. The same applies when a HEAD files against STAFF in their own
+assigned to **Heads**. The same applies when a HEAD files against USER in their own
 department. The filer, reported employee, and witnesses cannot take that review.
 An eligible ADMIN selects **Take HEAD Review Task**; once one takes it, the other
 ADMIN can still view the case but cannot take it. An assigned ADMIN may review
@@ -348,7 +357,7 @@ evaluation task.
 7. Select **File Reports** and confirm.
 
 The involved employees and reviewing HEAD are notified. The former employee,
-Supervisor/Head, and HR signatures on the initial IR are no longer required.
+Officer/Head, and HR signatures on the initial IR are no longer required.
 
 ### HEAD: review an IR
 
@@ -359,8 +368,8 @@ HEAD and ADMIN see their assigned review cases, plus eligible shared-queue items
 
 For each IR, the assigned HEAD can:
 
-- **Request More Evidence** from the filing supervisor, with a written request.
-  The supervisor receives a notification and a response form with attachments.
+- **Request More Evidence** from the filing Officer, with a written request.
+  The Officer receives a notification and a response form with attachments.
   HEAD must wait for the response before another request, NTE issuance, or closure.
 - **Prepare Notice To Explain**, completing Sections III, IV, and VI. The notice
   retains Sections I and II from the IR and includes Section V's explanation
@@ -438,7 +447,7 @@ responses, scheduled hearings, and Management approval.
 ### Documents and confidentiality
 
 - Reported employees may see Sections I-VII and their issued final decision.
-- Other involved employees and the filing supervisor may see Sections I-IV.
+- Other involved employees and the filing Officer may see Sections I-IV.
 - Assigned HEADs may see Sections I-VII and the permitted final decision.
 - Authorized HR and assigned ADMIN reviewers may see Sections I-VIII.
 - Information requests and their attachments are available to the selected
@@ -455,7 +464,7 @@ workflow or counted as current HR backlog.
 Open **Incident Management > Code of Conduct**. The left panel contains the
 corrective-action matrix; the right panel contains finalized violations.
 Pending allegations and unsubstantiated findings are not confirmed violations.
-STAFF, SUPERVISOR, and HEAD see their own history. HR and ADMIN can search an
+USER, OFFICER, and HEAD see their own history. HR and ADMIN can search an
 employee, select a suggestion, and choose **View Records**.
 
 HR can edit matrix rows, use **Add Matrix Row**, and select **Save Changes**.
@@ -478,7 +487,7 @@ Approval enables the requested account to sign in. Approve a pending reviewer be
 ### Change reviewer assignments
 
 1. Open **Manage Accounts → Accounts**. The page heading is **Manage Accounts**.
-2. Find the STAFF, SUPERVISOR, or HEAD account and change its assignment.
+2. Find the USER, OFFICER, or HEAD account and change its assignment.
 3. Select **Save Changes** button.
 
 ### Designate the Head HR
@@ -503,7 +512,7 @@ prevents removing the assignment without an eligible replacement.
 
 **Available to:** ADMIN, on **Dashboard**.
 
-Only HR accounts are included in the performance figures. ADMIN can view performance and assign or reassign permitted tasks, but cannot take HR tasks, process the HR stage of forms, or edit the COC matrix. ADMIN can sign or reject the first stage of STAFF/SUPERVISOR/HEAD forms explicitly assigned to them. Department HEAD duties and Management approvals performed by ADMIN are separate from HR performance.
+Only HR accounts are included in the performance figures. ADMIN can view performance and assign or reassign permitted tasks, but cannot take HR tasks, process the HR stage of forms, or edit the COC matrix. ADMIN can sign or reject the first stage of USER/OFFICER/HEAD forms explicitly assigned to them. Department HEAD duties and Management approvals performed by ADMIN are separate from HR performance.
 
 1. Choose a date range, reviewer, and request type, then select **Apply Filters**.
 2. Use the overview cards and charts to compare completed form reviews, reviewed
@@ -588,7 +597,7 @@ the action you selected, and the error message. Never include your password.
 4. Retain or choose the **Management Approver**, then select **Save Changes**
    to save department Heads and the approver.
 
-STAFF, SUPERVISOR, HEAD, HR, and ADMINS each have a role tab showing one account
+USER, OFFICER, HEAD, HR, and ADMINS each have a role tab showing one account
 list. Switching tabs keeps unsaved assignments. Adding a name also preserves
 unsaved department Head and Management Approver choices. New departments can be
 assigned a Head immediately; older case assignments remain unchanged.

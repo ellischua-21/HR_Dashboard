@@ -149,8 +149,8 @@ function renderIncidentReport(body, incident) {
     ['Employee Department', incident.reportedEmployeeDepartment],
     ['Employee Position', incident.reportedEmployeePosition],
     [
-      incident.assignedReviewerRole === 'SUPERVISOR'
-        ? 'Assigned Supervisor'
+      incident.assignedReviewerRole === 'OFFICER'
+        ? 'Assigned Officer'
         : 'Assigned Head',
       incident.assignedHeadEmail || 'None assigned'
     ]
@@ -213,8 +213,8 @@ function renderLegacyIncident(parent, incident) {
     ['EMPLOYEE', 'Employee Signature'],
     [
       'HEAD',
-      incident.assignedReviewerRole === 'SUPERVISOR'
-        ? 'Supervisor Signature'
+      incident.assignedReviewerRole === 'OFFICER'
+        ? 'Officer Signature'
         : 'Head Signature'
     ],
     ['HR', 'HR Signature']

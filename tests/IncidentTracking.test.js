@@ -31,25 +31,25 @@ test('case access recognizes response and database field names, and rejects unre
     'EMPLOYEE@example.com',
     'head@example.com'
   ])
-    assert.equal(canViewIncident({ role: 'STAFF', email }, report), true);
+    assert.equal(canViewIncident({ role: 'USER', email }, report), true);
   assert.equal(
     canViewIncident({ role: 'HEAD', email: 'unrelated@example.com' }, report),
     false
   );
   assert.equal(
-    canViewIncident({ role: 'SUPERVISOR', email: 'head@example.com' }, report),
+    canViewIncident({ role: 'OFFICER', email: 'head@example.com' }, report),
     true
   );
   assert.equal(
     canViewIncident(
-      { role: 'SUPERVISOR', email: 'unrelated@example.com' },
+      { role: 'OFFICER', email: 'unrelated@example.com' },
       report
     ),
     false
   );
   assert.equal(
     canViewIncident(
-      { role: 'STAFF', email: 'employee@example.com' },
+      { role: 'USER', email: 'employee@example.com' },
       {
         reported_employee_email: 'employee@example.com'
       }
@@ -70,7 +70,7 @@ test('selector and badge scope includes case participants and denies unsupported
   assert.match(scope.sql, /reported_employee_email/);
   assert.deepEqual(scope.values, Array(10).fill(user.email));
   assert.match(scope.sql, /workflow_version/);
-  for (const role of ['STAFF', 'HEAD', 'HR', 'ADMIN']) {
+  for (const role of ['USER', 'HEAD', 'HR', 'ADMIN']) {
     const scoped = incidentAccessScope({ ...user, role });
     assert.equal((scoped.sql.match(/\?/g) || []).length, scoped.values.length);
     assert.ok(scoped.values.every((email) => email === user.email));
@@ -240,7 +240,7 @@ test('current badges use unresolved case scope independently of notification rea
   const { pool } = require('../server/db/database');
   const incidents = require('../server/services/IncidentWorkflowService');
   const { accountIdentityMock } = require('./helpers/AccountFixtures');
-  let role = 'STAFF';
+  let role = 'USER';
   const identity = accountIdentityMock(() => ({
     email: 'employee@example.com',
     role,
@@ -257,7 +257,7 @@ test('current badges use unresolved case scope independently of notification rea
       assert.match(sql, /incident_participants/);
       assert.equal((sql.match(/\?/g) || []).length, values.length);
       return [
-        [{ track: role === 'STAFF' ? 2 : 0, review: role === 'HR' ? 4 : 0 }]
+        [{ track: role === 'USER' ? 2 : 0, review: role === 'HR' ? 4 : 0 }]
       ];
     }
     return identity(sql, values);
@@ -282,7 +282,7 @@ test('knowing a case ID cannot bypass the tracking endpoint or case-document per
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC', name: 'Synthetic Employee' }]];
     if (sql.includes('FROM user_roles WHERE email'))
-      return [[{ email: 'outsider@example.com', role: 'STAFF', active: 1 }]];
+      return [[{ email: 'outsider@example.com', role: 'USER', active: 1 }]];
     if (sql.includes('AS version')) {
       assert.match(sql, /workflow_version/);
       assert.deepEqual(values, [12, ...Array(10).fill('outsider@example.com')]);
@@ -328,7 +328,7 @@ test('current decision popups are scoped to their recipient and reported employe
   const email = 'employee@example.com';
   const identity = accountIdentityMock(() => ({
     email,
-    role: 'STAFF',
+    role: 'USER',
     active: 1
   }));
   t.mock.method(pool, 'execute', async (sql, values) => {
@@ -352,7 +352,7 @@ test('current actions deny an unrelated signer, explanation author and request r
   const { incidentFixture } = require('./helpers/IncidentWorkflow');
   const incidents = require('../server/services/IncidentWorkflowService');
   const f = incidentFixture(t);
-  const req = f.req('outsider@example.invalid', 'STAFF');
+  const req = f.req('outsider@example.invalid', 'USER');
   for (const action of ['ACKNOWLEDGE', 'SAVE_EXPLANATION', 'RESPOND'])
     await assert.rejects(incidents.incidentWorkflowAction(req, 7, action, {}), {
       status: 403
@@ -462,7 +462,7 @@ test('information responses pause HR until every recipient responds and cannot b
     /unavailable or already answered/
   );
   await incidents.incidentWorkflowAction(
-    f.req(EMPLOYEE, 'STAFF'),
+    f.req(EMPLOYEE, 'USER'),
     7,
     'RESPOND',
     response
@@ -470,7 +470,7 @@ test('information responses pause HR until every recipient responds and cannot b
   assert.equal(f.state().task.state, 'WAITING');
   await assert.rejects(
     incidents.incidentWorkflowAction(
-      f.req(EMPLOYEE, 'STAFF'),
+      f.req(EMPLOYEE, 'USER'),
       7,
       'RESPOND',
       response

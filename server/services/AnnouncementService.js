@@ -48,9 +48,9 @@ async function listAnnouncementsForManagement(req) {
 
 async function listUnseenAnnouncements(req) {
   const user = await requirePerm(req, 'announcements.read');
-  if (!['STAFF', 'SUPERVISOR', 'HEAD'].includes(user.role)) {
+  if (!['USER', 'OFFICER', 'HEAD'].includes(user.role)) {
     throw httpError(
-      'Only STAFF, SUPERVISOR, and HEAD accounts can read announcements.',
+      'Only USER, OFFICER, and HEAD accounts can read announcements.',
       403
     );
   }
@@ -70,9 +70,9 @@ async function listUnseenAnnouncements(req) {
 
 async function markAnnouncementsSeen(req, announcementIds) {
   const user = await requirePerm(req, 'announcements.read');
-  if (!['STAFF', 'SUPERVISOR', 'HEAD'].includes(user.role)) {
+  if (!['USER', 'OFFICER', 'HEAD'].includes(user.role)) {
     throw httpError(
-      'Only STAFF, SUPERVISOR, and HEAD accounts can acknowledge announcements.',
+      'Only USER, OFFICER, and HEAD accounts can acknowledge announcements.',
       403
     );
   }

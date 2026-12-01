@@ -39,12 +39,12 @@ test('form status labels use consistent title case and review-stage wording', ()
   assert.equal(FormStatus.titleCase('REJECTED'), 'Rejected');
   assert.equal(FormStatus.titleCase('ACTION_REQUIRED'), 'Action Required');
   assert.equal(
-    FormStatus.formatFormStatus('PENDING', 'HEAD', 'STAFF'),
-    'Pending Supervisor Signature'
+    FormStatus.formatFormStatus('PENDING', 'HEAD', 'USER'),
+    'Pending Officer Signature'
   );
   assert.equal(
-    FormStatus.formatFormStatus('PENDING', 'HEAD', 'SUPERVISOR'),
-    'Pending Head Signature'
+    FormStatus.formatFormStatus('PENDING', 'HEAD', 'OFFICER'),
+    'Pending Officer Signature'
   );
   assert.equal(
     FormStatus.formatFormStatus('PENDING', 'HEAD'),
@@ -72,15 +72,18 @@ test('review lists and summaries share role-specific visibility and pending scop
     'ALL'
   );
   assert.match(headScope.whereSql, /head_reviewer_email = \?/);
-  assert.match(headScope.whereSql, /role = 'SUPERVISOR'/);
+  assert.match(headScope.whereSql, /role IN \('USER', 'OFFICER', 'HEAD'\)/);
   const supervisorScope = buildReviewScope(
-    { role: 'SUPERVISOR', email: 'supervisor@example.com' },
+    { role: 'OFFICER', email: 'supervisor@example.com' },
     'ALL'
   );
-  assert.match(supervisorScope.whereSql, /role = 'STAFF'/);
-  assert.deepEqual(supervisorScope.whereValues, ['supervisor@example.com']);
+  assert.match(supervisorScope.whereSql, /role IN \('USER', 'OFFICER'\)/);
+  assert.deepEqual(supervisorScope.whereValues, [
+    'supervisor@example.com',
+    'supervisor@example.com'
+  ]);
   assert.match(headScope.pendingSql, /review_stage = 'HEAD'/);
-  assert.deepEqual(headScope.whereValues, ['head@example.com']);
+  assert.deepEqual(headScope.whereValues, ['head@example.com', 'head@example.com']);
 
   const hrHeadScope = buildReviewScope(
     {
@@ -96,6 +99,7 @@ test('review lists and summaries share role-specific visibility and pending scop
   assert.match(hrHeadScope.pendingSql, /review_stage = 'HEAD'/);
   assert.match(hrHeadScope.pendingSql, /review_stage = 'HR'/);
   assert.deepEqual(hrHeadScope.whereValues, [
+    'hrhead@example.com',
     'hrhead@example.com',
     'hrhead@example.com'
   ]);
@@ -193,8 +197,8 @@ test('employee display name uses the original surname-first format', () => {
 
 test('requested account roles map to the intended permission profiles', () => {
   assert.equal(requestAccount, undefined);
-  assert.equal(ACCOUNT_ROLE_MAP.STAFF, 'STAFF');
-  assert.deepEqual(ROLE_PERMS.STAFF, [
+  assert.equal(ACCOUNT_ROLE_MAP.USER, 'USER');
+  assert.deepEqual(ROLE_PERMS.USER, [
     'employee.self',
     'forms.self',
     'announcements.read',
@@ -209,7 +213,7 @@ test('requested account roles map to the intended permission profiles', () => {
     'inbox.read',
     'account.password'
   ]);
-  assert.ok(ROLE_PERMS.STAFF.includes('forms.self'));
+  assert.ok(ROLE_PERMS.USER.includes('forms.self'));
   assert.ok(
     Object.values(ROLE_PERMS).every(
       (perms) => !perms.includes('forms.head-review')
@@ -217,8 +221,8 @@ test('requested account roles map to the intended permission profiles', () => {
   );
   assert.equal(ROLE_PERMS.MANAGER, undefined);
   assert.equal(ROLE_PERMS.EXECUTIVE, undefined);
-  assert.ok(!ROLE_PERMS.STAFF.includes('dash.view'));
-  assert.ok(!ROLE_PERMS.STAFF.includes('emp.read'));
+  assert.ok(!ROLE_PERMS.USER.includes('dash.view'));
+  assert.ok(!ROLE_PERMS.USER.includes('emp.read'));
   assert.ok(ROLE_PERMS.HR.includes('forms.review'));
   assert.ok(ROLE_PERMS.HR.includes('emp.write'));
   assert.ok(ROLE_PERMS.ADMIN.includes('emp.write'));
@@ -234,21 +238,23 @@ test('requested account roles map to the intended permission profiles', () => {
   assert.ok(ROLE_PERMS.HR.includes('inbox.read'));
   assert.ok(!ROLE_PERMS.HR.includes('admin.manage'));
   assert.ok(ROLE_PERMS.HEAD.includes('forms.review'));
-  assert.deepEqual(ROLE_PERMS.SUPERVISOR, ROLE_PERMS.HEAD);
-  assert.equal(ACCOUNT_ROLE_MAP.SUPERVISOR, 'SUPERVISOR');
+  assert.deepEqual(ROLE_PERMS.OFFICER, ROLE_PERMS.HEAD);
+  assert.equal(ACCOUNT_ROLE_MAP.OFFICER, 'OFFICER');
 });
 
-test('staff report to supervisors and supervisors report to heads', () => {
+test('USER and OFFICER accounts can report to their allowed reviewer roles', () => {
   const accounts = [
-    { email: 'staff@example.com', role: 'STAFF', active: 1 },
-    { email: 'supervisor@example.com', role: 'SUPERVISOR', active: 1 },
+    { email: 'staff@example.com', role: 'USER', active: 1 },
+    { email: 'supervisor@example.com', role: 'OFFICER', active: 1 },
     { email: 'head@example.com', role: 'HEAD', active: 1 },
-    { email: 'inactive@example.com', role: 'SUPERVISOR', active: 0 }
+    { email: 'admin@example.com', role: 'ADMIN', active: 1 },
+    { email: 'hr@example.com', role: 'HR', active: 1 },
+    { email: 'inactive@example.com', role: 'OFFICER', active: 0 }
   ];
   assert.deepEqual(
     validateHeadAssignment(
       'staff@example.com',
-      'STAFF',
+      'USER',
       'supervisor@example.com',
       accounts
     ),
@@ -257,7 +263,16 @@ test('staff report to supervisors and supervisors report to heads', () => {
   assert.deepEqual(
     validateHeadAssignment(
       'supervisor@example.com',
-      'SUPERVISOR',
+      'OFFICER',
+      'head@example.com',
+      accounts
+    ),
+    { headEmail: 'head@example.com' }
+  );
+  assert.deepEqual(
+    validateHeadAssignment(
+      'staff@example.com',
+      'USER',
       'head@example.com',
       accounts
     ),
@@ -266,51 +281,51 @@ test('staff report to supervisors and supervisors report to heads', () => {
   assert.match(
     validateHeadAssignment(
       'staff@example.com',
-      'STAFF',
-      'head@example.com',
+      'USER',
+      'hr@example.com',
       accounts
     ).error,
-    /SUPERVISOR/
+    /Choose an active OFFICER, HEAD, ADMIN account/
   );
   assert.match(
     validateHeadAssignment(
       'staff@example.com',
-      'STAFF',
+      'USER',
       'inactive@example.com',
       accounts
     ).error,
-    /active SUPERVISOR/
+    /active OFFICER/
   );
   assert.match(
     validateHeadAssignment(
       'supervisor@example.com',
-      'SUPERVISOR',
+      'OFFICER',
       'supervisor@example.com',
       accounts
     ).error,
     /itself/
   );
   assert.match(
-    validateHeadAssignment('supervisor@example.com', 'SUPERVISOR', '', accounts)
+    validateHeadAssignment('supervisor@example.com', 'OFFICER', '', accounts)
       .error,
-    /Assign a Head/
+    /Assign a reviewer/
   );
   assert.match(
     validateHeadAssignment(
       'head@example.com',
       'HEAD',
-      'head@example.com',
+      'staff@example.com',
       accounts
     ).error,
-    /Only STAFF and SUPERVISOR/
+    /Choose an active HEAD, ADMIN account/
   );
 });
 
 test('form review enforces reviewer role and assigned account', async (t) => {
   const { pool } = require('../server/db/database');
   const { reviewUserForm } = require('../server/services/FormService');
-  let reviewerRole = 'SUPERVISOR';
-  let submitterRole = 'STAFF';
+  let reviewerRole = 'OFFICER';
+  let submitterRole = 'USER';
   let assignedEmail = 'reviewer@example.com';
   t.mock.method(
     pool,
@@ -362,19 +377,20 @@ test('form review enforces reviewer role and assigned account', async (t) => {
     'REJECTED'
   );
   reviewerRole = 'HEAD';
-  await assert.rejects(reviewUserForm(req, 1, 'REJECTED', 'Reason'), {
-    status: 403
-  });
-  submitterRole = 'SUPERVISOR';
   assert.equal(
     (await reviewUserForm(req, 1, 'REJECTED', 'Reason')).status,
     'REJECTED'
   );
-  reviewerRole = 'SUPERVISOR';
+  submitterRole = 'OFFICER';
+  assert.equal(
+    (await reviewUserForm(req, 1, 'REJECTED', 'Reason')).status,
+    'REJECTED'
+  );
+  reviewerRole = 'HR';
   await assert.rejects(reviewUserForm(req, 1, 'REJECTED', 'Reason'), {
     status: 403
   });
-  submitterRole = 'STAFF';
+  submitterRole = 'USER';
   assignedEmail = 'other@example.com';
   await assert.rejects(reviewUserForm(req, 1, 'REJECTED', 'Reason'), {
     status: 403
@@ -506,25 +522,25 @@ test('serial number year follows the Manila calendar year at New Year', () => {
   );
 });
 
-test('STAFF, HEAD, and HR can edit forms pending with an assigned Head', () => {
+test('USER, HEAD, and HR can edit forms pending with an assigned Head', () => {
   const pendingForHead = {
     status: 'PENDING',
     review_stage: 'HEAD',
     head_reviewer_email: 'head@example.com'
   };
-  assert.equal(canEditForm('STAFF', pendingForHead), true);
+  assert.equal(canEditForm('USER', pendingForHead), true);
   assert.equal(canEditForm('HEAD', pendingForHead), true);
   assert.equal(canEditForm('HR', pendingForHead), true);
   assert.equal(
-    canEditForm('STAFF', { ...pendingForHead, review_stage: 'HR' }),
+    canEditForm('USER', { ...pendingForHead, review_stage: 'HR' }),
     false
   );
   assert.equal(
-    canEditForm('STAFF', { ...pendingForHead, status: 'REJECTED' }),
+    canEditForm('USER', { ...pendingForHead, status: 'REJECTED' }),
     false
   );
   assert.equal(
-    canEditForm('STAFF', { ...pendingForHead, status: 'APPROVED' }),
+    canEditForm('USER', { ...pendingForHead, status: 'APPROVED' }),
     false
   );
   assert.equal(

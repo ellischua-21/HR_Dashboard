@@ -35,7 +35,7 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
         'HEAD',
         OLD,
         'authority-to-deduct',
-        'STAFF'
+        'USER'
       ]
     ].map(
       ([

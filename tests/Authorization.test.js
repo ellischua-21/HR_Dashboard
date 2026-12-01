@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pool, initializeDatabase } = require('../server/db/database');
+const { pool, migrateAccountRoles } = require('../server/db/database');
 const {
   getCurrentUser,
   getSession,
@@ -57,11 +57,11 @@ function fixture(t, role, extra = privileged.join(',')) {
   return { account, denied, req: { session: { userEmail: account.email } } };
 }
 
-for (const role of ['STAFF', 'SUPERVISOR', 'HEAD']) {
+for (const role of ['USER', 'OFFICER', 'HEAD']) {
   test(`${role} cannot gain privileged permissions from residual extras`, async (t) => {
     const { req } = fixture(t, role);
     const user = await getCurrentUser(req);
-    const permitted = role === 'STAFF' ? [] : ['forms.review'];
+    const permitted = role === 'USER' ? [] : ['forms.review'];
     for (const permission of privileged) {
       assert.equal(
         user.perms.includes(permission),
@@ -121,7 +121,7 @@ for (const role of ['STAFF', 'SUPERVISOR', 'HEAD']) {
 }
 
 test('employee filters reproduce the residual emp.read access path', async (t) => {
-  const { req } = fixture(t, 'STAFF', 'emp.read');
+  const { req } = fixture(t, 'USER', 'emp.read');
   let reads = 0;
   t.mock.method(pool, 'query', async () => {
     reads++;
@@ -207,7 +207,7 @@ test('authorization follows current account role, not client-supplied roles or p
   req.body = { role: 'ADMIN', perms: privileged };
   req.session.role = 'ADMIN';
   assert.equal((await requirePerm(req, 'admin.manage')).role, 'ADMIN');
-  account.role = 'STAFF';
+  account.role = 'USER';
   await assert.rejects(requirePerm(req, 'admin.manage'), { status: 403 });
   account.role = 'UNKNOWN';
   await assert.rejects(requirePerm(req, 'admin.manage'), { status: 403 });
@@ -218,72 +218,75 @@ test('authorization follows current account role, not client-supplied roles or p
   });
 });
 
-test('startup preserves the approved legacy role mapping and is safe to rerun', async (t) => {
-  const expected = {
-    USER: 'STAFF',
-    MANAGER: 'STAFF',
-    EXECUTIVE: 'STAFF',
-    HR_STAFF: 'HR',
-    HR_ADMIN: 'ADMIN',
-    SYSTEM_ADMIN: 'ADMIN',
-    STAFF: 'STAFF',
-    SUPERVISOR: 'SUPERVISOR',
-    HEAD: 'HEAD',
-    HR: 'HR',
-    ADMIN: 'ADMIN',
-    UNKNOWN: 'UNKNOWN'
+test('startup migrates stored and pending account roles to canonical names idempotently', async () => {
+  const legacyRoles = [
+    'STAFF', 'USER', 'MANAGER', 'EXECUTIVE', 'SUPERVISOR', 'OFFICER',
+    'HR_STAFF', 'HR_ADMIN', 'SYSTEM_ADMIN', 'HEAD', 'HR', 'ADMIN', 'UNKNOWN'
+  ];
+  const expected = [
+    'USER', 'USER', 'USER', 'USER', 'OFFICER', 'OFFICER',
+    'HR', 'ADMIN', 'ADMIN', 'HEAD', 'HR', 'ADMIN', 'UNKNOWN'
+  ];
+  const state = {
+    user_roles: legacyRoles.map((role, index) => ({
+      role,
+      active: index % 2,
+      password_hash: 'synthetic-hash',
+      saved_signature: 'synthetic-signature'
+    })),
+    account_requests: legacyRoles.map((assigned_role) => ({ assigned_role }))
   };
-  const rows = Object.keys(expected).map((role, index) => ({
-    email: `legacy-${index}@example.invalid`,
-    role,
-    active: index % 2,
-    is_setup_admin: role === 'ADMIN' ? 1 : 0,
-    password_hash: 'synthetic-hash'
-  }));
-  const before = structuredClone(rows);
-  const stop = new Error('Stop after the account role migration');
+  const before = structuredClone(state);
+  let assignedRoleDefault = 'STAFF';
   let changed = 0;
-  // Exercise the actual startup statements with synthetic rows, stopping before
-  // unrelated schema work. No query or connection reaches the application DB.
-  t.mock.method(pool, 'query', async (sql) => {
-    if (sql.startsWith('CREATE TABLE IF NOT EXISTS account_requests'))
-      throw stop;
-    const update =
-      /^UPDATE user_roles SET role = '([^']+)' WHERE role (?:= '([^']+)'|IN \(([^)]+)\))$/.exec(
-        sql
-      );
-    if (update) {
-      const oldRoles = update[2]
-        ? [update[2]]
-        : [...update[3].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-      for (const row of rows)
-        if (oldRoles.includes(row.role)) {
-          row.role = update[1];
-          changed++;
-        }
-      return [{ affectedRows: changed }];
-    }
-    if (sql.startsWith('SHOW COLUMNS'))
-      return [sql.includes("LIKE 'email'") ? [] : [{ Field: 'exists' }]];
-    assert.match(sql, /^CREATE TABLE IF NOT EXISTS (employees|user_roles) \(/);
-    return [{ affectedRows: 0 }];
-  });
-  t.mock.method(pool, 'execute', async () =>
-    assert.fail('Unexpected database execution')
-  );
-  t.mock.method(pool, 'getConnection', async () =>
-    assert.fail('Unexpected database connection')
+  const db = {
+    query: async (sql) => {
+      if (sql.startsWith('SHOW COLUMNS'))
+        return [[{ Field: 'assigned_role', Default: assignedRoleDefault }]];
+      if (sql.startsWith('ALTER TABLE account_requests')) {
+        assignedRoleDefault = 'USER';
+        return [{ affectedRows: 0 }];
+      }
+      assert.fail('Unexpected migration schema query: ' + sql);
+    },
+    getConnection: async () => ({
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => assert.fail('Migration unexpectedly rolled back'),
+      release() {},
+      execute: async (sql) => {
+        const match = /^UPDATE (user_roles|account_requests) SET (role|assigned_role) = '([^']+)' WHERE \2 (?:= '([^']+)'|IN \(([^)]+)\))$/.exec(sql);
+        assert.ok(match, 'Unexpected role migration query: ' + sql);
+        const [, table, field, destination, single, list] = match;
+        const sources = single
+          ? [single]
+          : [...list.matchAll(/'([^']+)'/g)].map((item) => item[1]);
+        for (const row of state[table])
+          if (sources.includes(row[field])) {
+            row[field] = destination;
+            changed++;
+          }
+        return [{ affectedRows: changed }];
+      }
+    })
+  };
+
+  await migrateAccountRoles(db);
+  assert.deepEqual(state.user_roles.map((row) => row.role), expected);
+  assert.deepEqual(state.account_requests.map((row) => row.assigned_role), expected);
+  assert.equal(assignedRoleDefault, 'USER');
+  assert.deepEqual(
+    state.user_roles.map(({ active, password_hash, saved_signature }) => ({
+      active, password_hash, saved_signature
+    })),
+    before.user_roles.map(({ active, password_hash, saved_signature }) => ({
+      active, password_hash, saved_signature
+    }))
   );
 
-  await assert.rejects(initializeDatabase(), (error) => error === stop);
-  assert.deepEqual(
-    rows,
-    before.map((row) => ({ ...row, role: expected[row.role] }))
-  );
-  assert.equal(changed, 6);
-  const migrated = structuredClone(rows);
+  const migrated = structuredClone(state);
   changed = 0;
-  await assert.rejects(initializeDatabase(), (error) => error === stop);
-  assert.deepEqual(rows, migrated);
+  await migrateAccountRoles(db);
+  assert.deepEqual(state, migrated);
   assert.equal(changed, 0);
 });

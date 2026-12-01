@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { pool } = require('../server/db/database');
 const Leave = require('../server/services/LeaveService');
+const { run2026LeaveClosure } = require('../scripts/Close2026Leave');
 const { reviewUserForm } = require('../server/services/FormService');
 const { accountIdentityMock } = require('./helpers/AccountFixtures');
 
@@ -33,7 +34,8 @@ function fixture(t) {
     tasks: [],
     audit: [],
     events: [],
-    revision: 0
+    revision: 0,
+    leave2026Closed: false
   };
   let snapshot,
     actor = HR,
@@ -56,6 +58,8 @@ function fixture(t) {
     },
     execute: async (sql, values = []) => {
       calls.push({ sql, values });
+      if (sql.includes('FROM system_settings'))
+        return [state.leave2026Closed ? [{ setting_value: '1' }] : []];
       if (sql.includes('LOWER(TRIM(personal_email))'))
         return [[{ ...employee }]];
       if (sql.includes('FROM user_forms f'))
@@ -160,7 +164,7 @@ function fixture(t) {
         control_no: `SYNTHETIC-${id}`,
         template_key: 'leave-2026',
         user_email: EMAIL,
-        submitter_role: 'STAFF',
+        submitter_role: 'USER',
         review_stage: 'HR',
         status: 'PENDING',
         form_data: JSON.stringify(data)
@@ -177,9 +181,139 @@ function fixture(t) {
         waiting_reason: '',
         updated_ms: 1
       });
+    },
+    close2026: () => {
+      state.leave2026Closed = true;
     }
   };
 }
+
+test('closed 2026 leave stays at zero while 2027 allowance remains normal', async (t) => {
+  const f = fixture(t);
+  f.close2026();
+  assert.deepEqual(await Leave.getBalances(f.db, employee, EMAIL, 2026), {
+    year: 2026,
+    eligible: true,
+    SL: 0,
+    VL: 0
+  });
+  assert.equal(f.state().ledger.length, 0);
+  assert.ok(f.calls.some((call) => call.values[1] === 2026 && call.values[3] === 0));
+  await assert.rejects(
+    Leave.validatePaidLeave(f.db, employee, EMAIL, leave),
+    /Insufficient VL balance for 2026/
+  );
+
+  assert.deepEqual(await Leave.getBalances(f.db, employee, EMAIL, 2027), {
+    year: 2027,
+    eligible: true,
+    SL: 5,
+    VL: 5
+  });
+});
+
+function closureFixture({ database = 'qa_hris', auditFails = false } = {}) {
+  const employeeRow = { record_id: 'EMP-1', personal_email: EMAIL };
+  const state = {
+    setting: null,
+    accounts: [{ employee_id: 'EMP-1', leave_year: 2026, leave_type: 'VL', allowance: 5 }],
+    transactions: [
+      { employee_id: 'EMP-1', leave_year: 2026, leave_type: 'VL', transaction_type: 'GRANT', days: 5, form_id: null }
+    ],
+    audits: []
+  };
+  const counts = { commits: 0, rollbacks: 0, releases: 0 };
+  let snapshot;
+  const connection = {
+    beginTransaction: async () => { snapshot = structuredClone(state); },
+    commit: async () => { counts.commits++; },
+    rollback: async () => { Object.assign(state, structuredClone(snapshot)); counts.rollbacks++; },
+    release: () => { counts.releases++; },
+    execute: async (sql, values = []) => {
+      if (sql.includes('SELECT DATABASE()')) return [[{ database_name: database }]];
+      if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }]];
+      if (sql.includes('RELEASE_LOCK')) return [[{ released: 1 }]];
+      if (sql.includes('SELECT role, active FROM user_roles')) return [[{ role: 'ADMIN', active: 1 }]];
+      if (sql.includes('SELECT setting_value FROM system_settings'))
+        return [state.setting ? [{ setting_value: state.setting }] : []];
+      if (sql.includes('FROM employees WHERE LOWER(TRIM(personal_email))'))
+        return [[{ record_id: employeeRow.record_id }]];
+      if (sql.includes('LEFT JOIN employees')) return [[]];
+      if (sql.includes("template_key = 'leave-2026'"))
+        return [[{
+          id: 77,
+          user_email: EMAIL,
+          form_data: JSON.stringify({
+            leaveType: 'Vacation Leave (VL)', payType: 'WITH_PAY',
+            dateFrom: '2026-05-01', dateTo: '2026-05-01', days: 1
+          })
+        }]];
+      if (sql.includes('FROM leave_transactions') && sql.includes('FOR UPDATE'))
+        return [state.transactions.filter((row) => row.leave_year === values[0] && values.slice(1).includes(row.leave_type))];
+      if (sql.includes('COUNT(*) AS total FROM leave_accounts'))
+        return [[{ total: state.accounts.filter((row) => row.leave_year === values[0] && values.slice(1).includes(row.leave_type) && row.allowance !== 0).length }]];
+      if (sql.startsWith('INSERT IGNORE INTO leave_transactions')) {
+        const [employee_id, leave_year, leave_type, days, form_id] = values;
+        if (!state.transactions.some((row) => row.form_id === form_id && row.leave_year === leave_year && row.leave_type === leave_type && row.transaction_type === 'DEDUCTION'))
+          state.transactions.push({ employee_id, leave_year, leave_type, transaction_type: 'DEDUCTION', days, form_id });
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.startsWith('INSERT INTO leave_transactions')) {
+        const [employee_id, leave_year, leave_type, days] = values;
+        state.transactions.push({ employee_id, leave_year, leave_type, transaction_type: 'YEAR_END_RESET', days, form_id: null });
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.startsWith('UPDATE leave_accounts')) {
+        for (const account of state.accounts)
+          if (account.leave_year === values[0] && values.slice(1).includes(account.leave_type)) account.allowance = 0;
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.startsWith('INSERT INTO system_settings')) { state.setting = values[1]; return [{ affectedRows: 1 }]; }
+      if (sql.includes('INSERT INTO audit_logs')) {
+        if (auditFails) throw new Error('Synthetic audit failure');
+        state.audits.push(values);
+        return [{ affectedRows: 1 }];
+      }
+      assert.fail(`Unexpected closure query: ${sql}`);
+    }
+  };
+  return {
+    state,
+    counts,
+    db: { getConnection: async () => connection }
+  };
+}
+
+test('2026 closure previews without writes, applies once, and rejects a conflicting rerun', async () => {
+  const f = closureFixture();
+  const options = { database: 'qa_hris', actor: 'admin@example.invalid', db: f.db };
+  const before = structuredClone(f.state);
+  const preview = await run2026LeaveClosure(options);
+  assert.equal(preview.result, 'dry run; rolled back');
+  assert.equal(preview.daysZeroed, 4);
+  assert.deepEqual(f.state, before);
+
+  const applied = await run2026LeaveClosure({ ...options, apply: true });
+  assert.equal(applied.result, 'applied');
+  assert.equal(f.state.setting, '1');
+  assert.equal(f.state.accounts[0].allowance, 0);
+  assert.equal(f.state.audits.length, 1);
+  assert.equal(f.state.transactions.reduce((sum, row) => sum + row.days, 0), 0);
+  assert.equal((await run2026LeaveClosure({ ...options, apply: true })).result, 'already closed');
+  assert.equal(f.state.transactions.filter((row) => row.transaction_type === 'YEAR_END_RESET').length, 1);
+});
+
+test('2026 closure rolls back every write if audit logging fails', async () => {
+  const f = closureFixture({ auditFails: true });
+  const before = structuredClone(f.state);
+  await assert.rejects(
+    run2026LeaveClosure({ database: 'qa_hris', actor: 'admin@example.invalid', apply: true, db: f.db }),
+    /Synthetic audit failure/
+  );
+  assert.deepEqual(f.state, before);
+  assert.equal(f.counts.commits, 0);
+  assert.equal(f.counts.rollbacks, 1);
+});
 
 test('cross-year leave requires a valid half-day allocation with matching totals and calendar capacity', () => {
   const data = {

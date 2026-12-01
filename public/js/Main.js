@@ -183,10 +183,10 @@ async function init() {
     hideLogin();
     $('uemail').textContent = session.email;
     $('urole').textContent = session.role.replaceAll('_', ' ').toUpperCase();
-    const isFormSubmitter = ['STAFF', 'SUPERVISOR', 'HEAD'].includes(
+    const isFormSubmitter = ['USER', 'OFFICER', 'HEAD'].includes(
       session.role
     );
-    const isHead = ['SUPERVISOR', 'HEAD'].includes(session.role);
+    const isHead = ['OFFICER', 'HEAD'].includes(session.role);
     const navItems = isFormSubmitter
       ? USER_NAV.filter(
           (item) => !['user-dashboard', 'user-forms'].includes(item[0])

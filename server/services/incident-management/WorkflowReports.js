@@ -148,12 +148,12 @@ async function submit(req, input = {}) {
             reported.department?.trim()
           )
       );
-      // A HEAD must not review their own filing against STAFF in their department.
+      // A HEAD must not review their own filing against USER in their department.
       // Department assignments also identify the departments an ADMIN heads.
       const headFilingInDepartment =
         (['HEAD', 'ADMIN'].includes(user.role) ||
           (user.role === 'HR' && user.is_hr_head)) &&
-        reported.role === 'STAFF' &&
+        reported.role === 'USER' &&
         (A.sameDepartment(
           reporter.department.trim(),
           reported.department?.trim()

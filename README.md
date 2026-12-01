@@ -5,7 +5,7 @@ This version keeps the existing dashboard screens and browser behavior, serves t
 ## Using the dashboard
 
 See the [HR Dashboard User Guide](docs/UserGuide.md) for plain-language instructions
-for STAFF, SUPERVISOR, HEAD, HR, and ADMIN, including forms, attendance, incidents, reports,
+for USER, OFFICER, HEAD, HR, and ADMIN, including forms, attendance, incidents, reports,
 notifications, and account management.
 
 ## Requirements
@@ -20,7 +20,7 @@ notifications, and account management.
 - `public/index.html` is the application shell. `public/js/ui-loader.js` loads view fragments and controllers in dependency order, using one asset version.
 - `public/views/` contains page markup; `public/js/` contains page controllers; `public/css/Styles.css` contains the shared design system.
 - `public/css/Theme.css` applies the shared visual theme across roles. It owns surface colors, accents, borders, shadows, and interaction states. Keep table dimensions, frozen-column offsets, cell alignment, scroll heights, form field order, and popup geometry in `Styles.css` and the existing views. Table color variables keep frozen and unfrozen cells consistent without changing their layout. Printable documents retain their existing formatting; incident progress retains its circular markers and state labels.
-- `EmployeeDashboard.js` is the STAFF/SUPERVISOR/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Daily attendance reuses the HR attendance calculation and cache, matching unique registered first and last names across scanner accounts, with persistent HR/Admin-confirmed links for duplicate names or scanner identities. Scanner numbers may differ from HRIS employee numbers.
+- `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Daily attendance reuses the HR attendance calculation and cache, matching unique registered first and last names across scanner accounts, with persistent HR/Admin-confirmed links for duplicate names or scanner identities. Scanner numbers may differ from HRIS employee numbers.
 - `public/js/UI.js`, `AppConfirm.js`, `EmployeeSearch.js`, and `SignaturePad.js` provide reusable browser behavior. `Main.js` owns navigation, route setup, session initialization, and page action guards.
 - Saved signing images are self-managed from **My Signature** and stored on the signed-in account in `user_roles`; signing pads fetch only that account's image and keep it in page memory. Document signatures remain snapshots of the image used when each document was submitted.
 - `public/js/incident-management/Workflow.js` renders current filing and section-based actions using shared controls. `IncidentManagement.js` connects pages and supplies legacy document rendering; `Notice.js`, `Evaluation.js`, and `Investigation.js` retain read-only historical content. Track, Review, History, and Code of Conduct have separate controllers.
@@ -98,7 +98,7 @@ and isolated QA scenarios.
    npm.cmd run create-user -- hr-admin@example.com ADMIN
    ```
 
-   On an empty accounts table, this creates the first setup ADMIN without requiring an employee record. Sign in with it to import employees. Other supported roles are `STAFF`, `SUPERVISOR`, `HEAD`, and `HR`; subsequent accounts require a matching employee record. Run this command again to reset a user's password or role. The original setup ADMIN can also have its password reset without an employee record while keeping its ADMIN role.
+   On an empty accounts table, this creates the first setup ADMIN without requiring an employee record. Sign in with it to import employees. Other supported roles are `USER`, `OFFICER`, `HEAD`, and `HR`; subsequent accounts require a matching employee record. Run this command again to reset a user's password or role. The original setup ADMIN can also have its password reset without an employee record while keeping its ADMIN role.
 
 8. Start the API in a PowerShell window and leave it running:
 
@@ -110,7 +110,7 @@ and isolated QA scenarios.
 
 ## Account registration and management
 
-There is no public account-request option on the sign-in screen. HR and ADMIN create account requests through **Employee Registration** using the employee's Primary Email, role and initial password. STAFF requires an assigned SUPERVISOR, HEAD, or ADMIN, and SUPERVISOR may report to another SUPERVISOR, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts created by ADMIN are available immediately; HR-created accounts need ADMIN approval. Registration without Primary Email saves an employee record without an account request, role, password or reviewer requirement. Secondary Email and Corporate Email do not create accounts. Imports also retain employees without Primary Email in records and reports.
+There is no public account-request option on the sign-in screen. HR and ADMIN create account requests through **Employee Registration** using the employee's Primary Email, role and initial password. USER requires an assigned OFFICER, HEAD, or ADMIN, and OFFICER may report to another OFFICER, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts created by ADMIN are available immediately; HR-created accounts need ADMIN approval. Registration without Primary Email saves an employee record without an account request, role, password or reviewer requirement. Secondary Email and Corporate Email do not create accounts. Imports also retain employees without Primary Email in records and reports.
 
 All users can change their own password by entering the current password and a new password (12–128 characters) in **Change Password**. ADMIN manages registration requests and accounts in **Manage Accounts**.
 
@@ -122,12 +122,12 @@ form assignments and incident case permissions are still enforced separately.
 
 Only an account with the `ADMIN` role sees **Manage Accounts** and can approve or reject requests. The role and assigned Head appear in each request and are fixed when approved:
 
-- **STAFF**: a personal dashboard for submitted-form history and status, plus form templates. STAFF cannot access employee records or the HR dashboard.
-- **SUPERVISOR** and **HEAD**: the STAFF dashboard and form templates, plus **Review Requests** for assigned forms. Supervisors review assigned STAFF forms, while Heads review assigned HEAD forms. Stored Head assignments on older SUPERVISOR submissions remain reviewable. Both can sign and forward a request or reject it with a reason.
+- **USER**: a personal dashboard for submitted-form history and status, plus form templates. USER cannot access employee records or the HR dashboard.
+- **OFFICER** and **HEAD**: the USER dashboard and form templates, plus **Review Requests** for assigned forms. Officers review assigned USER forms, while Heads review assigned HEAD forms. Stored Head assignments on older OFFICER submissions remain reviewable. Both can sign and forward a request or reject it with a reason.
 - **HR**: dashboard, full employee registration and record read/write, and reports, plus **Manage Forms** for requests forwarded to HR. The designated Head HR can also review forms submitted by other HR accounts. HR and ADMIN have the same complete employee fields; no separate sensitive-data permission is required.
 - **ADMIN**: account management, full employee-record access, View Forms, and HR performance monitoring. Department-assigned ADMIN HEADs can file/review incidents; designated Management approvers approve recommendations. Other incident access is view-only and limited to available cases.
 
-The searchable Reports To field offers active or pending SUPERVISOR/HEAD/ADMIN accounts for STAFF, SUPERVISOR/HEAD/ADMIN for SUPERVISOR, and HEAD/ADMIN for HEAD. Approve the assigned reviewer before approving their subordinate's account. ADMIN can change saved assignments in Manage Accounts. STAFF forms go to their assigned Supervisor, Head, or ADMIN then HR; SUPERVISOR forms go to their assigned Supervisor, Head, or ADMIN then HR; HEAD forms go to another assigned Head or ADMIN then HR. At API startup, legacy USER, MANAGER, and EXECUTIVE accounts are migrated to STAFF; HR_STAFF migrates to HR; HR_ADMIN and SYSTEM_ADMIN migrate to ADMIN. Bootstrap the initial administrator with the `create-user` command above. Grant **ADMIN** only to trusted administrators.
+The searchable Reports To field offers active or pending OFFICER/HEAD/ADMIN accounts for USER, OFFICER/HEAD/ADMIN for OFFICER, and HEAD/ADMIN for HEAD. Approve the assigned reviewer before approving their subordinate's account. ADMIN can change saved assignments in Manage Accounts. USER forms go to their assigned Officer, Head, or ADMIN then HR; OFFICER forms go to their assigned Officer, Head, or ADMIN then HR; HEAD forms go to another assigned Head or ADMIN then HR. At API startup, existing STAFF accounts migrate to USER, SUPERVISOR to OFFICER, MANAGER and EXECUTIVE to USER, HR_STAFF to HR, and HR_ADMIN and SYSTEM_ADMIN to ADMIN. Bootstrap the initial administrator with the `create-user` command above. Grant **ADMIN** only to trusted administrators.
 
 ADMIN accounts may optionally report to one or two other ADMIN accounts. Set or clear these assignments during registration, employee editing, or **Manage Accounts → ADMINS**. Self-assignment and non-ADMIN heads are blocked; an optional second head needs a primary head first.
 
@@ -148,9 +148,9 @@ Existing ledger records are retained; an ineligible employee's available balance
 is zero. Six-month automatic regularization changes employment status but grants
 allowances only when the employee also meets the rank requirement.
 
-STAFF, SUPERVISOR and HEAD sign in to a personal dashboard, review submission status, filter by status or form type, and open the **Forms** tab. A STAFF, SUPERVISOR or HEAD account can edit a submitted form only while it is pending with its assigned reviewer; saving changes requires a new electronic signature. Forms rejected by the assigned reviewer or already forwarded to HR/Admin cannot be edited. Available templates use generic names: **Leave Application**, **Authority to Deduct**, **Time-In/Out Correction Request**, **Official Business / Travel Request**, **Overtime Request**, and **Time In/Out Record**. Forms collect the applicant's required details, their electronic signature, and their approved account name automatically. New submissions receive a serial number in `PREFIX-YEAR-SEQUENCE` format, with a separate sequence per form type and Manila calendar year. Each form type starts at `000001` in a new year. Prefixes and sequence widths are configured on each template in `shared/FormTemplates.js`. Previously assigned serial numbers are retained. Submitting a form does not open the print dialog; users can print or save a PDF later from their dashboard.
+USER, OFFICER and HEAD sign in to a personal dashboard, review submission status, filter by status or form type, and open the **Forms** tab. A USER, OFFICER or HEAD account can edit a submitted form only while it is pending with its assigned reviewer; saving changes requires a new electronic signature. Forms rejected by the assigned reviewer or already forwarded to HR/Admin cannot be edited. Available templates use generic names: **Leave Application**, **Authority to Deduct**, **Time-In/Out Correction Request**, **Official Business / Travel Request**, **Overtime Request**, and **Time In/Out Record**. Forms collect the applicant's required details, their electronic signature, and their approved account name automatically. New submissions receive a serial number in `PREFIX-YEAR-SEQUENCE` format, with a separate sequence per form type and Manila calendar year. Each form type starts at `000001` in a new year. Prefixes and sequence widths are configured on each template in `shared/FormTemplates.js`. Previously assigned serial numbers are retained. Submitting a form does not open the print dialog; users can print or save a PDF later from their dashboard.
 
-A STAFF form goes to its assigned Supervisor or ADMIN; a SUPERVISOR form goes to another assigned Supervisor, Head, or ADMIN; a HEAD form goes to another assigned Head or ADMIN. The assigned reviewer can sign and forward it to HR or reject it with a reason. HEAD requests follow the assigned reviewer stage before HR. Forms submitted by HR go to the designated Head HR; the Head HR's own forms go to the HR review queue so another HR account can review them. HR reviews forms forwarded to the HR stage. All reviewers use one **Manage Forms** tab; the API limits each account to the forms and review actions allowed by its role, Head HR designation, and the form's assigned reviewer and stage. Approval signatures are required only for form templates configured to require them; all rejections require a reason. Form lists are ordered by submission date/time, newest first, and can be filtered by status and form type. STAFF, SUPERVISOR and HEAD can view their submitted forms, including signatures and approver names.
+A USER form goes to its assigned Officer or ADMIN; a OFFICER form goes to another assigned Officer, Head, or ADMIN; a HEAD form goes to another assigned Head or ADMIN. The assigned reviewer can sign and forward it to HR or reject it with a reason. HEAD requests follow the assigned reviewer stage before HR. Forms submitted by HR go to the designated Head HR; the Head HR's own forms go to the HR review queue so another HR account can review them. HR reviews forms forwarded to the HR stage. All reviewers use one **Manage Forms** tab; the API limits each account to the forms and review actions allowed by its role, Head HR designation, and the form's assigned reviewer and stage. Approval signatures are required only for form templates configured to require them; all rejections require a reason. Form lists are ordered by submission date/time, newest first, and can be filtered by status and form type. USER, OFFICER and HEAD can view their submitted forms, including signatures and approver names.
 
 ## Moving employee records from Google Sheets
 
@@ -196,7 +196,7 @@ metadata from the API.
 
 Export the current employee rows from the source spreadsheet to CSV or Excel, then use **Employee master list → Import** in the local dashboard. Map the spreadsheet headers to the matching employee fields, validate, and import. The normal validation, duplicate employee-number check, permissions, and audit logging apply. Company, work location, department, and employee rank dropdowns use the approved lists in `server/config/EmployeeSchema.js`. Startup seeds missing defaults without replacing saved choices. ADMIN can add companies, work locations and departments from Manage Accounts > Organization Settings; additions persist across restarts and are available in employee dropdowns. Other lookup groups, including HMO Provider, retain their existing configuration. Imports normalize capitalization and repeated spaces to the configured spelling.
 
-For manual account provisioning, bootstrap or recovery administrators can use `npm.cmd run create-user`; routine STAFF/SUPERVISOR/HEAD/HR account creation should use Employee Registration so an ADMIN can approve it. Google account roles are not copied automatically. The existing import/export feature does not carry supporting-document files, matching the original report behavior.
+For manual account provisioning, bootstrap or recovery administrators can use `npm.cmd run create-user`; routine USER/OFFICER/HEAD/HR account creation should use Employee Registration so an ADMIN can approve it. Google account roles are not copied automatically. The existing import/export feature does not carry supporting-document files, matching the original report behavior.
 
 ## Configuration and data
 
@@ -208,9 +208,9 @@ For manual account provisioning, bootstrap or recovery administrators can use `n
   saves record audit events in the same transaction as their changes. An audit
   failure rolls back the save. Event details contain assignment/row counts and
   approver-selection status, without copying employee details or policy text.
-- Only HR and ADMIN can create accounts, using Employee Registration. Primary Email is the login email; HR/ADMIN select STAFF, SUPERVISOR, HEAD, or HR and set an initial password. ADMIN can also assign ADMIN during registration or editing; HR cannot submit an ADMIN role request. ADMIN account saves apply immediately; HR account saves remain pending until an ADMIN approves them. STAFF needs a Supervisor or ADMIN; SUPERVISOR needs another Supervisor, Head, or ADMIN; HEAD needs another Head or ADMIN selected in Reports To; pending reviewers must be approved first.
-- HR and ADMIN can publish announcements from the Announcements tab. STAFF, SUPERVISOR and HEAD see unacknowledged announcements in a blurred modal after login; acknowledging records that announcement as seen for that account.
-- All roles have an Inbox. STAFF, SUPERVISOR and HEAD see new and previously acknowledged HR announcements. Supervisors and Heads see forms assigned to them; HR and ADMIN see forms at the HR review stage; the Head HR also sees forms submitted by other HR accounts. Reviewed form notifications remain in the Inbox. Inbox filters support item type and status, and form items open the shared Manage Forms tab.
+- Only HR and ADMIN can create accounts, using Employee Registration. Primary Email is the login email; HR/ADMIN select USER, OFFICER, HEAD, or HR and set an initial password. ADMIN can also assign ADMIN during registration or editing; HR cannot submit an ADMIN role request. ADMIN account saves apply immediately; HR account saves remain pending until an ADMIN approves them. USER needs an Officer or ADMIN; OFFICER needs another Officer, Head, or ADMIN; HEAD needs another Head or ADMIN selected in Reports To; pending reviewers must be approved first.
+- HR and ADMIN can publish announcements from the Announcements tab. USER, OFFICER and HEAD see unacknowledged announcements in a blurred modal after login; acknowledging records that announcement as seen for that account.
+- All roles have an Inbox. USER, OFFICER and HEAD see new and previously acknowledged HR announcements. Officers and Heads see forms assigned to them; HR and ADMIN see forms at the HR review stage; the Head HR also sees forms submitted by other HR accounts. Reviewed form notifications remain in the Inbox. Inbox filters support item type and status, and form items open the shared Manage Forms tab.
 - Existing report, import, export, employee privacy, audit, and role-permission rules are enforced by the API, not by the browser.
 
 ## Incident Management workflow
@@ -233,7 +233,7 @@ For manual account provisioning, bootstrap or recovery administrators can use `n
   department defaults only when matching active accounts exist; missing HEAD accounts
   stay unassigned. HR and Human Resources employee department labels route to ADMIN 2.
   The Heads department supports two ADMIN reviewers, who alone can
-  claim cases involving a HEAD or a HEAD's filing against STAFF in their own department.
+  claim cases involving a HEAD or a HEAD's filing against USER in their own department.
   Reporters, reported employees, and witnesses cannot take those reviews. Any active
   ADMIN can be selected as Management approver.
 - Only the designated Head HR can file as HR. Their reports route to the ADMIN assigned
@@ -289,7 +289,7 @@ expectations and checks still requiring an isolated MySQL database or real brows
   invent historical ownership or timing and does not delete existing records.
 - Only HR can take a task and process HR-stage form reviews or HR incident
   actions. Claims lock the underlying request row and enforce a unique task
-  identity in the same transaction. Employee and assigned Supervisor/Head
+  identity in the same transaction. Employee and assigned Officer/Head
   signature permissions remain separate. Head HR form reviews also use claims.
 - Timer timestamps come from the server. `shared/WorkTime.js` supplies the same
   Monday–Friday, Manila 08:00–18:30 calculation to server and display clocks.
@@ -335,8 +335,8 @@ npm.cmd run sample-data -- archive hr-admin@example.com
 
 ### Two assigned form reviewers
 
-STAFF can have one or two SUPERVISOR/HEAD/ADMIN reviewers; SUPERVISOR can choose
-SUPERVISOR, HEAD, or ADMIN reviewers; HEAD can choose other HEAD/ADMIN reviewers. Manage Accounts and new registration support an
+USER can have one or two OFFICER/HEAD/ADMIN reviewers; OFFICER can choose
+OFFICER, HEAD, or ADMIN reviewers; HEAD can choose other HEAD/ADMIN reviewers. Manage Accounts and new registration support an
 optional second reviewer. Either may approve or reject; the existing row lock
 serializes decisions, and the first approval advances the form to HR. Only the
 acting reviewer's signature and identity are recorded for that stage. Both
@@ -352,7 +352,7 @@ department review assignments retain their existing routing.
 
 ### Manage Accounts tabs and organization settings
 
-Manage Accounts shows STAFF, SUPERVISOR, HEAD, HR and ADMINS as role tabs, with
+Manage Accounts shows USER, OFFICER, HEAD, HR and ADMINS as role tabs, with
 one full-width list visible at a time. Switching tabs preserves staged reviewer
 and Head HR assignments until Save Changes is selected.
 
@@ -406,7 +406,7 @@ supplied. Empty FTE uses the existing NULL conversion.
 ### ADMIN as an assigned form reviewer
 
 Active and pending ADMIN accounts appear in Reports To and optional second-reviewer
-choices for STAFF, SUPERVISOR, and HEAD. Manage Accounts permits the same assignments.
+choices for USER, OFFICER, and HEAD. Manage Accounts permits the same assignments.
 Approval requires the reviewer account to be active. Submitted forms capture both
 reviewers; an assigned ADMIN may sign/forward or reject the first stage, with the
 same signature and transaction guards as other assigned reviewers. Only one
@@ -427,9 +427,9 @@ approval. Assigned reviewer accounts must already be active for immediate saves.
 Any account-validation or audit failure rolls back the employee and account save.
 
 Reports To uses the shared FormStatus reviewer-role rule across registration,
-editing, account approval, and new form submission: STAFF selects SUPERVISOR, HEAD, or ADMIN; SUPERVISOR selects another SUPERVISOR, HEAD,
+editing, account approval, and new form submission: USER selects OFFICER, HEAD, or ADMIN; OFFICER selects another OFFICER, HEAD,
 or ADMIN; HEAD selects another HEAD or ADMIN. Either distinct assigned
 reviewer may decide the first stage. Self-assignment is rejected. Existing account
 assignments are not rewritten; incompatible or missing assignments must be
 corrected in Manage Accounts before new submissions. Existing submitted forms
-retain their reviewers, including older SUPERVISOR-to-HEAD snapshots.
+retain their reviewers, including older OFFICER-to-HEAD snapshots.

@@ -5,6 +5,16 @@ const { manilaDate } = require('../../shared/DateUtils');
 const { getAccountEmployee } = require('../utils/EmployeeIdentity');
 
 const TYPES = { 'Vacation Leave (VL)': 'VL', 'Sick Leave (SL)': 'SL' };
+const CLOSED_2026_SETTING = 'leave_closed_year_2026';
+
+async function isLeaveYearClosed(connection, year) {
+  if (Number(year) !== 2026) return false;
+  const [rows] = await connection.execute(
+    'SELECT setting_value FROM system_settings WHERE setting_key = ?',
+    [CLOSED_2026_SETTING]
+  );
+  return rows[0]?.setting_value === '1';
+}
 
 function isPaidLeaveEligible(employee) {
   const rank = String(employee?.rank || '')
@@ -74,7 +84,7 @@ async function employeeForEmail(connection, email, lock = false) {
   return getAccountEmployee(email, connection, lock);
 }
 
-async function account(connection, employee, year, type) {
+async function account(connection, employee, year, type, yearClosed) {
   if (!isPaidLeaveEligible(employee)) return false;
   if (
     employee.regularized_on &&
@@ -87,10 +97,10 @@ async function account(connection, employee, year, type) {
   )
     return false;
   const [result] = await connection.execute(
-    'INSERT IGNORE INTO leave_accounts (employee_id, leave_year, leave_type, allowance) VALUES (?, ?, ?, 5)',
-    [employee.record_id, year, type]
+    'INSERT IGNORE INTO leave_accounts (employee_id, leave_year, leave_type, allowance) VALUES (?, ?, ?, ?)',
+    [employee.record_id, year, type, yearClosed ? 0 : 5]
   );
-  if (result.affectedRows)
+  if (result.affectedRows && !yearClosed)
     await connection.execute(
       "INSERT INTO leave_transactions (employee_id, leave_year, leave_type, transaction_type, days, remarks) VALUES (?, ?, ?, 'GRANT', 5, 'Annual allowance')",
       [employee.record_id, year, type]
@@ -110,7 +120,7 @@ async function syncHistoricalForms(connection, employee, email) {
         ? JSON.parse(form.form_data)
         : form.form_data;
     const type = TYPES[data?.leaveType];
-    if (!type || data.payType !== 'WITH_PAY') continue;
+    if (!type || data?.payType !== 'WITH_PAY') continue;
     let entries;
     try {
       entries = allocations(data);
@@ -129,30 +139,35 @@ async function syncHistoricalForms(connection, employee, email) {
   }
 }
 
-async function balance(connection, employee, year, type) {
-  if (!(await account(connection, employee, year, type))) return 0;
+async function balance(connection, employee, year, type, yearClosed) {
+  if (!(await account(connection, employee, year, type, yearClosed))) return 0;
   const [[row]] = await connection.execute(
     'SELECT COALESCE(SUM(days), 0) AS balance FROM leave_transactions WHERE employee_id = ? AND leave_year = ? AND leave_type = ?',
     [employee.record_id, year, type]
   );
-  return Number(row.balance);
+  const value = Number(row.balance);
+  if (year === 2026 && yearClosed && Math.abs(value) > 0.001)
+    throw httpError('The 2026 leave closure is inconsistent. Contact HR.', 409);
+  return value;
 }
 
 async function grantCurrentAllowances(connection, employee) {
   const year = Number(manilaDate().slice(0, 4));
-  await account(connection, employee, year, 'SL');
-  await account(connection, employee, year, 'VL');
+  const closed = await isLeaveYearClosed(connection, year);
+  await account(connection, employee, year, 'SL', closed);
+  await account(connection, employee, year, 'VL', closed);
 }
 
 async function getBalances(connection, employee, email, year) {
   if (!isPaidLeaveEligible(employee))
     return { year, eligible: false, SL: 0, VL: 0 };
   await syncHistoricalForms(connection, employee, email);
+  const yearClosed = await isLeaveYearClosed(connection, year);
   return {
     year,
     eligible: true,
-    SL: await balance(connection, employee, year, 'SL'),
-    VL: await balance(connection, employee, year, 'VL')
+    SL: await balance(connection, employee, year, 'SL', yearClosed),
+    VL: await balance(connection, employee, year, 'VL', yearClosed)
   };
 }
 
@@ -177,7 +192,14 @@ async function validatePaidLeave(
     );
   await syncHistoricalForms(connection, employee, email);
   for (const entry of allocations(data)) {
-    const remaining = await balance(connection, employee, entry.year, type);
+    const yearClosed = await isLeaveYearClosed(connection, entry.year);
+    const remaining = await balance(
+      connection,
+      employee,
+      entry.year,
+      type,
+      yearClosed
+    );
     if (entry.days > remaining + 0.001)
       throw httpError(
         `Insufficient ${type} balance for ${entry.year}. Reduce the requested days or choose Without Pay.`,

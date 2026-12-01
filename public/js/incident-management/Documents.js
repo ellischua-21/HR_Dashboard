@@ -51,8 +51,8 @@ function createIncidentReportDocumentHtml(incident) {
       const labels = {
         EMPLOYEE: 'Employee',
         HEAD:
-          incident.assignedReviewerRole === 'SUPERVISOR'
-            ? 'Assigned Supervisor'
+          incident.assignedReviewerRole === 'OFFICER'
+            ? 'Assigned Officer'
             : 'Assigned Head',
         HR: 'HR'
       };

@@ -382,7 +382,7 @@ async function getAssignedFormReviewer(email) {
             CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0 THEN hr_head.active ELSE h.active END AS active
      FROM user_roles owner
      LEFT JOIN user_roles h ON h.email = owner.assigned_head_email
-     LEFT JOIN user_roles h2 ON h2.email = owner.secondary_head_email AND owner.role IN ('STAFF', 'SUPERVISOR', 'HEAD')
+     LEFT JOIN user_roles h2 ON h2.email = owner.secondary_head_email AND owner.role IN ('USER', 'OFFICER', 'HEAD')
      LEFT JOIN user_roles hr_head ON hr_head.role = 'HR' AND hr_head.is_hr_head = 1 AND hr_head.active = 1
      WHERE owner.email = ? AND owner.active = 1 LIMIT 1`,
     [email]
@@ -815,7 +815,7 @@ async function listFormsForReview(req, scope = 'HR', filters = {}) {
   const reviewer = await requireFormView(req, current);
   if (
     isHead &&
-    !['HEAD', 'SUPERVISOR', 'ADMIN'].includes(reviewer.role) &&
+    !['HEAD', 'OFFICER', 'ADMIN'].includes(reviewer.role) &&
     !(reviewer.role === 'HR' && reviewer.is_hr_head)
   ) {
     throw httpError('This account cannot view the assigned review queue.', 403);
@@ -884,7 +884,7 @@ async function getFormReviewSummaryForUser(req, scope = 'HR') {
   if (isHead) {
     const reviewer = await requireFormView(req, current);
     if (
-      !['HEAD', 'SUPERVISOR', 'ADMIN'].includes(reviewer.role) &&
+      !['HEAD', 'OFFICER', 'ADMIN'].includes(reviewer.role) &&
       !(reviewer.role === 'HR' && reviewer.is_hr_head)
     ) {
       throw httpError(

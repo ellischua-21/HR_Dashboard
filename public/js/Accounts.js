@@ -282,8 +282,8 @@ function renderAccountManagement(result) {
           )
         );
         const assignmentCell = document.createElement('td');
-        const reviewerRole = ['STAFF', 'SUPERVISOR'].includes(account.role)
-          ? 'Supervisor/Head'
+        const reviewerRole = ['USER', 'OFFICER'].includes(account.role)
+          ? 'Officer/Head'
           : account.role === 'HR'
             ? 'Head'
           : FormStatus.reviewerLabel(account.role);
@@ -297,13 +297,13 @@ function renderAccountManagement(result) {
           ? [...(result.accounts.hr || []), ...(result.accounts.admins || [])].filter(reviewer => reviewer.active)
           : account.role === 'ADMIN'
           ? (result.accounts.admins || []).filter(reviewer => reviewer.active)
-          : ['STAFF', 'SUPERVISOR'].includes(account.role)
+          : ['USER', 'OFFICER'].includes(account.role)
           ? [...new Map(
-              [...(result.availableSupervisors || []), ...(result.availableHeads || [])]
+              [...(result.availableOfficers || []), ...(result.availableHeads || [])]
                 .map(reviewer => [reviewer.email, reviewer])
             ).values()]
-          : FormStatus.assignedReviewerRole(account.role) === 'SUPERVISOR'
-            ? result.availableSupervisors || []
+          : FormStatus.assignedReviewerRole(account.role) === 'OFFICER'
+            ? result.availableOfficers || []
             : result.availableHeads || [];
         for (const [key, label] of [
           ['headEmail', reviewerRole + (['HR', 'ADMIN'].includes(account.role) ? ' (optional)' : '')],

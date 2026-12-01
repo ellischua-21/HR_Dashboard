@@ -613,7 +613,7 @@ VIEWS.register = guard(async () => {
     );
     fs.hidden = !group.childElementCount && !tables.childElementCount;
   });
-  $('r_account_role').value = rec?.accountAccess?.role || 'STAFF';
+  $('r_account_role').value = rec?.accountAccess?.role || 'USER';
   $('r_account_role').onchange = updateRegistrationRoleHelp;
   if ($('ff_assigned_head_email')) $('ff_assigned_head_email').value = '';
   updateRegistrationRoleHelp();
@@ -702,10 +702,10 @@ function updateRegistrationRoleHelp() {
     );
   }
   $('r_head_assignment_note').textContent =
-    role === 'SUPERVISOR'
-      ? 'Assign one or two Supervisors, Heads, or Admins. Either may approve before HR review.'
-      : role === 'STAFF'
-      ? 'Assign one or two Supervisors, Heads, or Admins. Either may approve before HR review.'
+    role === 'OFFICER'
+      ? 'Assign one or two Officers, Heads, or Admins. Either may approve before HR review.'
+      : role === 'USER'
+      ? 'Assign one or two Officers, Heads, or Admins. Either may approve before HR review.'
       : role === 'HEAD'
         ? 'Assign one or two Heads or Admins. Either may approve before HR review.'
         : role === 'ADMIN'
@@ -734,7 +734,7 @@ const formData = () => {
     };
     const previous = CUR?.accountAccess;
     const requestNew = !CUR?.record_id || account.password || account.assignedHeadEmail ||
-      account.secondaryHeadEmail || account.role !== 'STAFF';
+      account.secondaryHeadEmail || account.role !== 'USER';
     if ((!previous && requestNew) || (previous && (account.password || account.role !== previous.role ||
         account.assignedHeadEmail !== (previous.assignedHeadEmail || '') ||
         account.secondaryHeadEmail !== (previous.secondaryHeadEmail || ''))))

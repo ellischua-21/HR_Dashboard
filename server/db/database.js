@@ -15,6 +15,38 @@ const pool = mysql.createPool({
 
 const quote = (name) => '`' + name.replace(/`/g, '``') + '`';
 
+async function migrateAccountRoles(db = pool) {
+  const [columns] = await db.query("SHOW COLUMNS FROM account_requests LIKE 'assigned_role'");
+  if (columns[0]?.Default !== 'USER')
+    await db.query("ALTER TABLE account_requests ALTER COLUMN assigned_role SET DEFAULT 'USER'");
+
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    for (const table of ['user_roles', 'account_requests']) {
+      const column = table === 'user_roles' ? 'role' : 'assigned_role';
+      await connection.execute(
+        `UPDATE ${table} SET ${column} = 'USER' WHERE ${column} IN ('STAFF', 'MANAGER', 'EXECUTIVE')`
+      );
+      await connection.execute(
+        `UPDATE ${table} SET ${column} = 'OFFICER' WHERE ${column} = 'SUPERVISOR'`
+      );
+      await connection.execute(
+        `UPDATE ${table} SET ${column} = 'HR' WHERE ${column} = 'HR_STAFF'`
+      );
+      await connection.execute(
+        `UPDATE ${table} SET ${column} = 'ADMIN' WHERE ${column} IN ('SYSTEM_ADMIN', 'HR_ADMIN')`
+      );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 function employeeColumn(field) {
   const [key, , type] = field;
   if (key === 'record_id') return `${quote(key)} VARCHAR(20) NOT NULL`;
@@ -166,22 +198,11 @@ async function initializeDatabase() {
       'ALTER TABLE user_roles ADD COLUMN is_hr_head TINYINT(1) NOT NULL DEFAULT 0 AFTER assigned_head_email'
     );
   }
-  await pool.query(
-    "UPDATE user_roles SET role = 'STAFF' WHERE role IN ('USER', 'MANAGER')"
-  );
-  await pool.query(
-    "UPDATE user_roles SET role = 'STAFF' WHERE role = 'EXECUTIVE'"
-  );
-  await pool.query("UPDATE user_roles SET role = 'HR' WHERE role = 'HR_STAFF'");
-  await pool.query(
-    "UPDATE user_roles SET role = 'ADMIN' WHERE role IN ('SYSTEM_ADMIN', 'HR_ADMIN')"
-  );
-
   await pool.query(`CREATE TABLE IF NOT EXISTS account_requests (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     full_name VARCHAR(191) NOT NULL,
     email VARCHAR(191) NOT NULL,
-    assigned_role VARCHAR(16) NOT NULL DEFAULT 'STAFF',
+    assigned_role VARCHAR(16) NOT NULL DEFAULT 'USER',
     assigned_head_email VARCHAR(191) NULL,
     password_hash VARCHAR(255) NOT NULL,
     requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -190,7 +211,7 @@ async function initializeDatabase() {
     KEY idx_account_request_date (requested_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   const accountRequestColumns = [
-    ['assigned_role', "VARCHAR(16) NOT NULL DEFAULT 'STAFF' AFTER email"],
+    ['assigned_role', "VARCHAR(16) NOT NULL DEFAULT 'USER' AFTER email"],
     ['assigned_head_email', 'VARCHAR(191) NULL AFTER assigned_role'],
     ['secondary_head_email', 'VARCHAR(191) NULL AFTER assigned_head_email']
   ];
@@ -204,6 +225,7 @@ async function initializeDatabase() {
       );
     }
   }
+  await migrateAccountRoles();
 
   await pool.query(`CREATE TABLE IF NOT EXISTS user_forms (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -1010,5 +1032,6 @@ module.exports = {
   getLists,
   nextSequence,
   syncCounter,
-  quote
+  quote,
+  migrateAccountRoles
 };

@@ -64,7 +64,7 @@ test('employee reports return all sorted rows when requested and keep role check
     all.rows[0][all.columnKeys.indexOf('siblings')],
     '[{"name":"Sibling"}]'
   );
-  role = 'STAFF';
+  role = 'USER';
   await assert.rejects(runReport(req, 'master', {}, { allRows: true }), {
     status: 403
   });
@@ -99,7 +99,7 @@ test('scrolling incident histories keeps case and employee access restrictions',
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     calls.push({ sql, values });
     if (sql.includes('FROM user_roles'))
-      return [[{ email: 'staff@example.com', role: 'STAFF', active: 1 }]];
+      return [[{ email: 'staff@example.com', role: 'USER', active: 1 }]];
     if (sql.includes('SELECT COUNT(*)')) return [[{ total: 50 }]];
     if (sql.includes('INSERT INTO audit_logs')) return [{ affectedRows: 1 }];
     return [[]];
@@ -132,7 +132,7 @@ test('scrolling incident histories keeps case and employee access restrictions',
   );
 });
 
-test('HR and ADMIN can search another employee violation history while STAFF and HEAD cannot', async (t) => {
+test('HR and ADMIN can search another employee violation history while USER and HEAD cannot', async (t) => {
   let role = 'ADMIN';
   t.mock.method(pool, 'execute', async (sql) => {
     if (sql.includes('LOWER(TRIM(personal_email))'))
@@ -166,7 +166,7 @@ test('HR and ADMIN can search another employee violation history while STAFF and
       []
     );
   }
-  for (role of ['STAFF', 'HEAD']) {
+  for (role of ['USER', 'HEAD']) {
     await assert.rejects(
       listIncidentViolations(req, { employeeEmail: 'employee@example.com' }),
       { status: 403 }
@@ -265,7 +265,7 @@ test('HR and ADMIN share full employee fields, records and updates without a sen
     assert.ok(updates.at(-1).values.includes('Updated Address'));
     assert.ok(!(await getSession(req)).perms.includes('emp.sensitive'));
   }
-  for (role of ['HEAD', 'STAFF']) {
+  for (role of ['HEAD', 'USER']) {
     await assert.rejects(getFormMeta(req), { status: 403 });
     await assert.rejects(getEmployee(req, record.record_id), { status: 403 });
     await assert.rejects(saveEmployee(req, record), { status: 403 });
@@ -334,7 +334,7 @@ test('form review date filters preserve the authorized queue and badge totals wi
     }),
     { status: 400 }
   );
-  role = 'STAFF';
+  role = 'USER';
   await assert.rejects(
     listFormsForReview(req, 'ALL', { dateFrom: '2026-10-01' }),
     { status: 403 }
@@ -370,7 +370,7 @@ test('saving the COC matrix immediately changes the guide for all roles', async 
     { severity: 'Light', occurrence: 1, correctiveAction: 'Written Warning' }
   ];
   await saveIncidentMatrix(req, rows);
-  for (role of ['STAFF', 'HEAD', 'HR', 'ADMIN']) {
+  for (role of ['USER', 'HEAD', 'HR', 'ADMIN']) {
     const guide = await getIncidentCodeGuide(req);
     assert.deepEqual(guide.matrix, rows);
     assert.equal(guide.canManage, role === 'HR');
@@ -409,7 +409,7 @@ test('COC matrix saves still reject invalid rows and unauthorized users', async 
       message: 'Corrective actions must be 191 characters or fewer.'
     }
   );
-  role = 'STAFF';
+  role = 'USER';
   await assert.rejects(saveIncidentMatrix(req, [row]), { status: 403 });
   assert.equal(writes, 0);
   role = 'HR';
@@ -485,8 +485,8 @@ test('single Head assignments reuse bulk assignment validation and preserve HR d
     release() {},
     query: async () => [
       [
-        { email: 'staff@example.com', role: 'STAFF', active: 1 },
-        { email: 'head@example.com', role: 'SUPERVISOR', active: 1 }
+        { email: 'staff@example.com', role: 'USER', active: 1 },
+        { email: 'head@example.com', role: 'OFFICER', active: 1 }
       ]
     ],
     execute: async (sql, values) => {
@@ -497,7 +497,7 @@ test('single Head assignments reuse bulk assignment validation and preserve HR d
   }));
   const result = await assignAccountHead(
     { session: { userEmail: 'admin@example.com' } },
-    'STAFF@example.com',
+    'USER@example.com',
     'HEAD@example.com'
   );
   assert.deepEqual(result, {

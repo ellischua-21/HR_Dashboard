@@ -18,7 +18,7 @@ async function getInbox(req) {
   const user = await requirePerm(req, 'inbox.read');
   const items = [];
 
-  if (['STAFF', 'SUPERVISOR', 'HEAD', 'HR', 'ADMIN'].includes(user.role)) {
+  if (['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN'].includes(user.role)) {
     const [announcements] = await pool.execute(
       `SELECT a.id, a.title, a.message, a.created_at,
               COALESCE(NULLIF(u.full_name, ''), a.created_by) AS created_by_name,
@@ -54,7 +54,7 @@ async function getInbox(req) {
     });
   }
   if (
-    ['SUPERVISOR', 'HEAD'].includes(user.role) ||
+    ['OFFICER', 'HEAD'].includes(user.role) ||
     (user.role === 'HR' && user.is_hr_head)
   ) {
     targets.push({ target: 'leave-requests', stage: 'HEAD' });

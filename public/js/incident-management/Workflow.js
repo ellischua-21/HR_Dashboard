@@ -1298,7 +1298,7 @@
         );
         if (waiting)
           root.appendChild(
-            node('p', 'Awaiting The Filing Supervisor’s Response.', 'badge')
+            node('p', 'Awaiting The Filing Officer’s Response.', 'badge')
           );
         else {
           requestEditor(root, incident, reload, true);

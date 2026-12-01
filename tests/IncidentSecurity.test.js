@@ -13,7 +13,7 @@ const {
 const { manilaDate } = require('../shared/DateUtils');
 
 // Current filing replaces the retired signature-first workflow.
-test('HEAD and SUPERVISOR filing creates grouped version 2 reports and notifies involved accounts', async (t) => {
+test('HEAD and OFFICER filing creates grouped version 2 reports and notifies involved accounts', async (t) => {
   let role = 'HEAD';
   const reporter = 'reporter@example.invalid';
   const identity = accountIdentityMock(() => ({
@@ -53,7 +53,7 @@ test('HEAD and SUPERVISOR filing creates grouped version 2 reports and notifies 
                 values[0] === 'SUBJECT'
                   ? EMPLOYEE
                   : 'concerned@example.invalid',
-              role: 'STAFF',
+              role: 'USER',
               department: 'Marketing'
             }
           ]
@@ -67,7 +67,7 @@ test('HEAD and SUPERVISOR filing creates grouped version 2 reports and notifies 
       return [{ insertId: 41, affectedRows: 1 }];
     }
   }));
-  for (role of ['HEAD', 'SUPERVISOR']) {
+  for (role of ['HEAD', 'OFFICER']) {
     const result = await incidents.submitIncidentGroup(
       { session: { userEmail: reporter } },
       {
@@ -114,11 +114,11 @@ test('HEAD and SUPERVISOR filing creates grouped version 2 reports and notifies 
   );
 });
 
-test('STAFF cannot file and is denied before opening a transaction', async (t) => {
+test('USER cannot file and is denied before opening a transaction', async (t) => {
   t.mock.method(
     pool,
     'execute',
-    accountIdentityMock(() => ({ email: EMPLOYEE, role: 'STAFF', active: 1 }))
+    accountIdentityMock(() => ({ email: EMPLOYEE, role: 'USER', active: 1 }))
   );
   t.mock.method(pool, 'getConnection', async () =>
     assert.fail('Unauthorized transaction opened')
@@ -161,7 +161,7 @@ test('only the assigned HEAD issues a signed NTE; receipt starts five calendar d
   assert.match(nte.documentVersion, /^[a-f0-9]{64}$/);
   assert.equal(nte.issuerEmail, HEAD);
   await incidents.incidentWorkflowAction(
-    f.req(EMPLOYEE, 'STAFF'),
+    f.req(EMPLOYEE, 'USER'),
     7,
     'ACKNOWLEDGE',
     { signature }
@@ -174,7 +174,7 @@ test('only the assigned HEAD issues a signed NTE; receipt starts five calendar d
   );
   await assert.rejects(
     incidents.incidentWorkflowAction(
-      f.req(EMPLOYEE, 'STAFF'),
+      f.req(EMPLOYEE, 'USER'),
       7,
       'ACKNOWLEDGE',
       { signature }
@@ -182,7 +182,7 @@ test('only the assigned HEAD issues a signed NTE; receipt starts five calendar d
     /once/
   );
   await incidents.incidentWorkflowAction(
-    f.req(EMPLOYEE, 'STAFF'),
+    f.req(EMPLOYEE, 'USER'),
     7,
     'SUBMIT_EXPLANATION',
     { signature, statement: 'Synthetic explanation with supporting facts.' }
@@ -260,7 +260,7 @@ test('the recipient of an information request can download its submitted evidenc
         [
           {
             email: 'employee@example.com',
-            role: 'STAFF',
+            role: 'USER',
             active: 1,
             extra_perms: ''
           }

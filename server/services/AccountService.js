@@ -103,10 +103,10 @@ async function listAssignableHeads(req) {
   }
   const [rows] = await pool.query(
     `SELECT email, full_name, role, 'ACTIVE' AS assignment_status
-     FROM user_roles WHERE role IN ('HEAD', 'SUPERVISOR', 'HR', 'ADMIN') AND active = 1
+     FROM user_roles WHERE role IN ('HEAD', 'OFFICER', 'HR', 'ADMIN') AND active = 1
      UNION ALL
      SELECT email, full_name, assigned_role AS role, 'PENDING' AS assignment_status
-     FROM account_requests WHERE assigned_role IN ('HEAD', 'SUPERVISOR', 'HR', 'ADMIN')
+     FROM account_requests WHERE assigned_role IN ('HEAD', 'OFFICER', 'HR', 'ADMIN')
        AND email NOT IN (SELECT email FROM user_roles)
      ORDER BY full_name, email`
   );
@@ -163,7 +163,7 @@ async function createEmployeeAccountRequest(
         403
       );
   }
-  if (!['STAFF', 'SUPERVISOR', 'HEAD', 'HR', 'ADMIN'].includes(role)) {
+  if (!['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN'].includes(role)) {
     throw httpError('Choose a valid account role.', 400);
   }
   if (!EMAIL_PATTERN.test(email) || email.length > 191) {
@@ -368,20 +368,20 @@ async function getAccountManagement(req) {
   const hrAccounts = [];
   const adminAccounts = [];
   const availableHeads = [];
-  const availableSupervisors = [];
+  const availableOfficers = [];
   accounts.forEach((account) => {
     if (account.role === 'ADMIN') {
       adminAccounts.push(account);
       if (account.active) {
         const reviewer = { email: account.email, full_name: account.full_name };
         availableHeads.push(reviewer);
-        availableSupervisors.push(reviewer);
+        availableOfficers.push(reviewer);
       }
     } else if (account.role === 'HR') hrAccounts.push(account);
-    else if (account.role === 'SUPERVISOR') {
+    else if (account.role === 'OFFICER') {
       supervisorAccounts.push(account);
       if (account.active)
-        availableSupervisors.push({
+        availableOfficers.push({
           email: account.email,
           full_name: account.full_name
         });
@@ -392,7 +392,7 @@ async function getAccountManagement(req) {
           email: account.email,
           full_name: account.full_name
         });
-    } else if (account.role === 'STAFF') userAccounts.push(account);
+    } else if (account.role === 'USER') userAccounts.push(account);
   });
 
   return {
@@ -406,7 +406,7 @@ async function getAccountManagement(req) {
       admins: adminAccounts
     },
     availableHeads,
-    availableSupervisors
+    availableOfficers
   };
 }
 
@@ -602,7 +602,7 @@ async function applyAccountRequest(admin, requestId, connection) {
     'SELECT email, role, active, is_hr_head FROM user_roles FOR UPDATE'
   );
   const existingAccount = accounts.find(account => account.email.toLowerCase() === accountRequest.email.toLowerCase());
-  if (!['STAFF', 'SUPERVISOR', 'HEAD', 'HR', 'ADMIN'].includes(role)) {
+  if (!['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN'].includes(role)) {
     throw httpError(
       'This request has no valid assigned role; reject it and recreate it from Employee Registration.',
       400

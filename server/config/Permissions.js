@@ -36,7 +36,7 @@ const ROLE_PERMS = {
     'inbox.read',
     'account.password'
   ],
-  STAFF: [
+  USER: [
     'employee.self',
     'forms.self',
     'announcements.read',
@@ -46,14 +46,14 @@ const ROLE_PERMS = {
 };
 
 const ACCOUNT_ROLE_MAP = {
-  STAFF: 'STAFF',
-  SUPERVISOR: 'SUPERVISOR',
+  USER: 'USER',
+  OFFICER: 'OFFICER',
   HEAD: 'HEAD',
   HR: 'HR',
   ADMIN: 'ADMIN'
 };
 
-ROLE_PERMS.SUPERVISOR = [...ROLE_PERMS.HEAD];
+ROLE_PERMS.OFFICER = [...ROLE_PERMS.HEAD];
 
 // These capabilities follow the documented role grants, never residual extras.
 const ROLE_ONLY_PERMISSIONS = new Set([

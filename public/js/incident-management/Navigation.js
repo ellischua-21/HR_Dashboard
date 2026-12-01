@@ -1,7 +1,7 @@
 // Role-specific sidebar entries; page behavior lives in the matching controllers.
 (function (global) {
   const NAVIGATION_BY_ROLE = {
-    STAFF: [
+    USER: [
       ['incident-track', 'Track'],
       ['incident-history', 'History'],
       ['incident-code-of-conduct', 'Code of Conduct']
@@ -12,7 +12,7 @@
       ['incident-review', 'Review'],
       ['incident-code-of-conduct', 'Code of Conduct']
     ],
-    SUPERVISOR: [
+    OFFICER: [
       ['incident-file', 'File'],
       ['incident-track', 'Track'],
       ['incident-history', 'History'],

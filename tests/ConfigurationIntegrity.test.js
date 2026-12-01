@@ -85,8 +85,8 @@ test('corporate email migration adds only the missing column and preserves legac
 
 const ADMIN = 'admin@example.invalid';
 const HEAD = 'head@example.invalid';
-const STAFF = 'staff@example.invalid';
-const SUPERVISOR = 'supervisor@example.invalid';
+const USER = 'staff@example.invalid';
+const OFFICER = 'supervisor@example.invalid';
 const HR = 'hr@example.invalid';
 const matrix = [
   { severity: 'Light', occurrence: 1, correctiveAction: 'Synthetic action' }
@@ -101,9 +101,9 @@ function fixture(t) {
   const accounts = [
     { email: ADMIN, role: 'ADMIN', active: 1 },
     { email: HEAD, role: 'HEAD', active: 1 },
-    { email: STAFF, role: 'STAFF', active: 1 },
+    { email: USER, role: 'USER', active: 1 },
     { email: HR, role: 'HR', active: 1 },
-    { email: SUPERVISOR, role: 'SUPERVISOR', active: 1 }
+    { email: OFFICER, role: 'OFFICER', active: 1 }
   ];
   let actor = ADMIN,
     failAction;
@@ -244,7 +244,7 @@ test('invalid matrices and non-HR roles cannot open a matrix transaction', async
   await assert.rejects(saveIncidentMatrix(f.req(HR), [matrix[0], matrix[0]]), {
     status: 400
   });
-  for (const email of [ADMIN, HEAD, STAFF])
+  for (const email of [ADMIN, HEAD, USER])
     await assert.rejects(saveIncidentMatrix(f.req(email), matrix), {
       status: 403
     });
@@ -291,13 +291,13 @@ test('configuration audit failure rolls back direct settings, reviewers and task
 test('Manage Accounts commits account assignments and configuration audit in one transaction', async (t) => {
   const f = fixture(t);
   await saveAccountChanges(f.req(), {
-    headAssignments: [{ email: STAFF, headEmail: SUPERVISOR }],
+    headAssignments: [{ email: USER, headEmail: OFFICER }],
     incidentConfiguration: configuration
   });
   assert.equal(
-    f.state().accounts.find((account) => account.email === STAFF)
+    f.state().accounts.find((account) => account.email === USER)
       .assigned_head_email,
-    SUPERVISOR
+    OFFICER
   );
   assert.deepEqual(
     f.state().audit.map((event) => event[1]),
@@ -312,7 +312,7 @@ test('configuration audit failure rolls back the enclosing Manage Accounts save 
   f.failAudit('INCIDENT_WORKFLOW_CONFIG_UPDATED');
   await assert.rejects(
     saveAccountChanges(f.req(), {
-      headAssignments: [{ email: STAFF, headEmail: SUPERVISOR }],
+      headAssignments: [{ email: USER, headEmail: OFFICER }],
       incidentConfiguration: configuration
     }),
     /Synthetic audit failure/
@@ -330,7 +330,7 @@ test('invalid configuration or non-ADMIN access cannot change configuration or e
     }),
     /same reviewer twice/
   );
-  for (const email of [HR, HEAD, STAFF])
+  for (const email of [HR, HEAD, USER])
     await assert.rejects(
       incidents.saveIncidentWorkflowConfiguration(f.req(email), configuration),
       { status: 403 }

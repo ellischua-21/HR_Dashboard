@@ -280,8 +280,8 @@ test('all browser controllers initialize in the declared asset order', () => {
 
 test('self-service account links share one sidebar group for every role', async () => {
   for (const [role, groupName] of [
-    ['STAFF', 'My Account'],
-    ['SUPERVISOR', 'My Account'],
+    ['USER', 'My Account'],
+    ['OFFICER', 'My Account'],
     ['HEAD', 'My Account'],
     ['HR', 'My Account'],
     ['ADMIN', 'Manage Accounts']
@@ -678,7 +678,7 @@ test('COC matrix editing adds and saves rows without PDF or publishing controls'
 });
 
 test('NTE reminder buttons direct every role to Track with the matching label', async () => {
-  for (const role of ['STAFF', 'SUPERVISOR', 'HEAD', 'HR', 'ADMIN']) {
+  for (const role of ['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN']) {
     const browser = createBrowser();
     browser.loadDashboard();
     const { context, document } = browser;
@@ -718,7 +718,7 @@ test('Supervisor has History while Head has Review and ordinary HR cannot file',
   browser.loadDashboard();
   const navigation = browser.context.INCIDENT_MANAGEMENT_NAVIGATION;
   assert.deepEqual(
-    Array.from(navigation.forRole('SUPERVISOR'), (item) => item[0]),
+    Array.from(navigation.forRole('OFFICER'), (item) => item[0]),
     [
       'incident-file',
       'incident-track',
@@ -1175,8 +1175,8 @@ test('Head HR switches preview immediately, discard unsaved visits, and persist 
   assert.equal(switches[1].getAttribute('aria-pressed'), 'true');
 });
 
-test('ADMIN and HR see employee violation search while STAFF and HEAD do not', async () => {
-  for (const role of ['ADMIN', 'HR', 'STAFF', 'SUPERVISOR', 'HEAD']) {
+test('ADMIN and HR see employee violation search while USER and HEAD do not', async () => {
+  for (const role of ['ADMIN', 'HR', 'USER', 'OFFICER', 'HEAD']) {
     const browser = createBrowser();
     browser.loadDashboard();
     browser.evaluate(

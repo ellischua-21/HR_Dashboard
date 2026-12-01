@@ -63,7 +63,7 @@ async function adminHeadsReviewer(db, email) {
 }
 async function canFile(db, user) {
   return (
-    ['SUPERVISOR', 'HEAD'].includes(user.role) ||
+    ['OFFICER', 'HEAD'].includes(user.role) ||
     (user.role === 'HR' && user.is_hr_head) ||
     (user.role === 'ADMIN' && (await adminHead(db, user.email)))
   );

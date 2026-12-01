@@ -372,7 +372,7 @@ for (const relationship of ['active', 'inactive', 'pending']) {
     else
       state.accounts.push({
         email: 'LINKED@example.invalid',
-        role: 'STAFF',
+        role: 'USER',
         active: relationship === 'active' ? 1 : 0
       });
     const result = await saveEmployee(req, {
@@ -397,7 +397,7 @@ test('unlinked edits work; normalized-equivalent edits preserve stored identity 
   );
   state.accounts.push({
     email: 'other@example.invalid',
-    role: 'STAFF',
+    role: 'USER',
     active: 1
   });
   const member = { session: { userEmail: 'other@example.invalid' } };
@@ -436,7 +436,7 @@ test('equivalent edits preserve existing spelling; blanking is allowed only when
   ]);
   state.accounts.push({
     email: original.toLowerCase(),
-    role: 'STAFF',
+    role: 'USER',
     active: 1
   });
   assert.equal(

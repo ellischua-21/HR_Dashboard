@@ -170,7 +170,7 @@ for (const involvement of [
   });
 }
 
-for (const role of ['STAFF', 'SUPERVISOR', 'HEAD']) {
+for (const role of ['USER', 'OFFICER', 'HEAD']) {
   test(`legacy ${role} retains issued employee documents and tracking`, async (t) => {
     const { req } = caseFixture(t, 'reported', role, true);
     const result = await facade.getIncidentCase(req, 1);

@@ -50,9 +50,9 @@ function publicTimeline(incident, activity, signatures) {
     .map((entry) => ({
       action: entry.action,
       label:
-        incident.assignedReviewerRole === 'SUPERVISOR' &&
+        incident.assignedReviewerRole === 'OFFICER' &&
         ['HEAD_SIGNATURE_REQUESTED', 'HEAD_SIGNED'].includes(entry.action)
-          ? PUBLIC_ACTIONS[entry.action].replace('Head', 'Supervisor')
+          ? PUBLIC_ACTIONS[entry.action].replace('Head', 'Officer')
           : PUBLIC_ACTIONS[entry.action],
       performedBy: signerByAction[entry.action] || entry.actorEmail,
       createdAt: entry.createdAt,
@@ -75,9 +75,9 @@ function publicTimeline(incident, activity, signatures) {
       timeline.push({
         action,
         label:
-          incident.assignedReviewerRole === 'SUPERVISOR' &&
+          incident.assignedReviewerRole === 'OFFICER' &&
           action === 'HEAD_SIGNED'
-            ? PUBLIC_ACTIONS[action].replace('Head', 'Supervisor')
+            ? PUBLIC_ACTIONS[action].replace('Head', 'Officer')
             : PUBLIC_ACTIONS[action],
         performedBy: signature.signerEmail,
         createdAt: signature.signedAt,

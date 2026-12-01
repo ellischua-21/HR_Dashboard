@@ -123,8 +123,8 @@ test('Review filters and counters retain only uninvolved HR cases after NTE issu
   );
 });
 
-test('STAFF and SUPERVISOR cannot use Review; assigned HEAD retains Review access', async (t) => {
-  let role = 'STAFF';
+test('USER and OFFICER cannot use Review; assigned HEAD retains Review access', async (t) => {
+  let role = 'USER';
   const identity = accountIdentityMock(() => ({
     email: HEAD,
     role,
@@ -136,7 +136,7 @@ test('STAFF and SUPERVISOR cannot use Review; assigned HEAD retains Review acces
       : identity(sql, values)
   );
   const req = { session: { userEmail: HEAD } };
-  for (role of ['STAFF', 'SUPERVISOR'])
+  for (role of ['USER', 'OFFICER'])
     await assert.rejects(
       incidents.getIncidentReviewDashboard(req),
       /cannot access Review/
@@ -267,7 +267,7 @@ test('failed notification rolls back recommendation, snapshots, task timing and 
 });
 
 test('event links open Track for every role, including closed cases', () => {
-  for (const role of ['STAFF', 'SUPERVISOR', 'HEAD', 'HR', 'ADMIN'])
+  for (const role of ['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN'])
     for (const status of ['IR FILED', 'NTE ISSUED', 'CLOSED'])
       assert.equal(incidentNotificationTarget(role, status), 'incident-track');
 });

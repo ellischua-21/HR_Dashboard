@@ -5,7 +5,7 @@ const { httpError } = require('../utils/HttpError');
 
 const MAX_SIGNATURE_LENGTH = 200000;
 const PNG_HEADER = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-const SIGNATURE_ROLES = new Set(['STAFF', 'SUPERVISOR', 'HEAD', 'HR', 'ADMIN']);
+const SIGNATURE_ROLES = new Set(['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN']);
 
 function normalizeSignature(value) {
   const match =

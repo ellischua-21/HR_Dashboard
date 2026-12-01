@@ -1149,7 +1149,7 @@ function reviewRow(form) {
     form.status === 'PENDING' &&
     form.review_stage === 'HR' &&
     FormStatus.isAssignedReviewer(form, session.email) &&
-    ['SUPERVISOR', 'HEAD', 'ADMIN'].includes(session.role)
+    ['OFFICER', 'HEAD', 'ADMIN'].includes(session.role)
   ) {
     actions.appendChild(
       document.createTextNode(
@@ -1161,7 +1161,7 @@ function reviewRow(form) {
       form.status === 'APPROVED'
         ? `Approved by ${form.reviewed_by_role === 'ADMIN' ? 'Admin' : 'HR'}: ${form.reviewed_by_name || 'HR/Admin'}`
         : form.status === 'REJECTED'
-          ? `Rejected by ${form.reviewed_by_role === 'SUPERVISOR' ? 'Supervisor' : form.reviewed_by_role === 'HEAD' ? 'Head' : form.reviewed_by_role === 'ADMIN' ? 'Admin' : 'HR'}: ${form.reviewed_by_name || 'reviewer'}`
+          ? `Rejected by ${form.reviewed_by_role === 'OFFICER' ? 'Officer' : form.reviewed_by_role === 'HEAD' ? 'Head' : form.reviewed_by_role === 'ADMIN' ? 'Admin' : 'HR'}: ${form.reviewed_by_name || 'reviewer'}`
           : form.reviewed_by_name;
     const reviewDetails = document.createElement('span');
     reviewDetails.textContent = [reviewerAction, userDate(form.reviewed_at)]
@@ -1223,8 +1223,8 @@ function openHeadSignature(form) {
   $('head-signature-pad').previousElementSibling.textContent =
     session.is_hr_head
       ? 'Head HR signature'
-      : session.role === 'SUPERVISOR'
-        ? 'Supervisor signature'
+      : session.role === 'OFFICER'
+        ? 'Officer signature'
         : 'Head signature';
   $('head-signature-form').querySelector('[type="submit"]').textContent =
     'Sign';

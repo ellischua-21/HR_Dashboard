@@ -80,7 +80,7 @@ function attendanceWithAccounts(accounts, { employeePool } = {}) {
           requirePerm: async (_req, permission) =>
             permission === 'employee.self'
               ? {
-                  role: 'STAFF',
+                  role: 'USER',
                   email: 'employee@example.invalid',
                   employee_id: 'employee-1'
                 }
@@ -1018,7 +1018,7 @@ test('only HR and ADMIN can access attendance, even when another role has emp.re
     return identity(sql, values);
   });
   const req = { session: { userEmail: 'test@example.com' } };
-  for (role of ['STAFF', 'HEAD'])
+  for (role of ['USER', 'HEAD'])
     await assert.rejects(getAttendanceContext(req), { status: 403 });
   for (role of ['HR', 'ADMIN'])
     assert.equal(

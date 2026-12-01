@@ -14,7 +14,7 @@
   }
 
   function assignedReviewerRole(accountRole) {
-    if (['STAFF', 'SUPERVISOR'].includes(accountRole)) return 'SUPERVISOR';
+    if (['USER', 'OFFICER'].includes(accountRole)) return 'OFFICER';
     return accountRole === 'HEAD' ? 'HEAD' : null;
   }
 
@@ -23,14 +23,14 @@
     if (accountRole === 'HR') return ['HR', 'ADMIN'];
     const primary = assignedReviewerRole(accountRole);
     if (!primary) return [];
-    return ['STAFF', 'SUPERVISOR'].includes(accountRole)
-      ? ['SUPERVISOR', 'HEAD', 'ADMIN']
+    return ['USER', 'OFFICER'].includes(accountRole)
+      ? ['OFFICER', 'HEAD', 'ADMIN']
       : [primary, 'ADMIN'];
   }
 
   function reviewerLabel(submitterRole) {
-    return assignedReviewerRole(submitterRole) === 'SUPERVISOR'
-      ? 'Supervisor'
+    return assignedReviewerRole(submitterRole) === 'OFFICER'
+      ? 'Officer'
       : submitterRole === 'HR'
         ? 'Head HR'
         : 'Head';
@@ -65,7 +65,7 @@
 
   function canEditForm(role, form) {
     return (
-      ['STAFF', 'SUPERVISOR', 'HEAD', 'HR'].includes(role) &&
+      ['USER', 'OFFICER', 'HEAD', 'HR'].includes(role) &&
       form.status === 'PENDING' &&
       !Number(form.task_taken || 0) &&
       form.review_stage === 'HEAD' &&

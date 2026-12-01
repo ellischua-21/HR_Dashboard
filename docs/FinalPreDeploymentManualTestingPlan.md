@@ -12,6 +12,12 @@ Prepared 11/13/2026; revised 11/23/2026 against application commit `5056004`. Th
 
 **Readiness is undetermined.** Passing source checks and mock tests does not establish browser usability, deployed access control, real MySQL locking, recoverability or actual scanner behavior. This is a plan, not a completed manual test report. An implemented path below means its UI/API/service path exists in source, not that it passed real-world testing.
 
+**Role-name update (12/01/2026):** In procedures below, `STAFF` means the
+renamed `USER` role and `SUPERVISOR` means `OFFICER`. Use USER/OFFICER in the
+current UI and stored/API values. Employee ranks, job titles, and the employee
+field “Immediate Supervisor” retain their existing names. Prior execution
+results keep the role names that were visible when those tests ran.
+
 ## 1. Start after the real-data import
 
 The imported employee list is the baseline, not a fixture generator. Do not rerun
