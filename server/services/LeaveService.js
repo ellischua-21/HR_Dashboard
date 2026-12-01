@@ -241,10 +241,12 @@ async function getReviewLeaveBalances(req, formId) {
   try {
     await connection.beginTransaction();
     const [[form]] = await connection.execute(
-      "SELECT user_email, form_data FROM user_forms WHERE id = ? AND template_key = 'leave-2026' AND review_stage = 'HR' AND status = 'PENDING'",
+      "SELECT f.*, applicant.role AS submitter_role FROM user_forms f LEFT JOIN user_roles applicant ON applicant.email = f.user_email WHERE f.id = ? AND f.template_key = 'leave-2026' AND f.status = 'PENDING'",
       [formId]
     );
     if (!form) throw httpError('Leave request is unavailable for review.', 404);
+    if (form.review_stage !== 'HR' && !require('../../shared/FormStatus').canReviewHeadStage(user, form))
+      throw httpError('Access denied.', 403);
     const data =
       typeof form.form_data === 'string'
         ? JSON.parse(form.form_data)

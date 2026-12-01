@@ -423,7 +423,15 @@ function renderInbox() {
       ];
       const view = el('button', `View in ${formsTitle}`);
       view.type = 'button';
-      view.onclick = () => go(target);
+      view.onclick = guard(async () => {
+        go(target);
+        if (item.approvalNotice) {
+          const result = await api('listFormsForReview', 'ALL');
+          const form = result.forms.find((form) => Number(form.id) === Number(item.formId));
+          if (form) await showFormContents(form);
+          else showErr('This form is no longer available to your account.');
+        }
+      });
       card.appendChild(view);
     } else if (item.type === 'INCIDENT') {
       const view = el('button', 'Open Incident Report');

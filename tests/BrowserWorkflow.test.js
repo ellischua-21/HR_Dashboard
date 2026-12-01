@@ -2,6 +2,43 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createBrowser } = require('./helpers/Browser');
 
+test('HR leave and generic document renderers show exactly Employee Signature and HR Approval on repeated rendering', () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate("session = { role: 'HR', email: 'employee@example.invalid', perms: [] }");
+  const metadata = { submitterRole: 'HR', status: 'APPROVED', hrSignature: 'data:image/png;base64,iVBORw0KGgo=', submittedAt: '2026-12-01' };
+  for (let i = 0; i < 2; i++) {
+    const generic = browser.context.buildGenericFormSheet({}, metadata, { title: 'Test', fields: [], hrSignatureRequired: false });
+    const leave = browser.context.buildLeaveSheet({}, metadata);
+    for (const sheet of [generic, leave]) {
+      const fields = sheet.querySelectorAll('.leave-sheet-signature');
+      assert.equal(fields.length, 2);
+      assert.equal(fields[0].querySelector('small').textContent, 'Employee Signature');
+      assert.equal(fields[1].querySelector('small').textContent, 'HR Approval');
+      assert.ok(!sheet.textContent.includes('Head HR Signature'));
+    }
+  }
+});
+
+test('assigned HR approval opens the HR signature dialog and nonowners get no approval actions', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate("session = { role: 'HR', email: 'lead@example.invalid', is_hr_head: false, perms: ['forms.review'] }");
+  browser.context.fetch = async () => ({ ok: true, json: async () => ({ signature: null }) });
+  const form = { id: 1, control_no: 'TEST-1', template_key: 'authority-to-deduct',
+    user_email: 'report@example.invalid', submitter_role: 'HR', review_stage: 'HEAD', status: 'PENDING',
+    head_reviewer_email: 'lead@example.invalid', form_data: {}, task: { isMine: true } };
+  const row = browser.context.reviewRow(form);
+  const sign = row.querySelectorAll('button').find((button) => button.textContent === 'Sign');
+  assert.ok(sign);
+  await sign.click();
+  assert.equal(browser.document.getElementById('hr-signature-dialog').open, true);
+  assert.equal(browser.document.getElementById('head-signature-dialog').open, false);
+  browser.evaluate("session.is_hr_head = true; session.email = 'head@example.invalid'");
+  const nonowner = browser.context.reviewRow({ ...form, task: { isMine: false, canTake: false, owner: 'lead@example.invalid' } });
+  assert.ok(!nonowner.querySelectorAll('button').some((button) => ['Sign', 'Reject', 'Approve'].includes(button.textContent)));
+});
+
 test('employee master report opens a read-only sectioned view of the displayed record', async () => {
   const browser = createBrowser();
   browser.loadDashboard();

@@ -98,8 +98,8 @@ test('review lists and summaries share role-specific visibility and pending scop
   assert.match(hrHeadScope.whereSql, /review_stage = 'HR'/);
   assert.match(hrHeadScope.pendingSql, /review_stage = 'HEAD'/);
   assert.match(hrHeadScope.pendingSql, /review_stage = 'HR'/);
+  // Head HR sees HR submissions without needing an explicit assignment.
   assert.deepEqual(hrHeadScope.whereValues, [
-    'hrhead@example.com',
     'hrhead@example.com',
     'hrhead@example.com'
   ]);

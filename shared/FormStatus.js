@@ -32,7 +32,7 @@
     return assignedReviewerRole(submitterRole) === 'OFFICER'
       ? 'Officer'
       : submitterRole === 'HR'
-        ? 'Head HR'
+        ? 'Assigned Reviewer'
         : 'Head';
   }
 
@@ -41,6 +41,7 @@
       .trim()
       .toUpperCase();
     if (normalized === 'PENDING') {
+      if (submitterRole === 'HR') return 'Pending HR Approval';
       return String(reviewStage || '').toUpperCase() === 'HEAD'
         ? `Pending ${reviewerLabel(submitterRole)} Signature`
         : 'Pending HR/Admin Review';
@@ -74,25 +75,40 @@
   }
 
   function canReviewHeadStage(reviewer, form) {
-    // HR reporting assignments do not replace the designated Head HR workflow.
-    return (
-      form.review_stage === 'HEAD' &&
-      form.template_key !== 'nexus-accountability' &&
-      String(form.user_email || '').toLowerCase() !==
-        String(reviewer.email || '').toLowerCase() &&
-      isAssignedReviewer(form, reviewer.email) &&
-      ((form.submitter_role !== 'HR' &&
-        assignedReviewerRoles(form.submitter_role).includes(reviewer.role)) ||
-        (reviewer.role === 'HR' &&
-          reviewer.is_hr_head &&
-          form.submitter_role === 'HR'))
-    );
+    if (reviewer.active === 0 || form.review_stage !== 'HEAD' ||
+        form.template_key === 'nexus-accountability' ||
+        String(form.user_email || '').toLowerCase() === String(reviewer.email || '').toLowerCase())
+      return false;
+    return (form.submitter_role === 'HR' && reviewer.role === 'HR' && Boolean(reviewer.is_hr_head)) ||
+      (isAssignedReviewer(form, reviewer.email) && assignedReviewerRoles(form.submitter_role).includes(reviewer.role));
+  }
+
+  function approvalSignatureRequired(template, isHead, submitterRole, reviewerRole) {
+    if (submitterRole === 'HR') return reviewerRole === 'HR';
+    return !template || (isHead ? template.headSignatureRequired !== false : template.hrSignatureRequired !== false);
+  }
+
+  function signatureFields(data, metadata, template) {
+    const fields = [['Employee Signature', data.signature]];
+    if (metadata.submitterRole === 'HR') {
+      const historicalApproval = metadata.status === 'APPROVED' &&
+        metadata.reviewedByRole === 'HR' && metadata.headSignedBy &&
+        String(metadata.headSignedBy).toLowerCase() === String(metadata.reviewedBy || '').toLowerCase();
+      fields.push(['HR Approval', metadata.hrSignature || (historicalApproval ? metadata.headSignature : null)]);
+      return fields;
+    }
+    if (template.headSignatureRequired !== false)
+      fields.push([`${reviewerLabel(metadata.submitterRole)} Signature`, metadata.headSignature]);
+    if (template.hrSignatureRequired !== false) fields.push(['HR Approval', metadata.hrSignature]);
+    return fields;
   }
 
   return {
     assignedReviewerRole,
     assignedReviewerRoles,
     canReviewHeadStage,
+    approvalSignatureRequired,
+    signatureFields,
     titleCase,
     reviewerLabel,
     formatFormStatus,

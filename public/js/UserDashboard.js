@@ -231,14 +231,9 @@ function buildLeaveSheet(data, metadata = {}) {
 
   const signatures = document.createElement('div');
   signatures.className = 'leave-sheet-signatures';
-  [
-    ['Employee Signature', data.signature],
-    [
-      `${FormStatus.reviewerLabel(metadata.submitterRole)} Signature`,
-      metadata.headSignature
-    ],
-    ['HR Approval', metadata.hrSignature]
-  ].forEach(([label, signature]) => {
+  const signatureFields = FormStatus.signatureFields(data, metadata, formTemplate('leave-2026'));
+  signatures.classList.toggle('two-signatures', signatureFields.length === 2);
+  signatureFields.forEach(([label, signature]) => {
     const field = document.createElement('div');
     field.className = 'leave-sheet-signature';
     if (signature) {
@@ -359,6 +354,7 @@ async function showFormContents(form) {
     submitterRole: form.submitter_role || session.role,
     headSignature: form.head_signature,
     headSignedBy: form.head_signed_by,
+    reviewedBy: form.reviewed_by,
     headSignedAt: form.head_signed_at,
     hrSignature: form.hr_signature,
     reviewedByName: form.reviewed_by_name,
@@ -390,7 +386,7 @@ async function loadMyForms() {
     assignedHeadLabel.hidden = false;
   } else if (session.role === 'HR') {
     assignedHeadLabel.textContent =
-      'Your forms are routed to the designated Head HR.';
+      'No assigned reviewer is available. Contact an Admin.';
     assignedHeadLabel.hidden = false;
   } else if (FormStatus.assignedReviewerRole(session.role)) {
     assignedHeadLabel.textContent = `No assigned ${FormStatus.reviewerLabel(session.role)} yet`;
@@ -867,6 +863,8 @@ async function printSavedLeaveForm(form) {
     submittedAt: form.submitted_at,
     status: form.status,
     headSignature: form.head_signature,
+    headSignedBy: form.head_signed_by,
+    reviewedBy: form.reviewed_by,
     hrSignature: form.hr_signature,
     reviewedByName: form.reviewed_by_name,
     reviewedByRole: form.reviewed_by_role,
@@ -937,14 +935,7 @@ function buildGenericFormSheet(formData, metadata, template) {
 
   const signatures = document.createElement('div');
   signatures.className = 'leave-sheet-signatures';
-  const signatureFields = [['Employee Signature', formData.signature]];
-  if (template.headSignatureRequired !== false)
-    signatureFields.push([
-      `${FormStatus.reviewerLabel(metadata.submitterRole)} Signature`,
-      metadata.headSignature
-    ]);
-  if (template.hrSignatureRequired !== false)
-    signatureFields.push(['HR Approval', metadata.hrSignature]);
+  const signatureFields = FormStatus.signatureFields(formData, metadata, template);
   signatures.classList.toggle('two-signatures', signatureFields.length === 2);
   signatureFields.forEach(([label, signature]) => {
     const field = document.createElement('div');
@@ -1035,6 +1026,8 @@ async function printSavedForm(form) {
         submittedAt: form.submitted_at,
         status: form.status,
         headSignature: form.head_signature,
+        headSignedBy: form.head_signed_by,
+        reviewedBy: form.reviewed_by,
         hrSignature: form.hr_signature,
         reviewedByName: form.reviewed_by_name,
         reviewedByRole: form.reviewed_by_role,
@@ -1101,9 +1094,9 @@ function reviewRow(form) {
   actions.appendChild(view);
   const isHead = form.review_stage === 'HEAD';
   const activeTemplate = formTemplate(form.template_key);
-  const noReviewerSignature = isHead
-    ? activeTemplate.headSignatureRequired === false
-    : activeTemplate.hrSignatureRequired === false;
+  const noReviewerSignature = !FormStatus.approvalSignatureRequired(
+    activeTemplate, isHead, form.submitter_role, session.role
+  );
   const canReviewStage = isHead
     ? FormStatus.canReviewHeadStage(session, form)
     : session.role === 'HR' &&
@@ -1129,7 +1122,7 @@ function reviewRow(form) {
           openFormRejection(form);
           return;
         }
-        if (isHead) {
+        if (isHead && !(form.submitter_role === 'HR' && session.role === 'HR')) {
           if (noReviewerSignature) {
             await approveWithoutReviewerSignature(form, button);
             return;
@@ -1176,9 +1169,9 @@ function reviewRow(form) {
 async function approveWithoutReviewerSignature(form, button) {
   button.disabled = true;
   try {
-    await api('reviewUserForm', form.id, 'APPROVED', '', '');
+    const result = await api('reviewUserForm', form.id, 'APPROVED', '', '');
     await loadFormsForReview();
-    AppFeedback.success('Approved successfully.');
+    AppFeedback.success(result.status === 'PENDING' ? 'Forwarded successfully.' : 'Approved successfully.');
   } catch (error) {
     showErr(error.message || String(error));
     button.disabled = false;
@@ -1188,7 +1181,7 @@ async function approveWithoutReviewerSignature(form, button) {
 async function setHrLeaveBalances(containerId, form) {
   const container = $(containerId);
   const visible =
-    form.template_key === 'leave-2026' && form.review_stage === 'HR';
+    form.template_key === 'leave-2026' && (form.review_stage === 'HR' || (form.submitter_role === 'HR' && session.role === 'HR'));
   container.hidden = !visible;
   const data = form.form_data || {};
   container.querySelector('[name="silBalance"]').value = data.silBalance || '';
@@ -1203,7 +1196,7 @@ async function setHrLeaveBalances(containerId, form) {
 }
 
 function getHrLeaveBalances(containerId, form) {
-  if (form.template_key !== 'leave-2026' || form.review_stage !== 'HR')
+  if (form.template_key !== 'leave-2026' || (form.review_stage !== 'HR' && !(form.submitter_role === 'HR' && session.role === 'HR')))
     return null;
   const container = $(containerId);
   return {
@@ -1216,13 +1209,13 @@ let formToReject = null;
 function openHeadSignature(form) {
   formToSign = form;
   $('head-signature-control').textContent = `Serial Number ${form.control_no}`;
-  const hrHeadApproval = session.is_hr_head && form.submitter_role === 'HR';
+  const hrHeadApproval = session.role === 'HR' && form.submitter_role === 'HR';
   $('head-signature-dialog').querySelector('h2').textContent = hrHeadApproval
     ? 'Sign and approve HR form'
     : 'Sign and forward form';
   $('head-signature-pad').previousElementSibling.textContent =
     session.is_hr_head
-      ? 'Head HR signature'
+      ? 'HR Approval'
       : session.role === 'OFFICER'
         ? 'Officer signature'
         : 'Head signature';
@@ -1237,7 +1230,7 @@ async function signAndForwardForm(event) {
   if (!formToSign) return;
   if (!headSignaturePad.hasSignature()) {
     showErr(
-      session.is_hr_head && formToSign.submitter_role === 'HR'
+      session.role === 'HR' && formToSign.submitter_role === 'HR'
         ? 'Add your signature before approving this HR form.'
         : 'Add your signature before forwarding this form.'
     );
@@ -1247,7 +1240,7 @@ async function signAndForwardForm(event) {
   submit.disabled = true;
   try {
     const isHrHeadApproval =
-      session.is_hr_head && formToSign.submitter_role === 'HR';
+      session.role === 'HR' && formToSign.submitter_role === 'HR';
     await api(
       'reviewUserForm',
       formToSign.id,

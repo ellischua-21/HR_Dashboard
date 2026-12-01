@@ -1,6 +1,7 @@
 const { pool } = require('../db/database');
 const { requirePerm } = require('../middleware/Auth');
 const { httpError } = require('../utils/HttpError');
+const { canReviewHeadStage } = require('../../shared/FormStatus');
 const WorkTime = require('../../shared/WorkTime');
 
 const reviewers = new Set(['HR']);
@@ -42,9 +43,7 @@ async function source(db, type, id, lock = false) {
         reviewers.has(user.role) &&
         row.user_email.toLowerCase() !== user.email.toLowerCase() &&
         (phase === 'HR' ||
-          (user.role === 'HR' &&
-            user.is_hr_head &&
-            row.head_reviewer_email === user.email))
+          canReviewHeadStage(user, row))
     };
   }
   if (Number(row.workflow_version) !== 2) return null;
@@ -290,9 +289,7 @@ async function attachForms(forms, user) {
           form.status === 'PENDING' &&
           form.user_email !== user.email &&
           (row.phase === 'HR' ||
-            (user.role === 'HR' &&
-              user.is_hr_head &&
-              form.head_reviewer_email === user.email)),
+            canReviewHeadStage(user, form)),
         activeMs: Number(row.owner_ms),
         runStartedMs:
           row.run_started_ms == null ? null : Number(row.run_started_ms),
@@ -345,7 +342,7 @@ async function changeOwner(
     let owner = user;
     if (reassign) {
       const [[account]] = await db.execute(
-        'SELECT email, role FROM user_roles WHERE email = ? AND active = 1',
+        'SELECT email, role, active, is_hr_head FROM user_roles WHERE email = ? AND active = 1',
         [String(nextOwner || '')]
       );
       owner = account;
@@ -456,21 +453,25 @@ async function assertIncidentAssignmentScope(db, id, user) {
       403
     );
 }
-// Reporting-line changes release a Head HR task so the new authorized Head HR
-// still explicitly takes it. Already-earned time stays with the previous owner.
+// Release only ineligible owners after reporting/designation changes; retain earned time.
 async function releaseChangedHeadTasks(db, actor) {
   const [rows] =
     await db.execute(`SELECT t.*, f.review_stage FROM hr_tasks t JOIN user_forms f ON f.id = t.resource_id
+    LEFT JOIN user_roles owner ON owner.email = t.owner_email
+    LEFT JOIN user_roles applicant ON applicant.email = f.user_email
     WHERE t.resource_type = 'FORM' AND t.phase = 'HEAD' AND t.state <> 'COMPLETED'
-      AND (f.review_stage = 'HR' OR (t.owner_email IS NOT NULL
-        AND (f.head_reviewer_email IS NULL OR LOWER(t.owner_email) <> LOWER(f.head_reviewer_email)))) FOR UPDATE`);
+      AND (f.review_stage = 'HR' OR (t.owner_email IS NOT NULL AND NOT COALESCE((
+        owner.active = 1 AND owner.role = 'HR' AND applicant.role = 'HR'
+        AND LOWER(owner.email) <> LOWER(f.user_email)
+        AND (owner.is_hr_head = 1 OR LOWER(owner.email) = LOWER(COALESCE(f.head_reviewer_email, ''))
+          OR LOWER(owner.email) = LOWER(COALESCE(f.secondary_head_reviewer_email, '')))), 0))) FOR UPDATE`);
   for (const task of rows) {
     if (task.owner_email)
       await releaseOwner(
         db,
         task,
         actor,
-        'Assigned Head HR changed. Awaiting the new reviewer to take the task.'
+        'HR reviewer eligibility changed. Awaiting an authorized reviewer to take the task.'
       );
     if (task.review_stage === 'HR') {
       // Keep the task identity and earned time instead of creating a second task.

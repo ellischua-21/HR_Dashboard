@@ -152,7 +152,10 @@ already used remains deducted.
 - USER forms go to their assigned Officer(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
 - OFFICER forms go to their assigned Officer(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
 - HEAD forms go to another assigned Head or ADMIN, then HR.
-- HR forms go to the designated Head HR. The Head HR's own forms go to another
+- HR forms go to their saved HR reviewers; Head HR can also take and review them.
+  One task owner gives final approval or rejection. After another HR reviewer approves,
+  Head HR receives an informational Inbox notice, without another approval or popup.
+  HR forms need Employee Signature and HR Approval only. The Head HR's own forms go to another
   eligible HR reviewer.
 
 ### Check or edit your submissions
@@ -496,8 +499,9 @@ Approval enables the requested account to sign in. Approve a pending reviewer be
 2. Only one HR account can be selected at a time.
 3. Select **Save Changes**.
 
-When the Head HR changes, pending HR forms assigned to the previous Head HR are
-transferred to the replacement. The replacement's own pending forms move to the
+When the Head HR changes, pending forms using the old Head HR as a fallback are
+transferred to the replacement. Explicit reporting assignments stay unchanged, and
+a task owner keeps their task if they are still eligible. The replacement's own pending forms move to the
 HR review queue for another HR account to take and review. Existing task history
 and earned time are retained. If pending forms still need a reviewer, the system
 prevents removing the assignment without an eligible replacement.
@@ -629,9 +633,10 @@ FTE Allocation may be left blank in both registration and editing.
 ADMIN accounts appear in Reports To suggestions and both reviewer selectors.
 For HR accounts, Reports To and the optional second head offer other HR or ADMIN
 accounts. Set or clear both in registration, employee editing, or
-**Manage Accounts → HR**. The Head HR toggle stays separate: HR forms continue
-through the designated Head HR workflow, regardless of these reporting assignments.
-Selecting a reporting head does not grant HR form-review authority.
+**Manage Accounts → HR**. The Head HR toggle stays separate. Assigned HR reviewers
+and designated Head HR can take and review these requests; only the task owner
+may approve or reject. An assigned ADMIN can forward a request but cannot give
+final HR approval. Positions such as HR Supervisor do not create a separate role.
 An ADMIN account may also optionally report to another ADMIN, with a second
 ADMIN head if needed. Set or clear these assignments in Employee Registration,
 employee editing, or **Manage Accounts → ADMINS**. Only other ADMIN accounts

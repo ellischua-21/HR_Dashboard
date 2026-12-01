@@ -29,7 +29,8 @@ async function reassignOrRejectPendingHrForms(
        SET f.head_reviewer_email = ?
        WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
          AND f.template_key <> 'nexus-accountability'
-         AND f.head_reviewer_email = ? AND submitter.role = 'HR'`,
+         AND f.head_reviewer_email = ? AND submitter.role = 'HR'
+         AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,
       [newHeadEmail, oldHeadEmail]
     );
     // The replacement's own submission must be reviewed by another HR.
@@ -48,7 +49,8 @@ async function reassignOrRejectPendingHrForms(
      INNER JOIN user_roles submitter ON submitter.email = f.user_email
      WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
        AND f.template_key <> 'nexus-accountability'
-       AND f.head_reviewer_email = ? AND submitter.role = 'HR'`,
+       AND f.head_reviewer_email = ? AND submitter.role = 'HR'
+         AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,
     [oldHeadEmail]
   );
   if (Number(pending.total)) throw httpError(errorMessage, 409);

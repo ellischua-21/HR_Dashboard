@@ -60,6 +60,8 @@ function fixture(t) {
       calls.push({ sql, values });
       if (sql.includes('FROM system_settings'))
         return [state.leave2026Closed ? [{ setting_value: '1' }] : []];
+      if (sql.includes("SELECT email FROM user_roles WHERE role = 'HR'"))
+        return [[{ email: 'head-hr@example.invalid' }]];
       if (sql.includes('LOWER(TRIM(personal_email))'))
         return [[{ ...employee }]];
       if (sql.includes('FROM user_forms f'))
@@ -531,4 +533,18 @@ test('malformed historical year allocation rolls back a balance read and release
   );
   assert.deepEqual(f.state(), before);
   assert.deepEqual(f.counts, { commits: 0, rollbacks: 1, releases: 1 });
+});
+
+test('assigned HR final approval at HEAD stage deducts paid leave once and records the Head HR notice', async (t) => {
+  const f = fixture(t);
+  f.addForm(1);
+  Object.assign(f.state().forms[0], { submitter_role: 'HR', review_stage: 'HEAD', head_reviewer_email: HR });
+  f.state().tasks[0].stage = 'HEAD';
+  await reviewUserForm(f.req(), 1, 'APPROVED', '', signature);
+  assert.equal(f.state().forms[0].status, 'APPROVED');
+  assert.equal(f.state().ledger.filter((entry) => entry.formId === 1).length, 1);
+  assert.deepEqual(JSON.parse(f.state().forms[0].form_data).hrApprovalNoticeTo, ['head-hr@example.invalid']);
+  const ledger = structuredClone(f.state().ledger);
+  await assert.rejects(reviewUserForm(f.req(), 1, 'APPROVED', '', signature), { status: 409 });
+  assert.deepEqual(f.state().ledger, ledger);
 });

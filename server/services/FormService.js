@@ -10,7 +10,8 @@ const {
   canEditForm,
   assignedReviewerRole,
   assignedReviewerRoles,
-  canReviewHeadStage
+  canReviewHeadStage,
+  approvalSignatureRequired
 } = require('../../shared/FormStatus');
 const { httpError } = require('../utils/HttpError');
 const { buildReviewScope } = require('./FormReviewScope');
@@ -279,6 +280,7 @@ async function getApplicantIdentity(user, connection = pool) {
 
 function applyApplicantIdentity(data, identity) {
   const result = { ...data };
+  delete result.hrApprovalNoticeTo;
   for (const field of ['name', 'employeeNo', 'position', 'department']) {
     result[field] = sanitize(identity[field]);
   }
@@ -320,13 +322,9 @@ async function searchFormEmployees(req, query) {
   return rows;
 }
 
-function validateApprovalSignature(isHead, decision, signature, templateKey) {
+function validateApprovalSignature(isHead, decision, signature, templateKey, submitterRole, reviewerRole) {
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
-  const signatureRequired =
-    !template ||
-    (isHead
-      ? template.headSignatureRequired !== false
-      : template.hrSignatureRequired !== false);
+  const signatureRequired = approvalSignatureRequired(template, isHead, submitterRole, reviewerRole);
   if (
     decision === 'APPROVED' &&
     signatureRequired &&
@@ -374,19 +372,20 @@ function parseForm(row) {
 
 async function getAssignedFormReviewer(email) {
   const [[head]] = await pool.execute(
-    `SELECT CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0 THEN hr_head.email ELSE h.email END AS email,
-            CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0
+    `SELECT owner.role AS owner_role, owner.is_hr_head AS owner_is_hr_head, CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0 AND NULLIF(TRIM(owner.assigned_head_email), '') IS NULL THEN hr_head.email ELSE h.email END AS email,
+            CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0 AND NULLIF(TRIM(owner.assigned_head_email), '') IS NULL
               THEN COALESCE(NULLIF(hr_head.full_name, ''), hr_head.email)
               ELSE COALESCE(NULLIF(h.full_name, ''), h.email) END AS full_name,
             h2.email AS secondary_email, h2.full_name AS secondary_name, h2.active AS secondary_active,
-            CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0 THEN hr_head.active ELSE h.active END AS active
+            CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0 AND NULLIF(TRIM(owner.assigned_head_email), '') IS NULL THEN hr_head.active ELSE h.active END AS active
      FROM user_roles owner
      LEFT JOIN user_roles h ON h.email = owner.assigned_head_email
-     LEFT JOIN user_roles h2 ON h2.email = owner.secondary_head_email AND owner.role IN ('USER', 'OFFICER', 'HEAD')
+     LEFT JOIN user_roles h2 ON h2.email = owner.secondary_head_email AND owner.role IN ('USER', 'OFFICER', 'HEAD', 'HR')
      LEFT JOIN user_roles hr_head ON hr_head.role = 'HR' AND hr_head.is_hr_head = 1 AND hr_head.active = 1
      WHERE owner.email = ? AND owner.active = 1 LIMIT 1`,
     [email]
   );
+  if (head?.owner_role === 'HR' && head.owner_is_hr_head) return null;
   return head && head.email
     ? {
         email: head.email,
@@ -470,8 +469,8 @@ async function getSubmissionHeads(email, role) {
     [email]
   );
   if (!rows.length) throw httpError('Your account is not active.', 401);
-  if (role === 'HR') {
-    if (rows[0].is_hr_head) return [];
+  if (role === 'HR' && rows[0].is_hr_head) return [];
+  if (role === 'HR' && !rows[0].assigned_head_email) {
     const [heads] = await pool.query(
       "SELECT email FROM user_roles WHERE role = 'HR' AND active = 1 AND is_hr_head = 1 LIMIT 1"
     );
@@ -816,7 +815,7 @@ async function listFormsForReview(req, scope = 'HR', filters = {}) {
   if (
     isHead &&
     !['HEAD', 'OFFICER', 'ADMIN'].includes(reviewer.role) &&
-    !(reviewer.role === 'HR' && reviewer.is_hr_head)
+    reviewer.role !== 'HR'
   ) {
     throw httpError('This account cannot view the assigned review queue.', 403);
   }
@@ -885,10 +884,10 @@ async function getFormReviewSummaryForUser(req, scope = 'HR') {
     const reviewer = await requireFormView(req, current);
     if (
       !['HEAD', 'OFFICER', 'ADMIN'].includes(reviewer.role) &&
-      !(reviewer.role === 'HR' && reviewer.is_hr_head)
+      reviewer.role !== 'HR'
     ) {
       throw httpError(
-        'Only an assigned Supervisor, Head, Admin, or Head HR can review this queue.',
+        'Only an authorized assigned reviewer or Head HR can review this queue.',
         403
       );
     }
@@ -980,11 +979,13 @@ async function reviewUserForm(
       isHead,
       decision,
       signature,
-      rows[0].template_key
+      rows[0].template_key,
+      rows[0].submitter_role,
+      reviewer.role
     );
     let calculatedLeaveData = null;
     if (decision === 'APPROVED' && rows[0].template_key === 'leave-2026' &&
-        (!isHead || rows[0].submitter_role === 'HR')) {
+        (!isHead || (rows[0].submitter_role === 'HR' && reviewer.role === 'HR'))) {
       calculatedLeaveData = typeof rows[0].form_data === 'string'
         ? JSON.parse(rows[0].form_data) : { ...rows[0].form_data };
       const employee = await LeaveService.employeeForEmail(connection, rows[0].user_email, true);
@@ -994,58 +995,27 @@ async function reviewUserForm(
       calculatedLeaveData.slBalance = balances.SL;
       calculatedLeaveData.vlBalance = balances.VL;
     }
-    if (isHead) {
-      if (decision === 'APPROVED') {
-        if (rows[0].submitter_role === 'HR') {
-          await connection.execute(
-            `UPDATE user_forms SET status = 'APPROVED', head_signature = ?, head_signed_by = ?,
-               head_signed_at = CURRENT_TIMESTAMP, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
-               form_data = COALESCE(?, form_data)
-             WHERE id = ?`,
-            [signature, reviewer.email, reviewer.email, calculatedLeaveData ? JSON.stringify(calculatedLeaveData) : null, formId]
-          );
-          await logAudit(
-            reviewer.email,
-            'FORM_REVIEWED',
-            String(formId),
-            `${rows[0].control_no} approved by the assigned Head HR`,
-            connection
-          );
-          await Tasks.sync(connection, 'FORM', Number(formId), reviewer.email, 'FORM_REVIEWED');
-          await connection.commit();
-          return { ok: true, status: 'APPROVED' };
-        }
-        await connection.execute(
-          `UPDATE user_forms SET review_stage = 'HR', head_signature = ?, head_signed_by = ?,
-             head_signed_at = CURRENT_TIMESTAMP WHERE id = ?`,
-          [signature, reviewer.email, formId]
-        );
-        await logAudit(
-          reviewer.email,
-          'FORM_HEAD_SIGNED',
-          String(formId),
-          `${rows[0].control_no} signed and forwarded to HR/Admin`,
-          connection
-        );
-        await Tasks.sync(connection, 'FORM', Number(formId), reviewer.email, 'FORM_REVIEWED');
-        await connection.commit();
-        return { ok: true, status: 'PENDING', reviewStage: 'HR' };
-      }
-    } else if (
-      rows[0].review_stage !== 'HR' &&
-      template?.headReviewRequired !== false
-    ) {
-      throw httpError(
-        'This form has not yet been forwarded by its assigned reviewer.',
-        409
+    const isHrFinal = rows[0].submitter_role === 'HR' && reviewer.role === 'HR';
+    if (isHead && decision === 'APPROVED' && !isHrFinal) {
+      await connection.execute(
+        `UPDATE user_forms SET review_stage = 'HR', head_signature = ?, head_signed_by = ?,
+           head_signed_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [rows[0].submitter_role === 'HR' ? null : signature, reviewer.email, formId]
       );
+      await logAudit(reviewer.email, 'FORM_HEAD_SIGNED', String(formId),
+        `${rows[0].control_no} forwarded to HR`, connection);
+      await Tasks.sync(connection, 'FORM', Number(formId), reviewer.email, 'FORM_REVIEWED');
+      await connection.commit();
+      return { ok: true, status: 'PENDING', reviewStage: 'HR' };
     }
+    if (!isHead && rows[0].review_stage !== 'HR' && template?.headReviewRequired !== false)
+      throw httpError('This form has not yet been forwarded by its assigned reviewer.', 409);
 
     let updatedFormData = calculatedLeaveData;
     if (hrFields !== null && hrFields !== undefined) {
       if (
-        isHead ||
-        rows[0].review_stage !== 'HR' ||
+        (isHead && !isHrFinal) ||
+        (!isHrFinal && rows[0].review_stage !== 'HR') ||
         rows[0].template_key !== 'leave-2026'
       ) {
         throw httpError(
@@ -1098,6 +1068,17 @@ async function reviewUserForm(
         if (hrFields[field] !== undefined)
           updatedFormData[field] = sanitize(hrFields[field]);
       });
+    }
+
+    if (decision === 'APPROVED' && isHrFinal) {
+      updatedFormData = updatedFormData || (typeof rows[0].form_data === 'string'
+        ? JSON.parse(rows[0].form_data) : { ...rows[0].form_data });
+      // Snapshot the recipient only on successful new approvals; old forms get no synthetic notices.
+      const [heads] = await connection.execute(
+        "SELECT email FROM user_roles WHERE role = 'HR' AND active = 1 AND is_hr_head = 1"
+      );
+      updatedFormData.hrApprovalNoticeTo = heads.map((head) => head.email.toLowerCase())
+        .filter((email) => email !== reviewer.email.toLowerCase() && email !== rows[0].user_email.toLowerCase());
     }
 
     if (updatedFormData) {

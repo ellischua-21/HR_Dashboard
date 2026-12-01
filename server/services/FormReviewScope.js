@@ -23,53 +23,20 @@ function buildReviewScope(reviewer, requestedScope = null) {
     branches.push({ where, values, pendingStage });
   }
 
-  if (
-    hasReviewAccess &&
-    reviewer.role === 'ADMIN' &&
-    ['ALL', 'HEAD'].includes(scope)
-  ) {
+  if (['ALL', 'HEAD'].includes(scope) &&
+      (['OFFICER', 'HEAD', 'HR'].includes(reviewer.role) || (reviewer.role === 'ADMIN' && hasReviewAccess))) {
+    const isHr = reviewer.role === 'HR';
+    const globalHrHead = isHr && reviewer.is_hr_head;
+    const assignment = globalHrHead ? '1 = 1' : '(f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?)';
+    const submitters = reviewer.role === 'ADMIN'
+      ? "role IN ('USER', 'OFFICER', 'HEAD', 'HR')" : assignedSubmitters;
     addBranch(
-      "f.template_key <> 'nexus-accountability' AND (f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?) AND f.user_email IN (SELECT email FROM user_roles WHERE role IN ('USER', 'OFFICER', 'HEAD'))",
-      [reviewer.email, reviewer.email],
+      `f.template_key <> 'nexus-accountability' AND ${isHr ? 'f.user_email <> ? AND ' : ''}${assignment} AND f.user_email IN (SELECT email FROM user_roles WHERE ${submitters})`,
+      [...(isHr ? [reviewer.email] : []), ...(globalHrHead ? [] : [reviewer.email, reviewer.email])],
       'HEAD'
     );
   }
-
-  if (scope === 'ALL') {
-    if (['OFFICER', 'HEAD'].includes(reviewer.role)) {
-      addBranch(
-        `f.template_key <> 'nexus-accountability' AND (f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?) AND f.user_email IN (SELECT email FROM user_roles WHERE ${assignedSubmitters})`,
-        [reviewer.email, reviewer.email],
-        'HEAD'
-      );
-    } else if (reviewer.role === 'HR' && reviewer.is_hr_head) {
-      addBranch(
-        "f.template_key <> 'nexus-accountability' AND (f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?) AND f.user_email IN (SELECT email FROM user_roles WHERE role = 'HR')",
-        [reviewer.email, reviewer.email],
-        'HEAD'
-      );
-    }
-
-    if (hasReviewAccess && ['HR', 'ADMIN'].includes(reviewer.role)) {
-      const excludeOwn = reviewer.role === 'HR';
-      addBranch(
-        `${hrQueueStageFilter}${excludeOwn ? ' AND f.user_email <> ?' : ''}`,
-        excludeOwn ? [reviewer.email] : [],
-        'HR_OR_NEXUS'
-      );
-    }
-  } else if (scope === 'HEAD') {
-    if (
-      ['OFFICER', 'HEAD'].includes(reviewer.role) ||
-      (reviewer.role === 'HR' && reviewer.is_hr_head)
-    ) {
-      addBranch(
-        `f.template_key <> 'nexus-accountability' AND (f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?) AND f.user_email IN (SELECT email FROM user_roles WHERE ${assignedSubmitters})`,
-        [reviewer.email, reviewer.email],
-        'HEAD'
-      );
-    }
-  } else {
+  if (scope !== 'HEAD' && (scope !== 'ALL' || (hasReviewAccess && ['HR', 'ADMIN'].includes(reviewer.role)))) {
     const excludeOwn = reviewer.role === 'HR';
     addBranch(
       `${hrQueueStageFilter}${excludeOwn ? ' AND f.user_email <> ?' : ''}`,

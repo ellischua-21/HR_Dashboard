@@ -55,7 +55,7 @@ async function getInbox(req) {
   }
   if (
     ['OFFICER', 'HEAD'].includes(user.role) ||
-    (user.role === 'HR' && user.is_hr_head)
+    user.role === 'HR'
   ) {
     targets.push({ target: 'leave-requests', stage: 'HEAD' });
   }
@@ -63,36 +63,41 @@ async function getInbox(req) {
     const reviewScope = buildReviewScope(user, stage);
     const [forms] = await pool.execute(
       `SELECT f.id, f.control_no, f.template_key, f.user_email, f.submitted_at,
-              f.status, f.review_stage, task.owner_email AS task_owner,
+              f.status, f.review_stage, f.reviewed_at, task.owner_email AS task_owner,
+              JSON_CONTAINS(COALESCE(JSON_EXTRACT(f.form_data, '$.hrApprovalNoticeTo'), JSON_ARRAY()), JSON_QUOTE(?)) AS approval_notice,
+              COALESCE(NULLIF(approver.full_name, ''), 'HR reviewer') AS approver_name,
               CASE WHEN v.item_id IS NULL THEN 1 ELSE 0 END AS unseen,
               COALESCE(NULLIF(u.full_name, ''), f.user_email) AS applicant_name
        FROM user_forms f
        LEFT JOIN user_roles u ON u.email = f.user_email
+       LEFT JOIN user_roles approver ON approver.email = f.reviewed_by
        LEFT JOIN hr_tasks task ON task.resource_type = 'FORM' AND task.resource_id = f.id
          AND task.phase = IF(f.review_stage = 'HEAD' AND f.template_key <> 'nexus-accountability', 'HEAD', 'HR')
        LEFT JOIN inbox_views v
-         ON v.user_email = ? AND v.item_type = 'FORM' AND v.item_id = f.id
+         ON v.user_email = ? AND v.item_type = IF(JSON_CONTAINS(COALESCE(JSON_EXTRACT(f.form_data, '$.hrApprovalNoticeTo'), JSON_ARRAY()), JSON_QUOTE(?)), 'HR_APPROVAL', 'FORM') AND v.item_id = f.id
        WHERE ${reviewScope.whereSql} AND LOWER(f.user_email) <> LOWER(?)
        ORDER BY f.submitted_at DESC, f.id DESC LIMIT 500`,
-      [user.email, ...reviewScope.whereValues, user.email]
+      [user.email, user.email, user.email, ...reviewScope.whereValues, user.email]
     );
     forms.forEach((form) => {
+      const approvalNotice = user.role === 'HR' && user.is_hr_head && form.status === 'APPROVED' && Boolean(Number(form.approval_notice));
       const actionable = form.status === 'PENDING' &&
         (stage === 'ALL' || form.review_stage === stage ||
           (stage === 'HR' && form.template_key === 'nexus-accountability'));
       items.push({
         id: `form-${form.id}`,
         type: 'FORM',
+        approvalNotice,
         status: actionable ? 'ACTION_REQUIRED' :
           form.status === 'PENDING' ? 'FORWARDED' : form.status,
         unseen:
           Boolean(form.unseen) &&
-          (user.role !== 'HR' ||
+          (approvalNotice || user.role !== 'HR' ||
             !form.task_owner ||
             form.task_owner.toLowerCase() === user.email.toLowerCase()),
-        title: `${formTitle(form.template_key)}${actionable ? ' requires review' : form.status === 'PENDING' ? ' forwarded to HR' : ' reviewed'}`,
-        message: `${form.applicant_name} submitted Serial Number ${form.control_no}.${form.status === 'PENDING' ? '' : ` Status: ${FormStatus.titleCase(form.status)}.`}`,
-        createdAt: form.submitted_at,
+        title: approvalNotice ? `${formTitle(form.template_key)} approved` : `${formTitle(form.template_key)}${actionable ? ' requires review' : form.status === 'PENDING' ? ' forwarded to HR' : ' reviewed'}`,
+        message: approvalNotice ? `${form.approver_name} approved the form submitted by ${form.applicant_name}. Serial Number ${form.control_no}.` : `${form.applicant_name} submitted Serial Number ${form.control_no}.${form.status === 'PENDING' ? '' : ` Status: ${FormStatus.titleCase(form.status)}.`}`,
+        createdAt: approvalNotice ? form.reviewed_at : form.submitted_at,
         formId: form.id,
         controlNo: form.control_no,
         target,
@@ -215,7 +220,7 @@ async function getInbox(req) {
     });
   });
 
-  return items.sort(
+  return [...new Map(items.map((item) => [item.id, item])).values()].sort(
     (first, second) =>
       new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime()
   );
@@ -233,7 +238,7 @@ async function markInboxSeen(req) {
     .filter((item) => item.type === 'ANNOUNCEMENT')
     .map((item) => Number(item.announcementId));
   const formIds = items
-    .filter((item) => item.type === 'FORM')
+    .filter((item) => item.type === 'FORM' && !item.approvalNotice)
     .map((item) => Number(item.formId));
   const incidentNotificationIds = items
     .filter((item) => item.type === 'INCIDENT')
@@ -255,6 +260,13 @@ async function markInboxSeen(req) {
       params
     );
   }
+  const approvalIds = items.filter((item) => item.type === 'FORM' && item.approvalNotice)
+    .map((item) => Number(item.formId));
+  if (approvalIds.length) {
+    const values = approvalIds.map(() => "(?, 'HR_APPROVAL', ?)").join(', ');
+    await pool.execute(`INSERT IGNORE INTO inbox_views (user_email, item_type, item_id) VALUES ${values}`,
+      approvalIds.flatMap((id) => [user.email, id]));
+  }
   let incidentCount = 0;
   if (incidentNotificationIds.length) {
     const placeholders = incidentNotificationIds.map(() => '?').join(', ');
@@ -268,7 +280,7 @@ async function markInboxSeen(req) {
   }
   return {
     ok: true,
-    count: announcementIds.length + formIds.length + incidentCount
+    count: announcementIds.length + formIds.length + approvalIds.length + incidentCount
   };
 }
 

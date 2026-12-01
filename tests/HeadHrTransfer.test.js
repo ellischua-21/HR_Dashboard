@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const { pool } = require('../server/db/database');
 const { saveAccountChanges } = require('../server/services/AccountService');
 const Tasks = require('../server/services/TaskService');
+const FormStatus = require('../shared/FormStatus');
+const { buildReviewScope } = require('../server/services/FormReviewScope');
+const Inbox = require('../server/services/InboxService');
 const { reviewUserForm } = require('../server/services/FormService');
 const { accountIdentityMock } = require('./helpers/AccountFixtures');
 
@@ -101,10 +104,11 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
             form.review_stage === 'HEAD' &&
             form.template_key !== 'nexus-accountability' &&
             form.head_reviewer_email === values[1] &&
-            form.submitter_role === 'HR'
+            form.submitter_role === 'HR' &&
+            !state.accounts.find((account) => account.email === form.user_email)?.assigned_head_email
           )
             form.head_reviewer_email = values[0];
-      } else if (sql.includes("UPDATE user_forms SET review_stage = 'HR'")) {
+      } else if (sql.includes("UPDATE user_forms SET review_stage = 'HR'") && !sql.includes("head_signature")) {
         assert.match(sql, /user_email = \?/);
         assert.match(sql, /head_reviewer_email = \?/);
         assert.match(sql, /template_key <> 'nexus-accountability'/);
@@ -129,7 +133,8 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
                   form.review_stage === 'HEAD' &&
                   form.template_key !== 'nexus-accountability' &&
                   form.head_reviewer_email === values[0] &&
-                  form.submitter_role === 'HR'
+                  form.submitter_role === 'HR' &&
+                  !state.accounts.find((account) => account.email === form.user_email)?.assigned_head_email
               ).length
             }
           ]
@@ -154,10 +159,9 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
               return (
                 task.phase === 'HEAD' &&
                 task.state !== 'COMPLETED' &&
-                ((sql.includes("f.review_stage = 'HR'") &&
-                  form.review_stage === 'HR') ||
-                  (task.owner_email &&
-                    task.owner_email !== form.head_reviewer_email))
+                (form.review_stage === 'HR' ||
+                  (task.owner_email && !FormStatus.canReviewHeadStage(
+                    state.accounts.find((account) => account.email === task.owner_email) || {}, form)))
               );
             })
             .map((task) => ({
@@ -235,9 +239,15 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
             updated_ms: values[4]
           }
         );
+      } else if (sql.includes("SELECT email FROM user_roles WHERE role = 'HR'")) {
+        return [state.accounts.filter((account) => account.role === 'HR' && account.active && account.is_hr_head)];
+      } else if (sql.includes("UPDATE user_forms SET review_stage = 'HR', head_signature")) {
+        const form = state.forms.find((item) => item.id === values[2]);
+        Object.assign(form, { review_stage: 'HR', head_signature: values[0], head_signed_by: values[1] });
       } else if (sql.includes('UPDATE user_forms SET status = ?')) {
-        state.forms.find((form) => form.id === values.at(-1)).status =
-          values[0];
+        const form = state.forms.find((form) => form.id === values.at(-1));
+        Object.assign(form, { status: values[0], reviewed_by: values[1], hr_signature: values[3] });
+        if (sql.includes('form_data = ?')) form.form_data = values[4];
       } else if (sql.includes('UPDATE hr_tasks SET state = ?')) {
         const task = state.tasks.find((item) => item.id === values[7]);
         Object.assign(task, {
@@ -255,7 +265,7 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
   };
   t.mock.method(Date, 'now', () => NOW);
   t.mock.method(pool, 'execute', (...args) =>
-    accountIdentityMock(() =>
+    args[0].includes('INSERT INTO audit_logs') ? db.execute(...args) : accountIdentityMock(() =>
       state.accounts.find((account) => account.email === actor)
     )(...args)
   );
@@ -264,6 +274,7 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
   });
   t.mock.method(pool, 'getConnection', async () => db);
   return {
+    db,
     state: () => state,
     rollbacks: () => rollbacks,
     req: (email) => {
@@ -369,4 +380,185 @@ test('removing Head HR still rejects while pending forms need that reviewer', as
     { status: 409 }
   );
   assert.deepEqual(f.state(), before);
+});
+
+test('assigned HR and Head HR compete for one task; the owner gives one final HR approval', async (t) => {
+  const f = fixture(t, { owned: false });
+  const form = f.state().forms[1];
+  form.head_reviewer_email = NEXT;
+  form.secondary_head_reviewer_email = OLD;
+  await Tasks.takeTask(f.req(NEXT), 'FORM', form.id);
+  await assert.rejects(Tasks.takeTask(f.req(OLD), 'FORM', form.id), { status: 409 });
+  await assert.rejects(reviewUserForm(f.req(OLD), form.id, 'APPROVED', '', 'data:image/png;base64,iVBORw0KGgo='), { status: 409 });
+  assert.equal((await reviewUserForm(f.req(NEXT), form.id, 'APPROVED', '', 'data:image/png;base64,iVBORw0KGgo=')).status, 'APPROVED');
+  const saved = f.state().forms[1];
+  assert.equal(saved.head_signature, undefined);
+  assert.equal(saved.hr_signature, 'data:image/png;base64,iVBORw0KGgo=');
+  assert.deepEqual(JSON.parse(saved.form_data).hrApprovalNoticeTo, [OLD]);
+  assert.equal(f.state().tasks[1].state, 'COMPLETED');
+  await assert.rejects(reviewUserForm(f.req(NEXT), form.id, 'APPROVED', '', saved.hr_signature), { status: 409 });
+});
+
+test('Head HR can take and reject an HR form without a stored assignment', async (t) => {
+  const f = fixture(t, { owned: false });
+  const form = f.state().forms[1];
+  form.head_reviewer_email = NEXT;
+  form.secondary_head_reviewer_email = null;
+  await assert.rejects(Tasks.takeTask(f.req(OTHER), 'FORM', form.id), { status: 400 });
+  await Tasks.takeTask(f.req(OLD), 'FORM', form.id);
+  assert.equal((await reviewUserForm(f.req(OLD), form.id, 'REJECTED', 'Reason')).status, 'REJECTED');
+  assert.equal(JSON.parse(f.state().forms[1].form_data).hrApprovalNoticeTo, undefined);
+});
+
+test('final HR approval needs its signature even when the template normally disables HR signatures', async (t) => {
+  const f = fixture(t, { owned: false });
+  f.state().forms[1].head_reviewer_email = NEXT;
+  await Tasks.takeTask(f.req(NEXT), 'FORM', 2);
+  const before = structuredClone(f.state());
+  await assert.rejects(reviewUserForm(f.req(NEXT), 2, 'APPROVED'), { status: 400 });
+  assert.deepEqual(f.state(), before);
+});
+
+test('Head HR approvals create no notice to the actor, and secondary HR reviewers can finalize', async (t) => {
+  const f = fixture(t, { owned: false });
+  f.state().forms[1].head_reviewer_email = ADMIN;
+  f.state().forms[1].secondary_head_reviewer_email = NEXT;
+  await Tasks.takeTask(f.req(OLD), 'FORM', 2);
+  await reviewUserForm(f.req(OLD), 2, 'APPROVED', '', 'data:image/png;base64,iVBORw0KGgo=');
+  assert.deepEqual(JSON.parse(f.state().forms[1].form_data).hrApprovalNoticeTo, []);
+  const form = { user_email: OTHER, submitter_role: 'HR', review_stage: 'HEAD', head_reviewer_email: ADMIN, secondary_head_reviewer_email: NEXT };
+  assert.equal(FormStatus.canReviewHeadStage({ email: NEXT, role: 'HR' }, form), true);
+  assert.equal(FormStatus.canReviewHeadStage({ email: 'unrelated@example.invalid', role: 'HR' }, form), false);
+});
+
+test('multiple HR reporting groups and designated Head HR use scoped review visibility', () => {
+  const head = { email: OLD, role: 'HR', is_hr_head: true, perms: ['forms.review'] };
+  for (const [submitter, primary, secondary] of [[OTHER, NEXT, null], ['hr-3@example.invalid', 'hr-lead-2@example.invalid', NEXT]]) {
+    const form = { user_email: submitter, submitter_role: 'HR', review_stage: 'HEAD', head_reviewer_email: primary, secondary_head_reviewer_email: secondary };
+    assert.equal(FormStatus.canReviewHeadStage(head, form), true);
+    assert.equal(FormStatus.canReviewHeadStage({ email: primary, role: 'HR' }, form), true);
+    assert.equal(FormStatus.canReviewHeadStage({ email: 'unrelated@example.invalid', role: 'HR' }, form), false);
+    assert.equal(FormStatus.canReviewHeadStage({ email: submitter, role: 'HR', is_hr_head: true }, form), false);
+  }
+  assert.deepEqual(buildReviewScope(head, 'HEAD').whereValues, [OLD]);
+  const assigned = buildReviewScope({ email: NEXT, role: 'HR', perms: ['forms.review'] }, 'HEAD');
+  assert.match(assigned.whereSql, /secondary_head_reviewer_email/);
+  assert.deepEqual(assigned.whereValues, [NEXT, NEXT, NEXT]);
+});
+
+test('HR document signatures contain only Employee and HR Approval, preserving verified historical approval images', () => {
+  const template = { headSignatureRequired: true, hrSignatureRequired: false };
+  assert.equal(FormStatus.approvalSignatureRequired(template, true, 'HR', 'HR'), true);
+  const metadata = { submitterRole: 'HR', status: 'APPROVED', reviewedByRole: 'HR', reviewedBy: NEXT, headSignedBy: NEXT, headSignature: 'old-approval' };
+  assert.deepEqual(FormStatus.signatureFields({ signature: 'employee' }, metadata, template), [['Employee Signature', 'employee'], ['HR Approval', 'old-approval']]);
+  assert.deepEqual(FormStatus.signatureFields({ signature: 'employee' }, { ...metadata, hrSignature: 'new-approval' }, template), [['Employee Signature', 'employee'], ['HR Approval', 'new-approval']]);
+  assert.equal(FormStatus.signatureFields({}, { ...metadata, reviewedByRole: 'ADMIN' }, template)[1][1], null);
+  assert.equal(FormStatus.signatureFields({}, { submitterRole: 'USER' }, template)[1][0], 'Officer Signature');
+});
+
+test('Head HR approval notice is informational, unread despite another task owner, deduplicated and persistently marked read', async (t) => {
+  const f = fixture(t, { owned: false });
+  f.state().forms[1].head_reviewer_email = NEXT;
+  await Tasks.takeTask(f.req(NEXT), 'FORM', 2);
+  await reviewUserForm(f.req(NEXT), 2, 'APPROVED', '', 'data:image/png;base64,iVBORw0KGgo=');
+  const identity = pool.execute.bind(pool);
+  let seen = false;
+  t.mock.method(pool, 'execute', async (sql, values) => {
+    if (sql.includes('FROM hr_announcements') || sql.includes('FROM incident_notifications')) return [[]];
+    if (sql.includes('FROM user_forms f')) {
+      assert.ok(sql.includes('JSON_EXTRACT'));
+      assert.ok(sql.includes('HR_APPROVAL'));
+      return [[{ ...f.state().forms[1], applicant_name: 'HR employee', approver_name: 'Assigned HR',
+        approval_notice: 1, unseen: seen ? 0 : 1, task_owner: NEXT, reviewed_at: '2026-12-01 09:00:00' }]];
+    }
+    if (sql.includes('INSERT IGNORE INTO inbox_views')) {
+      assert.match(sql, /HR_APPROVAL/);
+      assert.deepEqual(values, [OLD, 2]);
+      seen = true;
+      return [{ affectedRows: 1 }];
+    }
+    return identity(sql, values);
+  });
+  const req = f.req(OLD);
+  const items = await Inbox.getInbox(req);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].approvalNotice, true);
+  assert.equal(items[0].status, 'APPROVED');
+  assert.equal(items[0].unseen, true);
+  assert.match(items[0].message, /Assigned HR approved/);
+  assert.equal((await Inbox.getInboxNotificationCount(req)), 1);
+  await Inbox.markInboxSeen(req);
+  assert.equal((await Inbox.getInboxNotificationCount(req)), 0);
+  assert.equal((await Inbox.getInbox(req)).length, 1);
+});
+
+test('changing Head HR preserves explicit reporting assignments and a still-authorized secondary task owner', async (t) => {
+  const f = fixture(t);
+  f.state().accounts.find((account) => account.email === OTHER).assigned_head_email = OLD;
+  f.state().forms[1].secondary_head_reviewer_email = NEXT;
+  f.state().tasks[1].owner_email = NEXT;
+  await f.transfer();
+  assert.equal(f.state().forms[1].head_reviewer_email, OLD);
+  assert.equal(f.state().tasks[1].owner_email, NEXT);
+  assert.equal(f.state().tasks[1].active_ms, 120000);
+  assert.ok(!f.state().events.some((event) => event.task_id === 12 && event.action === 'RELEASED'));
+});
+
+test('HR submissions persist explicit primary/secondary assignments, with legacy fallback only when none exists', async (t) => {
+  const { submitUserForm } = require('../server/services/FormService');
+  const f = fixture(t);
+  let primary = NEXT;
+  let secondary = OLD;
+  let valid = true;
+  let inserted;
+  const auth = pool.execute.bind(pool);
+  t.mock.method(pool, 'execute', async (sql, values) => {
+    if (sql.includes('SELECT u.assigned_head_email'))
+      return [[{ assigned_head_email: primary, secondary_head_email: secondary, is_hr_head: false,
+        head_role: valid ? 'HR' : 'USER', head_active: 1, secondary_role: 'HR', secondary_active: 1 }]];
+    const result = await auth(sql, values);
+    if (sql.includes('FROM employees')) result[0][0].department = 'HR';
+    return result;
+  });
+  t.mock.method(pool, 'query', async (sql) => {
+    assert.match(sql, /is_hr_head = 1/);
+    assert.equal(primary, null);
+    return [[{ email: OLD }]];
+  });
+  const execute = f.db.execute;
+  f.db.execute = async (sql, values) => {
+    if (sql.includes('INSERT INTO user_forms')) { inserted = values; return [{ insertId: 9 }]; }
+    if (sql.includes('sequence_value')) return [[{ sequence_value: 0 }]];
+    if (sql.includes('SELECT submitted_at')) return [[{ submitted_at: '2026-12-01' }]];
+    if (sql.includes('control_no = ?')) return [{ affectedRows: 1 }];
+    return execute(sql, values);
+  };
+  t.mock.method(Tasks, 'sync', async () => {});
+  const values = { date: '2026-12-01', particulars: 'Please deduct the agreed purchase amount from my next salary.',
+    amount: 100, employeeAcknowledgment: true, signature: 'data:image/png;base64,iVBORw0KGgo=', hrApprovalNoticeTo: [OTHER] };
+  await submitUserForm(f.req(OTHER), 'authority-to-deduct', values);
+  assert.deepEqual(inserted.slice(3), ['HEAD', NEXT, OLD]);
+  assert.equal(JSON.parse(inserted[2]).hrApprovalNoticeTo, undefined);
+  primary = null;
+  secondary = null;
+  await submitUserForm(f.req(OTHER), 'authority-to-deduct', values);
+  assert.deepEqual(inserted.slice(3), ['HEAD', OLD, null]);
+  primary = NEXT;
+  valid = false;
+  await assert.rejects(submitUserForm(f.req(OTHER), 'authority-to-deduct', values), { status: 409 });
+});
+
+test('assigned ADMIN forwards an HR form without a third signature or final approval privileges', async (t) => {
+  const f = fixture(t, { owned: false });
+  f.state().forms[1].head_reviewer_email = ADMIN;
+  let synchronized = false;
+  t.mock.method(Tasks, 'sync', async () => { synchronized = true; });
+  const result = await reviewUserForm(f.req(ADMIN), 2, 'APPROVED');
+  assert.equal(result.status, 'PENDING');
+  assert.equal(result.reviewStage, 'HR');
+  assert.equal(f.state().forms[1].review_stage, 'HR');
+  assert.equal(f.state().forms[1].head_signature, null);
+  assert.equal(f.state().forms[1].hr_signature, undefined);
+  assert.equal(synchronized, true);
+  await assert.rejects(reviewUserForm(f.req(ADMIN), 2, 'APPROVED'), { status: 403 });
 });
