@@ -16,7 +16,7 @@ const OTHER = 'other@example.invalid';
 const NOW = Date.parse('2026-11-11T10:00:00+08:00');
 
 // Synthetic SQL responses exercise the real account, task and review modules.
-function fixture(t, { owned = true, failReroute = false } = {}) {
+function fixture(t, { owned = true, failReroute = false, failReassign = false } = {}) {
   let actor = ADMIN;
   let state = {
     accounts: [
@@ -198,6 +198,8 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
       } else if (sql.includes('INSERT INTO hr_task_events')) {
         if (failReroute && values[1] === 'REROUTED')
           throw new Error('Synthetic event failure');
+        if (failReassign && values[1] === 'REASSIGNED')
+          throw new Error('Synthetic reassignment failure');
         state.events.push(
           Object.fromEntries(
             [
@@ -217,8 +219,19 @@ function fixture(t, { owned = true, failReroute = false } = {}) {
         state.revision++;
       } else if (sql.includes('INSERT INTO audit_logs')) {
         state.audit.push(values);
+      } else if (sql.startsWith('DELETE FROM inbox_views')) {
+        assert.deepEqual(values, [NEXT, 2]);
       } else if (sql.includes('FROM user_forms f')) {
-        return [[{ ...state.forms.find((form) => form.id === values[0]) }]];
+        const form = state.forms.find((form) => form.id === values[0]);
+        const applicant = state.accounts.find((account) => account.email === form.user_email);
+        return [[{ ...form, current_head_email: applicant?.assigned_head_email,
+          current_secondary_head_email: applicant?.secondary_head_email }]];
+      } else if (sql.includes('SELECT email, role, active, is_hr_head FROM user_roles')) {
+        return [state.accounts.filter((account) => account.email === values[0] && account.active)];
+      } else if (sql.startsWith('UPDATE user_forms SET head_reviewer_email')) {
+        Object.assign(state.forms.find((form) => form.id === values[2]), {
+          head_reviewer_email: values[0], secondary_head_reviewer_email: values[1]
+        });
       } else if (sql.includes('SELECT * FROM hr_tasks WHERE resource_type')) {
         return [
           state.tasks
@@ -561,4 +574,45 @@ test('assigned ADMIN forwards an HR form without a third signature or final appr
   assert.equal(f.state().forms[1].hr_signature, undefined);
   assert.equal(synchronized, true);
   await assert.rejects(reviewUserForm(f.req(ADMIN), 2, 'APPROVED'), { status: 403 });
+});
+
+test('Admin assignment offers the HR employee current Reports To even when an older form stored only Head HR', async (t) => {
+  const f = fixture(t, { owned: false });
+  f.state().accounts.find((account) => account.email === OTHER).assigned_head_email = NEXT;
+  const auth = pool.execute.bind(pool);
+  t.mock.method(pool, 'execute', async (sql, values) => {
+    if (sql.includes('FROM user_forms f')) {
+      const form = f.state().forms[1];
+      return [[{ ...form, current_head_email: NEXT, current_secondary_head_email: null }]];
+    }
+    if (sql.includes("WHERE active = 1 AND role = 'HR'")) return [f.state().accounts.filter((account) => account.role === 'HR')];
+    return auth(sql, values);
+  });
+  const choices = await Tasks.assignees(f.req(ADMIN), 'FORM', 2);
+  assert.ok(choices.some((account) => account.email === OLD));
+  assert.ok(choices.some((account) => account.email === NEXT), 'Reports To reviewer is missing from Admin task assignment');
+  assert.ok(!choices.some((account) => account.email === OTHER));
+});
+
+test('Admin explicitly repairs an old HR form reviewer snapshot and the assigned HR can finalize it', async (t) => {
+  const f = fixture(t, { owned: false });
+  Object.assign(f.state().accounts.find((account) => account.email === OTHER), {
+    assigned_head_email: NEXT, secondary_head_email: OLD
+  });
+  await assert.rejects(Tasks.takeTask(f.req(NEXT), 'FORM', 2), { status: 400 });
+  await Tasks.reassignTask(f.req(ADMIN), 'FORM', 2, NEXT, 'Use the current reporting assignment.');
+  const form = f.state().forms[1];
+  assert.equal(form.head_reviewer_email, NEXT);
+  assert.equal(form.secondary_head_reviewer_email, OLD);
+  assert.equal(f.state().tasks[1].owner_email, NEXT);
+  assert.ok(f.state().audit.some((entry) => entry[1] === 'FORM_REVIEWERS_UPDATED'));
+  assert.equal((await reviewUserForm(f.req(NEXT), 2, 'APPROVED', '', 'data:image/png;base64,iVBORw0KGgo=')).status, 'APPROVED');
+});
+
+test('failed reassignment rolls back the old HR form reviewer snapshot, owner, audit and history', async (t) => {
+  const f = fixture(t, { failReassign: true });
+  f.state().accounts.find((account) => account.email === OTHER).assigned_head_email = NEXT;
+  const before = structuredClone(f.state());
+  await assert.rejects(Tasks.reassignTask(f.req(ADMIN), 'FORM', 2, NEXT, 'Use current Reports To.'), /Synthetic reassignment failure/);
+  assert.deepEqual(f.state(), before);
 });

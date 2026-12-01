@@ -493,6 +493,13 @@ Approval enables the requested account to sign in. Approve a pending reviewer be
 2. Find the USER, OFFICER, or HEAD account and change its assignment.
 3. Select **Save Changes** button.
 
+For an older pending HR form that still points to Head HR, ADMIN can use
+**Assign/Reassign Review Task** to select an eligible HR account from the
+employee's current Reports To assignments. Saving with a reason updates that
+form's reviewers and task owner together. Completed forms and already signed
+first stages are not rerouted this way. Changing an employee's Reports To alone
+does not silently rewrite their previous submissions.
+
 ### Designate the Head HR
 
 1. In the HR section, switch **Head HR** on for the selected HR account.

@@ -19,7 +19,8 @@ async function source(db, type, id, lock = false) {
   identity(type, id);
   const [rows] = await db.execute(
     type === 'FORM'
-      ? `SELECT f.*, u.role AS submitter_role FROM user_forms f
+      ? `SELECT f.*, u.role AS submitter_role,
+         u.assigned_head_email AS current_head_email, u.secondary_head_email AS current_secondary_head_email FROM user_forms f
        LEFT JOIN user_roles u ON u.email = f.user_email WHERE f.id = ?${lock ? ' FOR UPDATE' : ''}`
       : `SELECT * FROM incident_reports WHERE id = ?${lock ? ' FOR UPDATE' : ''}`,
     [id]
@@ -32,6 +33,10 @@ async function source(db, type, id, lock = false) {
         ? 'HEAD'
         : 'HR';
     if (phase === 'HEAD' && row.submitter_role !== 'HR') return null;
+    const canTake = (user) =>
+      reviewers.has(user.role) &&
+      row.user_email.toLowerCase() !== user.email.toLowerCase() &&
+      (phase === 'HR' || canReviewHeadStage(user, row));
     return {
       type,
       id,
@@ -39,11 +44,16 @@ async function source(db, type, id, lock = false) {
       stage: row.review_stage,
       done: row.status !== 'PENDING',
       waiting: '',
-      canTake: (user) =>
-        reviewers.has(user.role) &&
-        row.user_email.toLowerCase() !== user.email.toLowerCase() &&
-        (phase === 'HR' ||
-          canReviewHeadStage(user, row))
+      canTake,
+      canAssign: (user) => canTake(user) ||
+        (phase === 'HEAD' && !row.head_signature && user.role === 'HR' &&
+          canReviewHeadStage(user, {
+            ...row,
+            head_reviewer_email: row.current_head_email,
+            secondary_head_reviewer_email: row.current_secondary_head_email
+          })),
+      currentHeadEmail: row.current_head_email,
+      currentSecondaryHeadEmail: row.current_secondary_head_email
     };
   }
   if (Number(row.workflow_version) !== 2) return null;
@@ -351,7 +361,8 @@ async function changeOwner(
         'This task has already been taken. Refresh to see its owner.',
         409
       );
-    if (!owner || !current.canTake(owner))
+    const eligible = reassign ? current.canAssign || current.canTake : current.canTake;
+    if (!owner || !eligible(owner))
       throw httpError(
         'Choose an authorized, active reviewer for this task.',
         400
@@ -359,6 +370,14 @@ async function changeOwner(
     if (!reassign && current.waiting) throw httpError(current.waiting, 409);
     if (task.owner_email?.toLowerCase() === owner.email.toLowerCase())
       throw httpError('This reviewer already owns the task.', 409);
+    if (reassign && type === 'FORM' && !current.canTake(owner)) {
+      await db.execute(
+        'UPDATE user_forms SET head_reviewer_email = ?, secondary_head_reviewer_email = ? WHERE id = ?',
+        [current.currentHeadEmail || null, current.currentSecondaryHeadEmail || null, id]
+      );
+      await require('./AuditService').logAudit(user.email, 'FORM_REVIEWERS_UPDATED', String(id),
+        'Updated pending HR form reviewers to the employee reporting assignments during task reassignment.', db);
+    }
     const now = Date.now(),
       credit = elapsed(task, now),
       previous = task.owner_email;
@@ -433,7 +452,7 @@ async function assignees(req, type, resourceId) {
     "SELECT email, full_name, role, is_hr_head, active FROM user_roles WHERE active = 1 AND role = 'HR' ORDER BY full_name, email"
   );
   return rows
-    .filter((account) => current.canTake(account))
+    .filter((account) => (current.canAssign || current.canTake)(account))
     .map((account) => ({
       email: account.email,
       name: account.full_name || account.email,
