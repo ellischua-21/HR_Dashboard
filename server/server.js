@@ -326,6 +326,12 @@ app.use((error, req, res, next) => {
 
 initializeDatabase()
   .then(async () => {
+    const { run2026LeaveClosure } = require('./db/Close2026Leave');
+    const closure = await run2026LeaveClosure({
+      database: process.env.DB_NAME,
+      db: pool
+    });
+    console.log(`2026 leave closure: ${closure.result}`);
     await tasks.releaseAdminOwnedTasks();
     const { processRegularizations } = require('./services/RegularizationService');
     await processRegularizations();

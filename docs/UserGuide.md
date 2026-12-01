@@ -140,8 +140,8 @@ are checked again at final approval.
 
 The system creates each yearly allowance once. Approved paid leave is deducted
 when HR gives final approval; a pending request does not use leave. Without Pay
-requests do not use SL or VL. When the one-time 2026 closure is run for a
-database, it sets all remaining 2026 SL and VL balances to zero while keeping
+requests do not use SL or VL. When the updated API first starts against a
+database, its one-time closure sets remaining 2026 SL and VL balances to zero, keeping
 the original grants, approved forms, signatures, and deductions in history. No
 2026 balance is restored through December 31. In 2027, eligible employees
 receive the normal five SL and five VL days for that year; any 2027 leave

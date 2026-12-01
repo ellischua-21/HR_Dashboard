@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { pool } = require('../server/db/database');
 const Leave = require('../server/services/LeaveService');
-const { run2026LeaveClosure } = require('../scripts/Close2026Leave');
+const { run2026LeaveClosure } = require('../server/db/Close2026Leave');
 const { reviewUserForm } = require('../server/services/FormService');
 const { accountIdentityMock } = require('./helpers/AccountFixtures');
 
@@ -233,7 +233,6 @@ function closureFixture({ database = 'qa_hris', auditFails = false } = {}) {
       if (sql.includes('SELECT DATABASE()')) return [[{ database_name: database }]];
       if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK')) return [[{ released: 1 }]];
-      if (sql.includes('SELECT role, active FROM user_roles')) return [[{ role: 'ADMIN', active: 1 }]];
       if (sql.includes('SELECT setting_value FROM system_settings'))
         return [state.setting ? [{ setting_value: state.setting }] : []];
       if (sql.includes('FROM employees WHERE LOWER(TRIM(personal_email))'))
@@ -284,35 +283,45 @@ function closureFixture({ database = 'qa_hris', auditFails = false } = {}) {
   };
 }
 
-test('2026 closure previews without writes, applies once, and rejects a conflicting rerun', async () => {
+test('startup closure applies once, preserves other years, and rejects a conflicting rerun', async () => {
   const f = closureFixture();
-  const options = { database: 'qa_hris', actor: 'admin@example.invalid', db: f.db };
-  const before = structuredClone(f.state);
-  const preview = await run2026LeaveClosure(options);
-  assert.equal(preview.result, 'dry run; rolled back');
-  assert.equal(preview.daysZeroed, 4);
-  assert.deepEqual(f.state, before);
-
-  const applied = await run2026LeaveClosure({ ...options, apply: true });
+  const options = { database: 'qa_hris', db: f.db };
+  f.state.transactions.push({ employee_id: 'EMP-1', leave_year: 2027, leave_type: 'VL', transaction_type: 'DEDUCTION', days: -1, form_id: 78 });
+  const nextYear = structuredClone(f.state.transactions.filter((row) => row.leave_year === 2027));
+  const applied = await run2026LeaveClosure(options);
+  assert.deepEqual(f.state.transactions.filter((row) => row.leave_year === 2027), nextYear);
   assert.equal(applied.result, 'applied');
   assert.equal(f.state.setting, '1');
   assert.equal(f.state.accounts[0].allowance, 0);
   assert.equal(f.state.audits.length, 1);
-  assert.equal(f.state.transactions.reduce((sum, row) => sum + row.days, 0), 0);
-  assert.equal((await run2026LeaveClosure({ ...options, apply: true })).result, 'already closed');
+  assert.equal(f.state.audits[0][0], 'system');
+  assert.equal(f.state.transactions.filter((row) => row.leave_year === 2026).reduce((sum, row) => sum + row.days, 0), 0);
+  assert.equal((await run2026LeaveClosure(options)).result, 'already closed');
   assert.equal(f.state.transactions.filter((row) => row.transaction_type === 'YEAR_END_RESET').length, 1);
+  assert.equal(f.state.audits.length, 1);
+  f.state.transactions[0].days = 6;
+  await assert.rejects(run2026LeaveClosure(options), /closure flag exists but a balance is nonzero/);
 });
 
 test('2026 closure rolls back every write if audit logging fails', async () => {
   const f = closureFixture({ auditFails: true });
   const before = structuredClone(f.state);
   await assert.rejects(
-    run2026LeaveClosure({ database: 'qa_hris', actor: 'admin@example.invalid', apply: true, db: f.db }),
+    run2026LeaveClosure({ database: 'qa_hris', db: f.db }),
     /Synthetic audit failure/
   );
   assert.deepEqual(f.state, before);
   assert.equal(f.counts.commits, 0);
   assert.equal(f.counts.rollbacks, 1);
+});
+
+test('startup closure rejects missing or mismatched database identity without writes', async () => {
+  const f = closureFixture();
+  const before = structuredClone(f.state);
+  await assert.rejects(run2026LeaveClosure({ db: f.db }), /Set DB_NAME explicitly/);
+  await assert.rejects(run2026LeaveClosure({ database: 'wrong_db', db: f.db }), /does not match DB_NAME/);
+  assert.deepEqual(f.state, before);
+  assert.equal(f.counts.commits, 0);
 });
 
 test('cross-year leave requires a valid half-day allocation with matching totals and calendar capacity', () => {

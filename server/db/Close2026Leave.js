@@ -1,41 +1,10 @@
-require('dotenv').config();
-
-const { pool } = require('../server/db/database');
-const Leave = require('../server/services/LeaveService');
-const { logAudit } = require('../server/services/AuditService');
-const { normalizeEmail } = require('../server/utils/EmployeeIdentity');
+const Leave = require('../services/LeaveService');
+const { logAudit } = require('../services/AuditService');
 
 const YEAR = 2026;
 const TYPES = ['SL', 'VL'];
 const CLOSED_SETTING = 'leave_closed_year_2026';
 const LOCK = "CONCAT('hris:leave-close:', MD5(DATABASE()))";
-
-function argumentsFrom(argv) {
-  const options = { apply: false };
-  for (let index = 0; index < argv.length; index++) {
-    const argument = argv[index];
-    if (argument === '--apply') {
-      options.apply = true;
-      continue;
-    }
-    if (!['--database', '--actor'].includes(argument) || options[argument])
-      throw new Error(usage());
-    const value = argv[++index];
-    if (!value || value.startsWith('--')) throw new Error(usage());
-    options[argument] = value;
-  }
-  if (!options['--database'] || !options['--actor'])
-    throw new Error(usage());
-  return {
-    database: options['--database'],
-    actor: options['--actor'],
-    apply: options.apply
-  };
-}
-
-function usage() {
-  return 'Usage: node scripts/Close2026Leave.js --database <exact-name> --actor <admin-email> [--apply]';
-}
 
 function parseForm(form) {
   try {
@@ -82,18 +51,11 @@ async function assertClosed(connection) {
     throw new Error('The 2026 closure flag exists but allowance metadata is nonzero.');
 }
 
-async function run2026LeaveClosure({
-  database,
-  actor,
-  apply = false,
-  db = pool
-}) {
+// Run once before accepting requests; DB_NAME identifies the deployment's database.
+async function run2026LeaveClosure({ database, db }) {
   const expectedDatabase = String(database || '').trim();
-  const actorEmail = normalizeEmail(actor);
   if (!expectedDatabase || expectedDatabase.length > 64)
-    throw new Error('Provide the exact target database name.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(actorEmail))
-    throw new Error('Provide the active ADMIN email.');
+    throw new Error('Set DB_NAME explicitly before the 2026 leave migration.');
 
   const connection = await db.getConnection();
   let locked = false;
@@ -104,7 +66,7 @@ async function run2026LeaveClosure({
       'SELECT DATABASE() AS database_name'
     );
     if (target.database_name !== expectedDatabase)
-      throw new Error('Connected database does not match --database.');
+      throw new Error('Connected database does not match DB_NAME.');
 
     const [[lock]] = await connection.execute(`SELECT GET_LOCK(${LOCK}, 5) AS acquired`);
     if (Number(lock.acquired) !== 1)
@@ -113,13 +75,6 @@ async function run2026LeaveClosure({
 
     await connection.beginTransaction();
     inTransaction = true;
-    const [[admin]] = await connection.execute(
-      'SELECT role, active FROM user_roles WHERE LOWER(email) = LOWER(?) LIMIT 1 FOR UPDATE',
-      [actorEmail]
-    );
-    if (!admin || admin.role !== 'ADMIN' || Number(admin.active) !== 1)
-      throw new Error('The specified actor is not an active ADMIN.');
-
     const [[closed]] = await connection.execute(
       'SELECT setting_value FROM system_settings WHERE setting_key = ? FOR UPDATE',
       [CLOSED_SETTING]
@@ -202,7 +157,7 @@ async function run2026LeaveClosure({
       [CLOSED_SETTING, '1', '2026 Sick Leave and Vacation Leave closed through year-end']
     );
     await logAudit(
-      actorEmail,
+      'system',
       'LEAVE_YEAR_CLOSED',
       String(YEAR),
       `2026 SL/VL closure; ${balancesZeroed} balances reset; ${daysZeroed} days removed.`,
@@ -213,14 +168,13 @@ async function run2026LeaveClosure({
     const result = {
       database: expectedDatabase,
       year: YEAR,
-      result: apply ? 'applied' : 'dry run; rolled back',
+      result: 'applied',
       balancesZeroed,
       daysZeroed,
       SLDaysZeroed: byType.SL,
       VLDaysZeroed: byType.VL
     };
-    if (apply) await connection.commit();
-    else await connection.rollback();
+    await connection.commit();
     inTransaction = false;
     return result;
   } catch (error) {
@@ -245,25 +199,4 @@ async function run2026LeaveClosure({
   }
 }
 
-async function main() {
-  try {
-    console.log(
-      JSON.stringify(
-        await run2026LeaveClosure(argumentsFrom(process.argv.slice(2))),
-        null,
-        2
-      )
-    );
-  } finally {
-    await pool.end();
-  }
-}
-
-if (require.main === module) {
-  main().catch((error) => {
-    console.error(`2026 leave closure stopped: ${error.message}`);
-    process.exitCode = 1;
-  });
-}
-
-module.exports = { argumentsFrom, run2026LeaveClosure };
+module.exports = { run2026LeaveClosure };
