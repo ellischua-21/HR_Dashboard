@@ -1,7 +1,10 @@
 node_modules/
-tests/*
+# Ignore new files without excluding parent folders of tracked files.
+/tests/**
+!/tests/**/
 !tests/Assets.test.js
-docs/
+/docs/**
+!/docs/**/
 .env
 /server/.local-backups/
 
