@@ -199,6 +199,8 @@ const methods = {
     userForms.updateMyForm(req, formId, templateKey, data),
   checkAccountabilityTags: (req, rows) =>
     assets.checkAccountabilityTags(req, rows),
+  getMyReturnableAssets: (req, formId) =>
+    assets.getMyReturnableAssets(req, formId),
   listEmployeeAssets: (req) => assets.listEmployeeAssets(req),
   getEmployeeAssets: (req, recordId) => assets.getEmployeeAssets(req, recordId),
   listFormsForReview: (req, scope, filters) =>

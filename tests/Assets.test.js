@@ -130,21 +130,175 @@ test('approved asset projection sums current quantities and retains returned and
   assert.equal(Assets.projectAssets(employees, forms).length, 2);
 });
 
+test('approved Returns move only their exact source row and keep both form references', () => {
+  const employees = [
+    {
+      record_id: 'EMP-1',
+      seq_no: 1,
+      name: 'A Employee',
+      personal_email: 'a@example.invalid',
+      record_status: 'Active'
+    }
+  ];
+  const forms = [
+    {
+      id: 41,
+      user_email: 'a@example.invalid',
+      control_no: 'NAC-2026-000041',
+      form_data: {
+        _assetEmployeeId: 'EMP-1',
+        propertyRecords: [
+          { particulars: 'Laptop', quantity: 1, tagNumber: 'T-1' },
+          { particulars: 'Dock', quantity: 1, tagNumber: 'T-2' }
+        ]
+      }
+    }
+  ];
+  const returns = [
+    {
+      id: 70,
+      control_no: 'NPR-2026-000070',
+      form_data: {
+        _assetEmployeeId: 'EMP-1',
+        returnDate: '2026-12-03',
+        propertyRecords: [{ sourceFormId: 41, sourceRowIndex: 0 }]
+      }
+    },
+    {
+      id: 71,
+      control_no: 'NPR-2026-000071',
+      form_data: {
+        _assetEmployeeId: 'EMP-1',
+        returnDate: 'invalid',
+        propertyRecords: [{ sourceFormId: 41, sourceRowIndex: 1 }]
+      }
+    }
+  ];
+  const [group] = Assets.projectAssets(employees, forms, returns);
+  assert.equal(group.currentCount, 1);
+  assert.deepEqual(
+    group.currentAssets.map((asset) => asset.particulars),
+    ['Dock']
+  );
+  assert.equal(group.returnedAssets[0].particulars, 'Laptop');
+  assert.equal(group.returnedAssets[0].dateReturned, '2026-12-03');
+  assert.equal(group.returnedAssets[0].returnControlNo, 'NPR-2026-000070');
+  assert.ok(group.forms.some((form) => form.id === '70'));
+});
+
+test('return selection copies trusted source details and honors pending reservations', async () => {
+  const source = {
+    id: 10,
+    user_email: 'a@example.invalid',
+    control_no: 'NAC-2026-000010',
+    asset_employee_id: '"EMP-1"',
+    property_records: [
+      {
+        particulars: 'Laptop',
+        quantity: 1,
+        tagNumber: 'TAG-10',
+        dateIssued: '2026-11-01',
+        remarks: 'Issued'
+      }
+    ]
+  };
+  const employee = {
+    record_id: 'EMP-1',
+    seq_no: 1,
+    name: 'A Employee',
+    personal_email: 'a@example.invalid',
+    record_status: 'Active'
+  };
+  const connection = (pending = []) => ({
+    execute: async (sql) => {
+      if (sql.includes('AS return_date')) return [[]];
+      if (
+        sql.includes('AS property_records') &&
+        sql.includes("status = 'APPROVED'")
+      )
+        return [[source]];
+      if (
+        sql.startsWith('SELECT record_id, seq_no, name, emp_no, personal_email')
+      )
+        return [[employee]];
+      if (sql.includes("'$.propertyRecords') AS property_records"))
+        return [pending];
+      assert.fail(`Unexpected return-selection query: ${sql}`);
+    }
+  });
+  const snapshot = await Assets.prepareReturnAssets(connection(), 'EMP-1', [
+    { formId: 10, rowIndex: 0, returnRemarks: 'Accessories complete' }
+  ]);
+  assert.deepEqual(snapshot, [
+    {
+      sourceFormId: 10,
+      sourceRowIndex: 0,
+      sourceControlNo: 'NAC-2026-000010',
+      particulars: 'Laptop',
+      quantity: 1,
+      tagNumber: 'TAG-10',
+      dateIssued: '2026-11-01',
+      returnRemarks: 'Accessories complete'
+    }
+  ]);
+  await assert.rejects(
+    Assets.prepareReturnAssets(
+      connection([
+        {
+          id: 20,
+          property_records: [{ sourceFormId: 10, sourceRowIndex: 0 }]
+        }
+      ]),
+      'EMP-1',
+      [{ formId: 10, rowIndex: 0 }]
+    ),
+    { status: 409 }
+  );
+  const edit = await Assets.prepareReturnAssets(
+    connection([
+      {
+        id: 20,
+        property_records: [{ sourceFormId: 10, sourceRowIndex: 0 }]
+      }
+    ]),
+    'EMP-1',
+    [{ formId: 10, rowIndex: 0 }],
+    20
+  );
+  assert.equal(edit[0].sourceControlNo, 'NAC-2026-000010');
+  assert.equal(edit[0].returnRemarks, '');
+  assert.equal(Object.hasOwn(edit[0], 'remarks'), false);
+});
+
 test('Tag # checks block current holdings case-insensitively but allow returned-only tags and blanks', async () => {
   const connection = {
     execute: async (sql) => {
-      assert.match(sql, /status = 'APPROVED'/);
-      return [
-        [
-          {
-            id: 1,
-            property_records: [
-              { tagNumber: '  AbC-001  ', dateReturned: '' },
-              { tagNumber: 'RETURN-1', dateReturned: '2026-11-01' }
-            ]
-          }
-        ]
-      ];
+      if (sql.includes('AS property_records'))
+        return [
+          [
+            {
+              id: 1,
+              asset_employee_id: '"EMP-1"',
+              property_records: [
+                { tagNumber: '  AbC-001  ', dateReturned: '' },
+                { tagNumber: 'RETURN-1', dateReturned: '2026-11-01' }
+              ]
+            }
+          ]
+        ];
+      if (sql.includes('FROM employees'))
+        return [
+          [
+            {
+              record_id: 'EMP-1',
+              seq_no: 1,
+              personal_email: 'a@example.invalid'
+            }
+          ]
+        ];
+      if (sql.includes('form_data') && sql.includes("status = 'APPROVED'"))
+        return [[]];
+      assert.fail(`Unexpected inventory query: ${sql}`);
     }
   };
   await assert.rejects(

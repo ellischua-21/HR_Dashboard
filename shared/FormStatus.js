@@ -59,8 +59,8 @@
   function usesAssignedReviewStage(form, template) {
     return Boolean(
       form.review_stage === 'HEAD' &&
-        (['ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE'].includes(workflowPolicy(form)) ||
-          template?.headReviewRequired !== false)
+      (['ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE'].includes(workflowPolicy(form)) ||
+        template?.headReviewRequired !== false)
     );
   }
 
@@ -113,7 +113,8 @@
     if (
       reviewer.active === 0 ||
       form.review_stage !== 'HEAD' ||
-      (form.template_key === 'nexus-accountability' && !policy) ||
+      (['nexus-accountability', 'nexus-returns'].includes(form.template_key) &&
+        !policy) ||
       String(form.user_email || '').toLowerCase() ===
         String(reviewer.email || '').toLowerCase()
     )

@@ -33,7 +33,7 @@ async function reassignOrRejectPendingHrForms(
        INNER JOIN user_roles submitter ON submitter.email = f.user_email
        SET f.head_reviewer_email = ?
        WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
-         AND f.template_key <> 'nexus-accountability'
+         AND f.template_key <> 'nexus-accountability' AND f.template_key <> 'nexus-returns'
          AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
          AND f.head_reviewer_email = ? AND submitter.role = 'HR'
          AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,
@@ -43,7 +43,7 @@ async function reassignOrRejectPendingHrForms(
     await connection.execute(
       `UPDATE user_forms SET review_stage = 'HR', head_reviewer_email = NULL
        WHERE status = 'PENDING' AND review_stage = 'HEAD'
-         AND template_key <> 'nexus-accountability'
+         AND template_key <> 'nexus-accountability' AND template_key <> 'nexus-returns'
          AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(form_data, '$._workflow.policy')), '') = ''
          AND user_email = ? AND head_reviewer_email = ?`,
       [newHeadEmail, newHeadEmail]
@@ -55,7 +55,7 @@ async function reassignOrRejectPendingHrForms(
     `SELECT COUNT(*) AS total FROM user_forms f
      INNER JOIN user_roles submitter ON submitter.email = f.user_email
      WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
-       AND f.template_key <> 'nexus-accountability'
+       AND f.template_key <> 'nexus-accountability' AND f.template_key <> 'nexus-returns'
        AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
        AND f.head_reviewer_email = ? AND submitter.role = 'HR'
          AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,

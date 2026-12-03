@@ -141,11 +141,18 @@ test('all three time-record editors delete rows safely and preserve numbering an
       editor.querySelector('tbody').querySelectorAll('tr').length,
       1
     );
-    if (templateKey === 'nexus-accountability')
+    if (templateKey === 'nexus-accountability') {
       assert.equal(
         editor.querySelector('.time-record-row-number').textContent,
         '1'
       );
+      assert.deepEqual(
+        editor.querySelectorAll('th').map((cell) => cell.textContent),
+        ['#', 'Particulars / Property Description', 'Tag #', 'Date Issued', 'Remarks']
+      );
+      assert.equal(editor.querySelector('[data-time-record-field="quantity"]'), null);
+      assert.equal(editor.querySelector('tbody').querySelector('tr').children.length, 5);
+    }
     confirmResult = false;
     const beforeBlankDelete = confirmations;
     await actions.children[0].click();
@@ -172,6 +179,27 @@ test('all three time-record editors delete rows safely and preserve numbering an
     browser.document.getElementById('user-template-dialog').close();
   }
   assert.equal(confirmations, 6);
+});
+
+test('accountability documents omit Qty for single items and retain recorded historical quantities', () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'USER', email: 'employee@example.invalid', full_name: 'Employee' }"
+  );
+  const template = browser.context.FORM_TEMPLATES.find(
+    (item) => item.key === 'nexus-accountability'
+  );
+  for (const quantity of [1, 4]) {
+    const sheet = browser.context.buildGenericFormSheet(
+      { propertyRecords: [{ particulars: 'Laptop', quantity, tagNumber: 'TAG-1' }] },
+      { status: 'APPROVED', submitterRole: 'USER' },
+      template
+    );
+    const headers = sheet.querySelector('.time-record-print-table').querySelectorAll('th');
+    assert.equal(headers.some((cell) => cell.textContent === 'QTY'), quantity > 1);
+    assert.equal(headers.length, quantity > 1 ? 6 : 5);
+  }
 });
 
 test('employee archive restore requires site confirmation before calling the API', async () => {
@@ -685,6 +713,120 @@ test('Assets page has four summary columns, keyboard row activation, and approve
   await view.click();
   assert.equal(viewedForm.id, 15);
   assert.equal(document.getElementById('assets-detail-dialog').open, false);
+});
+
+test('Returns form loads unchecked holdings, disables pending items, and keeps its declarations and date fixed', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const { document, context } = browser;
+  browser.evaluate(
+    "session = { role: 'USER', email: 'user@example.invalid', full_name: 'User', perms: ['forms.self'] }; employeeProfile = { name: 'User', department: 'Operations' }; assignedFormReviewer = null"
+  );
+  context.fetch = async (url) => {
+    const method = url.split('/').pop();
+    const result =
+      method === 'getMyReturnableAssets'
+        ? [
+            {
+              formId: 12,
+              rowIndex: 0,
+              particulars: 'Laptop',
+              quantity: 1,
+              tagNumber: 'TAG-12',
+              dateIssued: '2026-11-01',
+              remarks: 'Original accountability remarks',
+              sourceControlNo: 'NAC-2026-000012',
+              available: true
+            },
+            {
+              formId: 13,
+              rowIndex: 0,
+              particulars: 'Dock',
+              quantity: 1,
+              tagNumber: 'TAG-13',
+              dateIssued: '2026-11-02',
+              remarks: '',
+              sourceControlNo: 'NAC-2026-000013',
+              available: false
+            }
+          ]
+        : { signature: null };
+    return { ok: true, json: async () => result };
+  };
+  const template = context.FORM_TEMPLATES.find(
+    (item) => item.key === 'nexus-returns'
+  );
+  context.openTemplateForm(template);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const form = document.getElementById('user-template-form');
+  const editor = form.querySelector('[data-asset-selection="propertyRecords"]');
+  const checkboxes = editor
+    .querySelectorAll('input')
+    .filter((input) => input.type === 'checkbox');
+  assert.equal(checkboxes.length, 2);
+  assert.equal(checkboxes[0].checked, false);
+  assert.equal(checkboxes[0].disabled, false);
+  assert.equal(checkboxes[1].disabled, true);
+  assert.equal(editor.querySelectorAll('button').length, 0);
+  assert.match(editor.textContent, /Pending return/);
+  assert.deepEqual(editor.querySelectorAll('th').map((cell) => cell.textContent), [
+    'Return', 'Description', 'Qty', 'Tag #', 'Date Issued', 'Issued Under', 'Availability', 'Remarks'
+  ]);
+  const remarks = editor.querySelectorAll('[data-return-remarks]');
+  assert.equal(remarks.length, 2);
+  assert.equal(remarks[0].value, '');
+  assert.equal(remarks[0].maxLength, 500);
+  assert.equal(remarks[1].disabled, true);
+  checkboxes[0].checked = true;
+  remarks[0].value = 'Accessories complete';
+  assert.equal(JSON.stringify(editor.getAssetSelection()), JSON.stringify([
+    { formId: 12, rowIndex: 0, returnRemarks: 'Accessories complete' }
+  ]));
+  const returnDate = form.elements.returnDate;
+  assert.ok(returnDate.readOnly);
+  assert.equal(returnDate.value, context.DateUtils.manilaDate());
+  const acknowledgments = [...new Set(form.querySelectorAll('input'))]
+    .filter(
+      (input) =>
+        input.type === 'checkbox' &&
+        input.className === 'acknowledgment-checkbox'
+    );
+  assert.equal(
+    acknowledgments.length,
+    2,
+    JSON.stringify(
+      acknowledgments.map((input) => [input.name, input.parentElement.textContent])
+    )
+  );
+  assert.ok(
+    acknowledgments.every(
+      (input) => input.required || input.getAttribute('required') === 'true'
+    )
+  );
+  assert.match(
+    form.textContent,
+    /selected assets are undamaged, in good working condition, and complete with their issued accessories/
+  );
+  document.getElementById('user-template-dialog').close();
+  context.openTemplateForm(template, {
+    id: 20,
+    form_data: {
+      propertyRecords: [{ sourceFormId: 12, sourceRowIndex: 0, returnRemarks: 'Saved return note' }]
+    }
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const edit = form.querySelector('[data-asset-selection]');
+  assert.equal(edit.querySelector('[data-return-remarks]').value, 'Saved return note');
+  assert.equal(edit.getAssetSelection()[0].returnRemarks, 'Saved return note');
+  const sheet = context.buildGenericFormSheet({
+    propertyRecords: [{ particulars: 'Laptop', tagNumber: 'TAG-12', remarks: 'Original accountability remarks', returnRemarks: 'Saved return note' }]
+  }, { status: 'PENDING', submitterRole: 'USER' }, template);
+  assert.match(sheet.textContent, /Saved return note/);
+  assert.doesNotMatch(sheet.textContent, /Original accountability remarks/);
+  const headers = sheet.querySelector('.time-record-print-table').querySelectorAll('th');
+  assert.equal(headers.at(-1).textContent, 'REMARKS');
+  document.getElementById('user-template-dialog').close();
 });
 
 test('accountability Tag # feedback blocks current duplicates and clears after correction', async () => {

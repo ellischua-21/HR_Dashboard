@@ -16,7 +16,15 @@ const OTHER = 'other@example.invalid';
 const NOW = Date.parse('2026-11-11T10:00:00+08:00');
 
 // Synthetic SQL responses exercise the real account, task and review modules.
-function fixture(t, { owned = true, failReroute = false, failReassign = false } = {}) {
+function fixture(
+  t,
+  {
+    owned = true,
+    failReroute = false,
+    failReassign = false,
+    candidateTemplate = null
+  } = {}
+) {
   let actor = ADMIN;
   let state = {
     accounts: [
@@ -107,7 +115,11 @@ function fixture(t, { owned = true, failReroute = false, failReassign = false } 
         return [[{ released: 1 }]];
       } else if (sql.startsWith('SELECT template_key FROM user_forms')) {
         const form = state.forms.find((item) => item.id === values[0]);
-        return [form ? [{ template_key: form.template_key }] : []];
+        return [
+          form
+            ? [{ template_key: candidateTemplate || form.template_key }]
+            : []
+        ];
       } else if (sql.includes('AS property_records') && sql.includes("status = 'APPROVED'")) {
         return [
           state.forms
@@ -127,6 +139,32 @@ function fixture(t, { owned = true, failReroute = false, failReassign = false } 
               };
             })
         ];
+      } else if (sql.includes('AS return_date')) {
+        return [
+          state.forms
+            .filter((form) => form.template_key === values[0] && form.status === 'APPROVED')
+            .map((form) => ({
+              id: form.id,
+              user_email: form.user_email,
+              control_no: form.control_no,
+              form_data: form.form_data
+            }))
+        ];
+      } else if (sql.startsWith('SELECT record_id, seq_no, name, emp_no, personal_email')) {
+        const records = new Map();
+        state.forms.forEach((form, index) => {
+          const data = JSON.parse(form.form_data || '{}');
+          if (data._assetEmployeeId)
+            records.set(data._assetEmployeeId, {
+              record_id: data._assetEmployeeId,
+              seq_no: index + 1,
+              name: form.user_email,
+              emp_no: '',
+              personal_email: form.user_email,
+              record_status: 'Active'
+            });
+        });
+        return [[...records.values()]];
       } else if (sql.includes('UPDATE user_forms f')) {
         for (const form of state.forms)
           if (
@@ -345,6 +383,19 @@ function fixture(t, { owned = true, failReroute = false, failReassign = false } 
   };
 }
 
+test('form review releases its asset lock when the locked form type changed', async (t) => {
+  const f = fixture(t, { candidateTemplate: 'nexus-returns' });
+
+  await assert.rejects(
+    reviewUserForm(f.req(OLD), 1, 'REJECTED', 'Synthetic reason'),
+    { status: 409 }
+  );
+  assert.equal(f.state().forms[0].status, 'PENDING');
+  assert.equal(f.state().audit.length, 0);
+  assert.equal(f.rollbacks(), 1);
+  assert.equal(f.assetLockHeld(), false);
+});
+
 test('Head HR transfer routes the replacement own form to HR and preserves task history and credit', async (t) => {
   const f = fixture(t);
   const before = structuredClone(f.state());
@@ -560,6 +611,32 @@ test('ADMIN and Head HR snapshots control route wording, reviewer access, and si
       { headSignatureRequired: false, hrSignatureRequired: true }
     ),
     [['Employee Signature', 'employee'], ['Executive Approval', 'executive']]
+  );
+
+  const returnAdmin = { ...assignedAdmin, template_key: 'nexus-returns' };
+  assert.equal(FormStatus.usesAssignedReviewStage(returnAdmin, { headReviewRequired: false }), true);
+  assert.equal(FormStatus.canReviewHeadStage({ email: ADMIN, role: 'ADMIN' }, returnAdmin), true);
+  assert.deepEqual(
+    FormStatus.signatureFields(
+      { signature: 'employee' },
+      { workflowPolicy: 'ADMIN_ASSIGNED', headSignature: 'reports-to', hrSignature: 'hr' },
+      { headSignatureRequired: false, hrSignatureRequired: false }
+    ),
+    [['Employee Signature', 'employee'], ['Reports To Signature', 'reports-to'], ['HR Approval', 'hr']]
+  );
+  const returnExecutive = { ...executive, template_key: 'nexus-returns' };
+  assert.equal(FormStatus.canReviewHeadStage({ email: NEXT, role: 'HR' }, returnExecutive), true);
+  assert.deepEqual(
+    FormStatus.signatureFields(
+      { signature: 'employee' },
+      { workflowPolicy: 'HR_HEAD_EXECUTIVE', headSignature: 'executive' },
+      { headSignatureRequired: false, hrSignatureRequired: false }
+    ),
+    [['Employee Signature', 'employee'], ['Executive Approval', 'executive']]
+  );
+  assert.match(
+    buildReviewScope({ email: ADMIN, role: 'ADMIN', perms: ['forms.view'] }, 'HEAD').whereSql,
+    /nexus-returns/
   );
 });
 

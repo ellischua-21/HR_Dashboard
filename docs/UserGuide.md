@@ -128,13 +128,26 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 | Time-In/Out Correction Request     | Dates and the time entries that need correction.                                                                         |
 | Official Business / Travel Request | Business or travel details and the requested schedule.                                                                   |
 | Overtime Request                   | The overtime schedule and reason.                                                                                        |
-| Time In/Out Record                 | Daily time and break records.                                                                              
-
-| Company Property Accountability    | Company property descriptions, quantities, Tag # values, and issue or return dates.                                   |
+| Time In/Out Record                 | Daily time and break records.                                                                               |
+| Company Property Accountability    | Each company property item, its required Tag #, issue date, and remarks.                                        |
+| Company Property Returns           | Select company assets you currently hold and confirm their return.                                               |
 
 For Time In/Out, Time-In/Out Correction, and Company Property Accountability,
 use **Add** or **Delete** beside the table. Deleting a populated row asks
 for confirmation; at least one row remains.
+
+Each new Company Property Accountability row represents one item, with no Qty
+column. Tag # is required, and Date Returned is recorded through Company Property
+Returns. Open **Company Property Returns** to see your currently held assets.
+Nothing is selected automatically; check each item you are returning. Items
+already included in another pending Returns form remain visible but unavailable.
+The rightmost Remarks field is optional for each return and starts blank; it does
+not copy the remarks from the accountability form.
+The form date is filled automatically. Both the accuracy confirmation and the
+undamaged, good-working-condition declaration are required. Assets remain
+currently held while the form is pending or rejected. Only final approval moves
+the selected assets into Returned Assets history and makes their tags available
+for reuse.
 
 Paid Sick Leave and Vacation Leave allowances require **Regular** employment
 status and an employee rank above **Rank and File**. Probationary employees and
@@ -226,13 +239,13 @@ with final Executive Approval are included. Pending, rejected, and forwarded-onl
 forms are not included.
 
 Select an employee row to see Current Assets and Returned Assets, including the
-description, quantity, Tag #, issue and return dates, remarks, and source form.
-Select **View** to open the approved form and its signatures. The employee and
-history remain listed when all items are returned or the employee is archived.
-Duplicate Tag # values are blocked while completing a form until the tag is
-changed; tags are compared without case or outside spaces, and a tag from returned
-items can be reused. The Returns workflow is deferred. A Date Returned already
-recorded on an approved form places that item in Returned Assets.
+description, quantity, Tag #, issue and return dates, remarks, and source forms.
+Select **View** beside an entry to open its approved accountability or Returns
+form and signatures. The employee and history remain listed when all items are
+returned or the employee is archived. Duplicate Tag # values are blocked while
+completing an accountability form until the tag is changed; tags are compared
+without case or outside spaces. A tag becomes available for reuse after its
+return receives final approval.
 
 ### Register an employee and request account access
 

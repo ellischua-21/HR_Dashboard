@@ -1382,33 +1382,24 @@ dialog.time-record-dialog {
 }
 .property-accountability-editor .time-record-table,
 .property-accountability-print-table {
-  min-width: 1180px;
+  min-width: 960px;
 }
 .property-accountability-editor .time-record-table th:nth-child(1),
 .property-accountability-editor .time-record-table td:nth-child(1) {
-  width: 38px;
-}
-.property-accountability-editor .time-record-table th:nth-child(2),
-.property-accountability-editor .time-record-table td:nth-child(2) {
-  width: 36%;
+  width: 44px;
+  text-align: center;
 }
 .property-accountability-editor .time-record-table th:nth-child(3),
 .property-accountability-editor .time-record-table td:nth-child(3) {
-  width: 7%;
+  width: 18%;
 }
 .property-accountability-editor .time-record-table th:nth-child(4),
 .property-accountability-editor .time-record-table td:nth-child(4) {
-  width: 12%;
+  width: 210px;
 }
 .property-accountability-editor .time-record-table th:nth-child(5),
-.property-accountability-editor .time-record-table td:nth-child(5),
-.property-accountability-editor .time-record-table th:nth-child(6),
-.property-accountability-editor .time-record-table td:nth-child(6) {
-  width: 14%;
-}
-.property-accountability-editor .time-record-table th:nth-child(7),
-.property-accountability-editor .time-record-table td:nth-child(7) {
-  width: 17%;
+.property-accountability-editor .time-record-table td:nth-child(5) {
+  width: 24%;
 }
 .property-accountability-print-table th:nth-child(1),
 .property-accountability-print-table td:nth-child(1) {
@@ -1416,25 +1407,19 @@ dialog.time-record-dialog {
 }
 .property-accountability-print-table th:nth-child(2),
 .property-accountability-print-table td:nth-child(2) {
-  width: 36%;
+  width: auto;
 }
 .property-accountability-print-table th:nth-child(3),
 .property-accountability-print-table td:nth-child(3) {
-  width: 7%;
+  width: 18%;
 }
 .property-accountability-print-table th:nth-child(4),
 .property-accountability-print-table td:nth-child(4) {
-  width: 12%;
+  width: 16%;
 }
 .property-accountability-print-table th:nth-child(5),
-.property-accountability-print-table td:nth-child(5),
-.property-accountability-print-table th:nth-child(6),
-.property-accountability-print-table td:nth-child(6) {
-  width: 14%;
-}
-.property-accountability-print-table th:nth-child(7),
-.property-accountability-print-table td:nth-child(7) {
-  width: 17%;
+.property-accountability-print-table td:nth-child(5) {
+  width: 24%;
 }
 .time-record-row-number {
   width: 38px;
@@ -1460,6 +1445,26 @@ dialog.time-record-dialog {
   padding: 5px 3px;
   font-size: 12px;
 }
+.property-accountability-editor .time-record-table th,
+.property-accountability-editor .time-record-table input,
+.asset-selection-editor .time-record-table th,
+.asset-selection-editor .time-record-table input {
+  font-size: var(--control-font-size);
+}
+.property-accountability-editor .time-record-table input,
+.asset-selection-editor .time-record-table input {
+  padding: var(--control-padding);
+}
+.asset-selection-editor .time-record-table { min-width: 1100px; }
+.asset-selection-editor th:first-child,
+.asset-selection-editor td:first-child { width: 60px; text-align: center; }
+.asset-selection-editor th:nth-child(3) { width: 56px; }
+.asset-selection-editor th:nth-child(4) { width: 100px; }
+.asset-selection-editor th:nth-child(5) { width: 130px; }
+.asset-selection-editor th:nth-child(6) { width: 170px; }
+.asset-selection-editor th:nth-child(7) { width: 120px; }
+.asset-selection-editor th:last-child { width: 24%; }
+.asset-selection-editor input[type='checkbox'] { width: auto; }
 .time-record-editor > button {
   margin-top: 8px;
 }

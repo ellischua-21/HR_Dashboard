@@ -537,6 +537,9 @@ function createTimeRecordEditor(field, formData) {
   const checksAssetTags =
     field.name === 'propertyRecords' &&
     field.columns.some((column) => column.name === 'tagNumber');
+  const columns = field.columns.filter(
+    (column) => !checksAssetTags || column.name !== 'quantity'
+  );
   const editorId = checksAssetTags ? ++assetTagEditorSequence : 0;
   const heading = document.createElement('h3');
   heading.textContent = field.label;
@@ -552,7 +555,7 @@ function createTimeRecordEditor(field, formData) {
     cell.textContent = '#';
     header.appendChild(cell);
   }
-  field.columns.forEach((column) => {
+  columns.forEach((column) => {
     const cell = document.createElement('th');
     cell.scope = 'col';
     cell.textContent = column.label;
@@ -703,7 +706,7 @@ function createTimeRecordEditor(field, formData) {
       numberCell.className = 'time-record-row-number';
       row.appendChild(numberCell);
     }
-    field.columns.forEach((column) => {
+    columns.forEach((column) => {
       const cell = document.createElement('td');
       const input = document.createElement('input');
       input.type = column.type;
@@ -712,6 +715,7 @@ function createTimeRecordEditor(field, formData) {
       if (column.min !== undefined) input.min = String(column.min);
       if (column.max !== undefined) input.max = String(column.max);
       if (column.step !== undefined) input.step = String(column.step);
+      if (column.maxLength) input.maxLength = column.maxLength;
       input.dataset.timeRecordField = column.name;
       input.dataset.timeRecordLabel = column.label;
       input.setAttribute(
@@ -790,6 +794,169 @@ function createTimeRecordEditor(field, formData) {
   return section;
 }
 
+let assetSelectionSequence = 0;
+
+function createAssetSelectionEditor(field, formData, existingForm) {
+  const section = document.createElement('section');
+  section.className = 'time-record-editor asset-selection-editor';
+  section.dataset.assetSelection = field.name;
+  const heading = document.createElement('h3');
+  heading.textContent = field.label;
+  const status = document.createElement('p');
+  status.className = 'note';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  status.textContent = 'Loading your currently held assets…';
+  const scroll = document.createElement('div');
+  scroll.className = 'time-record-scroll';
+  const table = document.createElement('table');
+  table.className = 'time-record-table';
+  const head = document.createElement('thead');
+  const header = document.createElement('tr');
+  const selectHeading = document.createElement('th');
+  selectHeading.scope = 'col';
+  selectHeading.textContent = 'Return';
+  header.appendChild(selectHeading);
+  const columns = [
+    ...field.columns.filter((column) => column.name !== 'returnRemarks'),
+    { name: 'availability', label: 'Availability', type: 'text' },
+    ...field.columns.filter((column) => column.name === 'returnRemarks')
+  ];
+  columns.forEach((column) => {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = column.label;
+    header.appendChild(cell);
+  });
+  head.appendChild(header);
+  const body = document.createElement('tbody');
+  table.append(head, body);
+  scroll.appendChild(table);
+  section.append(heading, status, scroll);
+
+  const requestVersion = ++assetSelectionSequence;
+  let loaded = false;
+  let failed = false;
+  const savedRows = new Map(
+    (formData[field.name] || []).map((asset) => [
+      `${asset.sourceFormId}:${asset.sourceRowIndex}`,
+      asset
+    ])
+  );
+  const saved = new Set(savedRows.keys());
+  const ownerEmail = session.email;
+  section.getAssetSelection = () =>
+    Array.from(
+      body.querySelectorAll('input[type="checkbox"]:checked'),
+      (input) => ({
+        formId: Number(input.dataset.formId),
+        rowIndex: Number(input.dataset.rowIndex),
+        returnRemarks: input
+          .closest('tr')
+          .querySelector('[data-return-remarks]').value
+      })
+    );
+  section.assetSelectionReady = () => loaded && !failed;
+  const isCurrent = () =>
+    requestVersion === assetSelectionSequence &&
+    section.isConnected &&
+    $('user-template-dialog')?.open &&
+    $('user-template-form')?.dataset.templateKey === 'nexus-returns' &&
+    session.email === ownerEmail;
+
+  (async () => {
+    try {
+      const assets = await api('getMyReturnableAssets', existingForm?.id || '');
+      if (!isCurrent()) return;
+      if (!assets.length) {
+        if (saved.size) {
+          failed = true;
+          status.textContent =
+            'A previously selected asset is no longer available. Reload the form and select current assets.';
+        } else {
+          status.textContent = 'There are no currently held assets.';
+        }
+        loaded = true;
+        return;
+      }
+      assets.forEach((asset) => {
+        const row = document.createElement('tr');
+        const selectCell = document.createElement('td');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.dataset.formId = String(asset.formId);
+        checkbox.dataset.rowIndex = String(asset.rowIndex);
+        checkbox.setAttribute(
+          'aria-label',
+          `Return ${asset.particulars}, Tag # ${asset.tagNumber || 'not set'}`
+        );
+        const key = `${asset.formId}:${asset.rowIndex}`;
+        checkbox.checked = saved.has(key) && asset.available;
+        checkbox.disabled = !asset.available;
+        if (checkbox.checked) saved.delete(key);
+        checkbox.addEventListener('change', () => {
+          const selected = section.getAssetSelection();
+          if (selected.length > 100) checkbox.checked = false;
+          status.textContent =
+            selected.length > 100
+              ? 'Select no more than 100 assets.'
+              : `${section.getAssetSelection().length} selected. Select at least one asset.`;
+        });
+        selectCell.appendChild(checkbox);
+        row.appendChild(selectCell);
+        columns.forEach((column) => {
+          const cell = document.createElement('td');
+          if (column.name === 'returnRemarks') {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.dataset.returnRemarks = '';
+            input.maxLength = column.maxLength;
+            input.value = savedRows.get(key)?.returnRemarks || '';
+            input.disabled = !asset.available;
+            input.setAttribute(
+              'aria-label',
+              `Return remarks for ${asset.particulars}, Tag # ${asset.tagNumber || 'not set'}`
+            );
+            cell.appendChild(input);
+            row.appendChild(cell);
+            return;
+          }
+          if (column.name === 'availability') {
+            cell.textContent = asset.available ? 'Available' : 'Pending return';
+            row.appendChild(cell);
+            return;
+          }
+          const value = asset[column.name];
+          cell.textContent =
+            column.type === 'date'
+              ? DateUtils.formatDate(value)
+              : value == null
+                ? ''
+                : String(value);
+          row.appendChild(cell);
+        });
+        if (!asset.available) row.classList.add('asset-pending-return');
+        body.appendChild(row);
+      });
+      if (saved.size) {
+        failed = true;
+        status.textContent =
+          'A previously selected asset is no longer available. Reload the form and select current assets.';
+      } else {
+        status.textContent = `${section.getAssetSelection().length} selected. Select at least one asset.`;
+      }
+      loaded = true;
+    } catch (error) {
+      if (!isCurrent()) return;
+      failed = true;
+      status.textContent =
+        error.message ||
+        'Could not load your assets. Close and reopen the form to try again.';
+    }
+  })();
+  return section;
+}
+
 function openTemplateForm(template, existingForm = null) {
   const form = $('user-template-form');
   const confirmation = $('user-template-confirmation');
@@ -801,10 +968,19 @@ function openTemplateForm(template, existingForm = null) {
     : template.title;
   $('user-template-dialog').classList.toggle(
     'time-record-dialog',
-    template.fields.some((field) => field.type === 'time-records')
+    template.fields.some((field) =>
+      ['time-records', 'asset-selection'].includes(field.type)
+    )
   );
   const fields = $('user-template-fields');
   fields.replaceChildren();
+  const confirmationInput = confirmation.querySelector('input');
+  confirmationInput.name = template.fields.some(
+    (field) => field.name === 'confirmation'
+  )
+    ? 'confirmation'
+    : '';
+  confirmationInput.checked = Boolean(existingForm?.form_data?.confirmation);
   const deferredFields = [];
   let correctionReason = null;
   template.fields.forEach((field) => {
@@ -814,12 +990,23 @@ function openTemplateForm(template, existingForm = null) {
       );
       return;
     }
+    if (field.type === 'asset-selection') {
+      fields.appendChild(
+        createAssetSelectionEditor(
+          field,
+          existingForm?.form_data || {},
+          existingForm
+        )
+      );
+      return;
+    }
     if (field.legacyTimeRecordColumn) return;
     if (field.afterConfirmation) {
       deferredFields.push(field);
       return;
     }
     const label = document.createElement('label');
+    if (field.name === 'confirmation') return;
     if (field.type === 'checkbox') {
       const input = document.createElement('input');
       input.type = 'checkbox';
@@ -857,6 +1044,7 @@ function openTemplateForm(template, existingForm = null) {
     if (field.min !== undefined) input.min = String(field.min);
     if (field.max !== undefined) input.max = String(field.max);
     if (field.step !== undefined) input.step = String(field.step);
+    if (field.readOnly) input.readOnly = true;
     if (field.name === 'reportsTo') {
       input.value =
         existingForm?.form_data?.reportsTo ??
@@ -886,9 +1074,9 @@ function openTemplateForm(template, existingForm = null) {
     applyApplicantIdentity(input, field.name);
   });
   confirmation.className = 'form-acknowledgment';
-  const confirmationInput = confirmation.querySelector('input');
   confirmationInput.type = 'checkbox';
   confirmationInput.className = 'acknowledgment-checkbox';
+  confirmationInput.required = true;
   fields.appendChild(confirmation);
   if (correctionReason) fields.appendChild(correctionReason);
   deferredFields.forEach((field) => {
@@ -1137,7 +1325,11 @@ function buildGenericFormSheet(formData, metadata, template) {
   );
   template.fields.forEach((field) => {
     if (field.name === 'name') return;
-    if (field.type === 'time-records' || field.legacyTimeRecordColumn) return;
+    if (
+      ['time-records', 'asset-selection'].includes(field.type) ||
+      field.legacyTimeRecordColumn
+    )
+      return;
     if (field.name === 'reportsTo' && !formData.reportsTo) return;
     const value =
       field.type === 'checkbox'
@@ -1155,9 +1347,25 @@ function buildGenericFormSheet(formData, metadata, template) {
   if (template.key === 'nexus-no-in-out' && formData.witnessName)
     appendFormField(fields, 'WITNESS NAME', formData.witnessName);
   sheet.appendChild(fields);
-  const timeRecordField = template.fields.find(
-    (field) => field.type === 'time-records'
+  let timeRecordField = template.fields.find((field) =>
+    ['time-records', 'asset-selection'].includes(field.type)
   );
+  if (
+    template.key === 'nexus-accountability' &&
+    timeRecordField &&
+    (Object.hasOwn(formData, 'dateReturned') ||
+      (Array.isArray(formData.propertyRecords)
+        ? formData.propertyRecords
+        : []
+      ).some((record) => Object.hasOwn(record || {}, 'dateReturned')))
+  )
+    timeRecordField = {
+      ...timeRecordField,
+      columns: [
+        ...timeRecordField.columns,
+        { name: 'dateReturned', label: 'Date Returned', type: 'date' }
+      ]
+    };
   if (timeRecordField)
     appendTimeRecordsToSheet(
       sheet,
@@ -1210,17 +1418,24 @@ function buildGenericFormSheet(formData, metadata, template) {
 }
 
 function appendTimeRecordsToSheet(sheet, records, field) {
+  const columns = field.columns.filter(
+    (column) =>
+      field.name !== 'propertyRecords' ||
+      field.type !== 'time-records' ||
+      column.name !== 'quantity' ||
+      records.some((record) => Number(record.quantity) > 1)
+  );
   const heading = document.createElement('h2');
   heading.textContent = field.label.toUpperCase();
   const scroll = document.createElement('div');
   scroll.className = 'time-record-print-scroll';
   const table = document.createElement('table');
   table.className = 'time-record-print-table';
-  if (field.showRowNumber)
+  if (field.showRowNumber && field.type === 'time-records')
     table.classList.add('property-accountability-print-table');
   const thead = document.createElement('thead');
   const header = document.createElement('tr');
-  field.columns.forEach((column) => {
+  columns.forEach((column) => {
     const cell = document.createElement('th');
     cell.textContent = column.label.toUpperCase();
     header.appendChild(cell);
@@ -1239,7 +1454,7 @@ function appendTimeRecordsToSheet(sheet, records, field) {
       cell.textContent = String(index + 1);
       row.appendChild(cell);
     }
-    field.columns.forEach((column) => {
+    columns.forEach((column) => {
       const cell = document.createElement('td');
       cell.textContent =
         DateUtils.formatField(record[column.name], column.type) || '';
@@ -1704,6 +1919,27 @@ async function submitTemplateForm(event) {
   const assetEditor = form.querySelector(
     '[data-time-records="propertyRecords"]'
   );
+  const returnEditor = form.querySelector('[data-asset-selection]');
+  if (returnEditor && !returnEditor.assetSelectionReady()) {
+    showErr(
+      returnEditor.querySelector('[role="status"]')?.textContent ||
+        'Your asset list is still loading.'
+    );
+    return;
+  }
+  if (returnEditor) {
+    const selected = returnEditor.getAssetSelection();
+    if (!selected.length || selected.length > 100) {
+      showErr(
+        selected.length > 100
+          ? 'Select no more than 100 assets.'
+          : 'Select at least one asset to return.'
+      );
+      return;
+    }
+    if (!formBeingEdited && form.elements.returnDate)
+      form.elements.returnDate.value = DateUtils.manilaDate();
+  }
   if (assetEditor && !(await assetEditor.checkAssetTagsNow?.())) {
     showErr(
       assetEditor.querySelector('.asset-tag-status')?.textContent ||
@@ -1741,6 +1977,9 @@ async function submitTemplateForm(event) {
         Object.assign(data, records[0]);
       }
     });
+    if (returnEditor)
+      data[returnEditor.dataset.assetSelection] =
+        returnEditor.getAssetSelection();
     data.signature = templateSignaturePad.toDataURL();
     if (formBeingEdited) {
       await api('updateMyForm', formBeingEdited.id, template.key, data);

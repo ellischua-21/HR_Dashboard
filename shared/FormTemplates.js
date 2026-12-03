@@ -342,8 +342,7 @@
       source: 'NEXUS_accountability.pdf',
       prefix: 'NAC',
       sequenceWidth: 6,
-      description:
-        'Record company property entrusted to you, including quantities, tag numbers, and return details.',
+      description: 'Record each company property item entrusted to you.',
       fields: [
         {
           name: 'name',
@@ -383,13 +382,18 @@
               label: 'Qty',
               type: 'number',
               min: 1,
-              max: 1000000,
+              max: 1,
               step: 1,
               required: true
             },
-            { name: 'tagNumber', label: 'Tag #', type: 'text' },
+            {
+              name: 'tagNumber',
+              label: 'Tag #',
+              type: 'text',
+              required: true,
+              maxLength: 500
+            },
             { name: 'dateIssued', label: 'Date Issued', type: 'date' },
-            { name: 'dateReturned', label: 'Date Returned', type: 'date' },
             { name: 'remarks', label: 'Remarks', type: 'text' }
           ]
         },
@@ -400,6 +404,73 @@
           type: 'checkbox',
           required: true,
           afterConfirmation: true
+        }
+      ],
+      headReviewRequired: false,
+      headSignatureRequired: false,
+      hrSignatureRequired: false
+    },
+    {
+      key: 'nexus-returns',
+      title: 'Company Property Returns',
+      prefix: 'NPR',
+      sequenceWidth: 6,
+      description:
+        'Select the company assets you are returning for review and approval.',
+      fields: [
+        {
+          name: 'name',
+          label: 'Employee Name',
+          type: 'text',
+          required: true,
+          maxLength: 191
+        },
+        {
+          name: 'department',
+          label: 'Department',
+          type: 'text',
+          required: true,
+          maxLength: 191
+        },
+        {
+          name: 'returnDate',
+          label: 'Return Date',
+          type: 'date',
+          required: true,
+          defaultToday: true,
+          readOnly: true
+        },
+        {
+          name: 'propertyRecords',
+          label: 'Assets to Return',
+          type: 'asset-selection',
+          showRowNumber: true,
+          columns: [
+            { name: 'particulars', label: 'Description', type: 'text' },
+            { name: 'quantity', label: 'Qty', type: 'number' },
+            { name: 'tagNumber', label: 'Tag #', type: 'text' },
+            { name: 'dateIssued', label: 'Date Issued', type: 'date' },
+            { name: 'sourceControlNo', label: 'Issued Under', type: 'text' },
+            {
+              name: 'returnRemarks',
+              label: 'Remarks',
+              type: 'text',
+              maxLength: 500
+            }
+          ]
+        },
+        {
+          name: 'confirmation',
+          label: 'I confirm that the information in this form is accurate.',
+          type: 'checkbox',
+          required: true
+        },
+        {
+          name: 'undamagedAcknowledgment',
+          label:
+            'I confirm that the selected assets are undamaged, in good working condition, and complete with their issued accessories.',
+          type: 'checkbox',
+          required: true
         }
       ],
       headReviewRequired: false,

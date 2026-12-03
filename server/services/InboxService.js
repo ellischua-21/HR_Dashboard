@@ -70,7 +70,7 @@ async function getInbox(req) {
        LEFT JOIN user_roles u ON u.email = f.user_email
        LEFT JOIN user_roles approver ON approver.email = f.reviewed_by
        LEFT JOIN hr_tasks task ON task.resource_type = 'FORM' AND task.resource_id = f.id
-         AND task.phase = IF(f.review_stage = 'HEAD' AND (f.template_key <> 'nexus-accountability' OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR')
+         AND task.phase = IF(f.review_stage = 'HEAD' AND (f.template_key NOT IN ('nexus-accountability', 'nexus-returns') OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR')
        LEFT JOIN inbox_views v
          ON v.user_email = ? AND v.item_type = IF(JSON_CONTAINS(COALESCE(JSON_EXTRACT(f.form_data, '$.hrApprovalNoticeTo'), JSON_ARRAY()), JSON_QUOTE(?)), 'HR_APPROVAL', 'FORM') AND v.item_id = f.id
        WHERE ${reviewScope.whereSql} AND LOWER(f.user_email) <> LOWER(?)
@@ -93,7 +93,10 @@ async function getInbox(req) {
         form.status === 'PENDING' &&
         (stage === 'ALL' ||
           form.review_stage === stage ||
-          (stage === 'HR' && form.template_key === 'nexus-accountability'));
+          (stage === 'HR' &&
+            ['nexus-accountability', 'nexus-returns'].includes(
+              form.template_key
+            )));
       items.push({
         id: `form-${form.id}`,
         type: 'FORM',

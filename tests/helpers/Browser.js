@@ -59,6 +59,9 @@ function createBrowser() {
     get lastElementChild() {
       return this.children.at(-1);
     }
+    get firstChild() {
+      return this.children[0] || null;
+    }
     get options() {
       return this.children;
     }
@@ -155,6 +158,8 @@ function createBrowser() {
       );
     }
     matches(selector) {
+      if (selector === 'input[type="checkbox"]:checked')
+        return this.tagName === 'INPUT' && this.type === 'checkbox' && this.checked;
       if (selector.startsWith('#')) return this.id === selector.slice(1);
       if (selector.startsWith('.'))
         return this.classList.contains(selector.slice(1));

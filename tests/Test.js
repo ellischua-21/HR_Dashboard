@@ -420,6 +420,8 @@ test('form review enforces reviewer role and assigned account', async (t) => {
       rollback: async () => {},
       release() {},
       execute: async (sql, values) => {
+        if (sql.startsWith('SELECT template_key FROM user_forms'))
+          return [[{ template_key: form.template_key }]];
         // FormService locks this row; TaskService reads it again after review.
         if (sql.includes('FROM user_forms f')) {
           assert.deepEqual(values, [1]);
@@ -515,7 +517,7 @@ test('all supplied non-leave form templates accept valid field data', () => {
   const templates = FORM_TEMPLATES.filter(
     (template) => template.key !== 'leave-2026'
   );
-  assert.equal(templates.length, 6);
+  assert.equal(templates.length, 7);
   templates.forEach((template) => {
     const data = Object.fromEntries(
       template.fields.map((field) => [
@@ -541,11 +543,68 @@ test('all supplied non-leave form templates accept valid field data', () => {
         )
       ];
     }
+    for (const field of template.fields.filter(
+      (item) => item.type === 'asset-selection'
+    ))
+      data[field.name] = [{ formId: 1, rowIndex: 0 }];
     data.signature = 'data:image/png;base64,iVBORw0KGgo=';
     const result = validateUserForm(template.key, data);
     assert.deepEqual(result.errors, [], template.title);
     assert.equal(Object.hasOwn(result.data, 'unrecognizedField'), false);
   });
+});
+
+test('Returns validation accepts only unique source references and requires both declarations', () => {
+  const valid = {
+    name: 'Alex Employee',
+    department: 'Operations',
+    returnDate: '2026-12-03',
+    propertyRecords: [{ formId: 12, rowIndex: 0, returnRemarks: 'Accessories complete' }],
+    confirmation: true,
+    undamagedAcknowledgment: true,
+    signature: 'data:image/png;base64,iVBORw0KGgo='
+  };
+  const result = validateUserForm('nexus-returns', valid);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.data.propertyRecords, valid.propertyRecords);
+
+  const blankRemarks = validateUserForm('nexus-returns', {
+    ...valid, propertyRecords: [{ formId: 12, rowIndex: 0 }]
+  });
+  assert.deepEqual(blankRemarks.errors, []);
+  assert.equal(blankRemarks.data.propertyRecords[0].returnRemarks, '');
+  const sanitizedRemarks = validateUserForm('nexus-returns', {
+    ...valid, propertyRecords: [{ formId: 12, rowIndex: 0, returnRemarks: '<b>Returned</b>' }]
+  });
+  assert.equal(sanitizedRemarks.data.propertyRecords[0].returnRemarks, 'bReturned/b');
+  for (const returnRemarks of ['x'.repeat(501), { text: 'Invalid' }]) {
+    const invalid = validateUserForm('nexus-returns', {
+      ...valid, propertyRecords: [{ formId: 12, rowIndex: 0, returnRemarks }]
+    });
+    assert.ok(invalid.errors.includes('Return remarks must be text of 500 characters or fewer.'));
+  }
+
+  const forgedSnapshot = validateUserForm('nexus-returns', {
+    ...valid,
+    propertyRecords: [
+      { formId: 12, rowIndex: 0, tagNumber: 'CLIENT-SUPPLIED' }
+    ]
+  });
+  assert.ok(forgedSnapshot.errors.includes('Choose valid, unique company assets to return.'));
+  const duplicateReference = validateUserForm('nexus-returns', {
+    ...valid,
+    propertyRecords: [
+      { formId: 12, rowIndex: 0 },
+      { formId: 12, rowIndex: 0 }
+    ]
+  });
+  assert.ok(duplicateReference.errors.includes('Choose valid, unique company assets to return.'));
+  const missingDeclarations = validateUserForm('nexus-returns', {
+    ...valid,
+    confirmation: false,
+    undamagedAcknowledgment: false
+  });
+  assert.equal(missingDeclarations.errors.length, 2);
 });
 
 test('serial numbers use configurable form prefixes and sequence widths', () => {
@@ -719,10 +778,30 @@ test('accountability forms reject duplicate Tag # values after case and outside-
     propertyRecords: [
       { ...form.propertyRecords[0], tagNumber: '0000123' },
       { ...form.propertyRecords[1], tagNumber: '0000124' },
-      { ...form.propertyRecords[2], tagNumber: '' }
+      { ...form.propertyRecords[2], quantity: 1, tagNumber: '0000125' }
     ]
   });
   assert.deepEqual(distinct.errors, []);
+  const singleItem = validateUserForm('nexus-accountability', {
+    ...form,
+    propertyRecords: [{ particulars: 'Mouse', tagNumber: 'MOUSE-1' }]
+  });
+  assert.deepEqual(singleItem.errors, []);
+  assert.equal(singleItem.data.propertyRecords[0].quantity, 1);
+  const missingTag = validateUserForm('nexus-accountability', {
+    ...form,
+    propertyRecords: [{ particulars: 'Mouse', quantity: 1, tagNumber: '' }]
+  });
+  assert.ok(missingTag.errors.includes('Row 1: Tag # is required.'));
+  const multipleItems = validateUserForm('nexus-accountability', {
+    ...form,
+    propertyRecords: [
+      { particulars: 'Chair set', quantity: 2, tagNumber: 'CHAIR-1' }
+    ]
+  });
+  assert.ok(
+    multipleItems.errors.some((message) => /Row 1: Qty must be a valid number/.test(message))
+  );
 });
 
 test('Head and HR/Admin approvals require a valid electronic signature', () => {

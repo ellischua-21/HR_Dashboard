@@ -77,20 +77,26 @@
         addCell(row, DateUtils.formatDate(asset.dateReturned));
         addCell(row, asset.remarks);
         const source = document.createElement('td');
-        const reference = document.createElement('span');
-        reference.textContent = asset.controlNo ? `${asset.controlNo} ` : '';
-        const view = document.createElement('button');
-        view.type = 'button';
-        view.className = 'ghost';
-        view.textContent = 'View';
-        view.setAttribute('aria-label', `View form ${asset.controlNo}`);
-        view.addEventListener('click', async () => {
-          const form = formById.get(String(asset.formId));
-          if (!form) return;
-          $('assets-detail-dialog').close();
-          await window.showSubmittedFormContents(form);
-        });
-        source.append(reference, view);
+        const addSource = (id, controlNo, description) => {
+          const reference = document.createElement('span');
+          reference.textContent = controlNo ? `${controlNo} ` : '';
+          const view = document.createElement('button');
+          view.type = 'button';
+          view.className = 'ghost';
+          view.textContent = 'View';
+          view.setAttribute('aria-label', `View ${description} ${controlNo}`);
+          view.addEventListener('click', async () => {
+            const form = formById.get(String(id));
+            if (!form) return;
+            $('assets-detail-dialog').close();
+            await window.showSubmittedFormContents(form);
+          });
+          view.style.marginRight = '8px';
+          source.append(reference, view);
+        };
+        addSource(asset.formId, asset.controlNo, 'accountability form');
+        if (asset.returnFormId)
+          addSource(asset.returnFormId, asset.returnControlNo, 'return form');
         row.appendChild(source);
         return row;
       })

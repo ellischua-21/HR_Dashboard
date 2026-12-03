@@ -129,7 +129,62 @@ function validateUserForm(templateKey, data = {}) {
     errors.push('Add your signature before submitting.');
 
   template.fields.forEach((field) => {
-    if (field.type === 'time-records' || field.legacyTimeRecordColumn) return;
+    if (
+      field.type === 'time-records' ||
+      field.type === 'asset-selection' ||
+      field.legacyTimeRecordColumn
+    ) {
+      if (field.type === 'asset-selection') {
+        const selected = data[field.name];
+        if (
+          !Array.isArray(selected) ||
+          !selected.length ||
+          selected.length > 100
+        ) {
+          errors.push('Select between 1 and 100 assets to return.');
+          clean[field.name] = [];
+          return;
+        }
+        const references = [];
+        const seen = new Set();
+        selected.forEach((item) => {
+          const formId = Number(item?.formId);
+          const rowIndex = Number(item?.rowIndex);
+          const key = `${formId}:${rowIndex}`;
+          if (
+            !item ||
+            typeof item !== 'object' ||
+            Array.isArray(item) ||
+            Object.keys(item).some(
+              (name) => !['formId', 'rowIndex', 'returnRemarks'].includes(name)
+            ) ||
+            !Number.isSafeInteger(formId) ||
+            formId < 1 ||
+            !Number.isSafeInteger(rowIndex) ||
+            rowIndex < 0 ||
+            seen.has(key)
+          ) {
+            errors.push('Choose valid, unique company assets to return.');
+            return;
+          }
+          const returnRemarks = item.returnRemarks ?? '';
+          if (typeof returnRemarks !== 'string' || returnRemarks.length > 500) {
+            errors.push(
+              'Return remarks must be text of 500 characters or fewer.'
+            );
+            return;
+          }
+          seen.add(key);
+          references.push({
+            formId,
+            rowIndex,
+            returnRemarks: sanitize(returnRemarks)
+          });
+        });
+        clean[field.name] = references;
+      }
+      return;
+    }
     if (field.type === 'checkbox') {
       const checked =
         data[field.name] === true ||
@@ -219,13 +274,27 @@ function validateUserForm(templateKey, data = {}) {
             )
           ]
         : submittedRecords;
+    if (
+      templateKey === AssetService.TEMPLATE_KEY &&
+      (String(data.dateReturned || '').trim() ||
+        submittedRecords.some((record) =>
+          String(record?.dateReturned || '').trim()
+        ))
+    )
+      errors.push('Use Company Property Returns to record returned assets.');
     if (recordsToValidate.length > 100)
       errors.push('A form can include up to 100 day records.');
     const records = [];
     recordsToValidate.slice(0, 100).forEach((record, index) => {
       const cleanRecord = {};
       timeRecordField.columns.forEach((column) => {
-        const raw = String(record?.[column.name] ?? '').trim();
+        const raw = String(
+          templateKey === AssetService.TEMPLATE_KEY &&
+            column.name === 'quantity' &&
+            (record?.[column.name] === '' || record?.[column.name] == null)
+            ? '1'
+            : (record?.[column.name] ?? '')
+        ).trim();
         const value = sanitize(raw);
         if (column.type === 'date' && value && !isValidDate(value))
           errors.push(`Day record ${index + 1}: enter a valid date.`);
@@ -257,7 +326,13 @@ function validateUserForm(templateKey, data = {}) {
           cleanRecord[column.name] = value;
         }
       });
-      if (!timeRecordField.columns.some((column) => cleanRecord[column.name]))
+      if (templateKey === AssetService.TEMPLATE_KEY) cleanRecord.quantity = 1;
+      const substantiveColumns = timeRecordField.columns.filter(
+        (column) =>
+          templateKey !== AssetService.TEMPLATE_KEY ||
+          column.name !== 'quantity'
+      );
+      if (!substantiveColumns.some((column) => cleanRecord[column.name]))
         return;
       timeRecordField.columns.forEach((column) => {
         if (column.required && !cleanRecord[column.name])
@@ -495,7 +570,7 @@ async function listMyForms(req) {
     `SELECT f.id, f.control_no, f.template_key, f.form_data, f.status, f.review_stage,
             f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature,
             f.submitted_at, f.reviewed_by, f.reviewed_at, f.review_notes, f.head_reviewer_email, f.secondary_head_reviewer_email,
-            EXISTS (SELECT 1 FROM hr_tasks task WHERE task.resource_type = 'FORM' AND task.resource_id = f.id AND task.phase = IF(f.review_stage = 'HEAD' AND (f.template_key <> 'nexus-accountability' OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR') AND task.owner_email IS NOT NULL) AS task_taken,
+            EXISTS (SELECT 1 FROM hr_tasks task WHERE task.resource_type = 'FORM' AND task.resource_id = f.id AND task.phase = IF(f.review_stage = 'HEAD' AND (f.template_key NOT IN ('nexus-accountability', 'nexus-returns') OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR') AND task.owner_email IS NOT NULL) AS task_taken,
             COALESCE(NULLIF(reviewer.full_name, ''), 'HR/Admin') AS reviewed_by_name,
             reviewer.role AS reviewed_by_role,
             CASE WHEN f.status = 'PENDING' THEN DATEDIFF(CURRENT_DATE(), DATE(f.submitted_at)) ELSE NULL END AS days_pending
@@ -684,13 +759,21 @@ async function submitUserForm(req, templateKey, data = {}) {
     const reviewer = await getAssignedFormReviewer(user.email);
     if (reviewer?.full_name) normalizedData.reportsTo = reviewer.full_name;
   }
+  if (templateKey === AssetService.RETURNS_TEMPLATE_KEY)
+    normalizedData.returnDate = manilaDate();
   const { errors, data: cleanData } = validateUserForm(
     templateKey,
     normalizedData
   );
   if (errors.length) throw httpError(errors.join(' '), 400);
-  if (templateKey === AssetService.TEMPLATE_KEY)
+  if (
+    [AssetService.TEMPLATE_KEY, AssetService.RETURNS_TEMPLATE_KEY].includes(
+      templateKey
+    )
+  )
     cleanData._assetEmployeeId = identity.recordId;
+  if (templateKey === AssetService.RETURNS_TEMPLATE_KEY)
+    cleanData.returnDate = manilaDate();
 
   const specialWorkflow =
     ['ADMIN', 'HR'].includes(user.role) &&
@@ -769,7 +852,11 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       'SELECT template_key FROM user_forms WHERE id = ? AND user_email = ?',
       [formId, user.email]
     );
-    if (candidate[0]?.template_key === AssetService.TEMPLATE_KEY)
+    if (
+      [AssetService.TEMPLATE_KEY, AssetService.RETURNS_TEMPLATE_KEY].includes(
+        candidate[0]?.template_key
+      )
+    )
       releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
     transactionStarted = true;
@@ -782,6 +869,11 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
     if (!rows.length)
       throw httpError('This form does not exist in your submissions.', 404);
     const existingForm = rows[0];
+    if (candidate[0]?.template_key !== existingForm.template_key)
+      throw httpError(
+        'The form changed while you were editing it. Reload and try again.',
+        409
+      );
     if (Number(existingForm.task_taken))
       throw httpError(
         'This form is being reviewed and can no longer be edited.',
@@ -819,6 +911,21 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       await AssetService.assertAccountabilityTagsAvailable(
         connection,
         preservedData.propertyRecords || [],
+        existingForm.id
+      );
+    }
+    if (templateKey === AssetService.RETURNS_TEMPLATE_KEY) {
+      if (savedData?._assetEmployeeId !== identity.recordId)
+        throw httpError(
+          'This Returns form no longer matches your employee record.',
+          409
+        );
+      preservedData._assetEmployeeId = identity.recordId;
+      preservedData.returnDate = savedData.returnDate;
+      preservedData.propertyRecords = await AssetService.prepareReturnAssets(
+        connection,
+        identity.recordId,
+        cleanData.propertyRecords,
         existingForm.id
       );
     }
@@ -866,7 +973,11 @@ async function persistUserForm(
   let releaseAssetTagLock;
   let transactionStarted = false;
   try {
-    if (templateKey === AssetService.TEMPLATE_KEY)
+    if (
+      [AssetService.TEMPLATE_KEY, AssetService.RETURNS_TEMPLATE_KEY].includes(
+        templateKey
+      )
+    )
       releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
     transactionStarted = true;
@@ -875,6 +986,13 @@ async function persistUserForm(
         connection,
         formData.propertyRecords || []
       );
+    if (templateKey === AssetService.RETURNS_TEMPLATE_KEY) {
+      formData.propertyRecords = await AssetService.prepareReturnAssets(
+        connection,
+        formData._assetEmployeeId,
+        formData.propertyRecords
+      );
+    }
     const [result] = await connection.execute(
       `INSERT INTO user_forms
          (control_no, user_email, template_key, form_data, status, review_stage, head_reviewer_email, secondary_head_reviewer_email)
@@ -949,7 +1067,7 @@ async function getFormReviewSummary(reviewer, scope = null, builtScope = null) {
   const reviewScope = builtScope || buildReviewScope(reviewer, scope);
   const ownedFilter =
     reviewer.role === 'HR'
-      ? " AND NOT EXISTS (SELECT 1 FROM hr_tasks t WHERE t.resource_type = 'FORM' AND t.resource_id = f.id AND t.phase = IF(f.review_stage = 'HEAD' AND (f.template_key <> 'nexus-accountability' OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR') AND t.owner_email IS NOT NULL AND LOWER(t.owner_email) <> LOWER(?))"
+      ? " AND NOT EXISTS (SELECT 1 FROM hr_tasks t WHERE t.resource_type = 'FORM' AND t.resource_id = f.id AND t.phase = IF(f.review_stage = 'HEAD' AND (f.template_key NOT IN ('nexus-accountability', 'nexus-returns') OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR') AND t.owner_email IS NOT NULL AND LOWER(t.owner_email) <> LOWER(?))"
       : '';
   const [[summary]] = await pool.execute(
     `SELECT COUNT(*) AS total,
@@ -1119,15 +1237,16 @@ async function reviewUserForm(
   let releaseAssetTagLock;
   let transactionStarted = false;
   try {
-    if (decision === 'APPROVED') {
-      const [candidate] = await connection.execute(
-        'SELECT template_key FROM user_forms WHERE id = ?',
-        [formId]
-      );
-      if (candidate[0]?.template_key === AssetService.TEMPLATE_KEY)
-        releaseAssetTagLock =
-          await AssetService.acquireAssetTagLock(connection);
-    }
+    const [candidate] = await connection.execute(
+      'SELECT template_key FROM user_forms WHERE id = ?',
+      [formId]
+    );
+    if (
+      candidate[0]?.template_key === AssetService.RETURNS_TEMPLATE_KEY ||
+      (decision === 'APPROVED' &&
+        candidate[0]?.template_key === AssetService.TEMPLATE_KEY)
+    )
+      releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
     transactionStarted = true;
     const [rows] = await connection.execute(
@@ -1138,6 +1257,11 @@ async function reviewUserForm(
       [formId]
     );
     if (!rows.length) throw httpError('This form does not exist.', 404);
+    if (candidate[0]?.template_key !== rows[0].template_key)
+      throw httpError(
+        'The form changed while you were reviewing it. Reload and try again.',
+        409
+      );
     if (rows[0].status !== 'PENDING')
       throw httpError('This form has already been reviewed.', 409);
     if (rows[0].user_email === reviewer.email)
@@ -1213,6 +1337,16 @@ async function reviewUserForm(
     const isHrFinal = submitterRole === 'HR' && reviewer.role === 'HR';
     const isForwarding =
       isHead && decision === 'APPROVED' && !isHrFinal && !isExecutiveFinal;
+    if (
+      decision === 'APPROVED' &&
+      !isForwarding &&
+      rows[0].template_key === AssetService.RETURNS_TEMPLATE_KEY
+    )
+      await AssetService.assertReturnAssetsAvailable(
+        connection,
+        form.form_data,
+        formId
+      );
     if (
       decision === 'APPROVED' &&
       rows[0].template_key === AssetService.TEMPLATE_KEY &&

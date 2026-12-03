@@ -2,12 +2,15 @@ const { pool } = require('../db/database');
 const { requireEmployeeAccess, requirePerm } = require('../middleware/Auth');
 const { httpError } = require('../utils/HttpError');
 const { isValidDate, sanitize } = require('../utils/Validation');
+const { getAccountEmployee } = require('../utils/EmployeeIdentity');
+const { canEditForm } = require('../../shared/FormStatus');
 const {
   normalizeAssetTag,
   duplicateAssetTagIndexes
 } = require('../../shared/FormValidation');
 
 const TEMPLATE_KEY = 'nexus-accountability';
+const RETURNS_TEMPLATE_KEY = 'nexus-returns';
 const lockName = "CONCAT('hris:asset-tags:', MD5(DATABASE()))";
 const recordFields = [
   'particulars',
@@ -25,6 +28,11 @@ const approvedRecordsSql = `SELECT id, user_email, control_no,
         (field) => `JSON_EXTRACT(form_data, '$.${field}') AS legacy_${field}`
       )
       .join(',\n    ')}
+  FROM user_forms WHERE template_key = ? AND status = 'APPROVED'`;
+const approvedReturnsSql = `SELECT id, control_no,
+    JSON_EXTRACT(form_data, '$._assetEmployeeId') AS asset_employee_id,
+    JSON_EXTRACT(form_data, '$.returnDate') AS return_date,
+    JSON_EXTRACT(form_data, '$.propertyRecords') AS property_records
   FROM user_forms WHERE template_key = ? AND status = 'APPROVED'`;
 
 function parseJson(value) {
@@ -77,8 +85,17 @@ function validQuantity(value) {
   return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null;
 }
 
-function projectAssets(employees, forms) {
+function employeeForReturn(form, employees) {
+  const data = parseJson(form.form_data) || {};
+  const recordId = String(
+    parseJson(form.asset_employee_id ?? data._assetEmployeeId) || ''
+  );
+  return employees.find((employee) => employee.record_id === recordId) || null;
+}
+
+function projectAssets(employees, forms, returnForms = []) {
   const grouped = new Map();
+  const sourceRows = new Map();
   for (const form of forms) {
     const employee = employeeForForm(form, employees);
     if (!employee) continue;
@@ -118,11 +135,55 @@ function projectAssets(employees, forms) {
         dateReturned: rawReturnDate,
         remarks: String(record?.remarks || '')
       };
+      sourceRows.set(`${asset.formId}:${asset.rowIndex}`, {
+        group,
+        asset,
+        returned
+      });
       if (returned) group.returnedAssets.push(asset);
       else {
         group.currentAssets.push(asset);
         if (quantity) group.currentCount += quantity;
       }
+    });
+  }
+  const returnCandidates = new Map();
+  for (const form of returnForms) {
+    const employee = employeeForReturn(form, employees);
+    const group = employee && grouped.get(employee.record_id);
+    if (!group) continue;
+    group.forms.push({ id: String(form.id), controlNo: form.control_no || '' });
+    const data = parseJson(form.form_data) || {};
+    const returnDate = parseJson(form.return_date ?? data.returnDate);
+    if (!isValidDate(returnDate)) continue;
+    propertyRows(form).forEach((record) => {
+      const sourceFormId = String(record?.sourceFormId || '');
+      const sourceRowIndex = Number(record?.sourceRowIndex);
+      if (
+        !/^\d+$/.test(sourceFormId) ||
+        !Number.isSafeInteger(sourceRowIndex) ||
+        sourceRowIndex < 0
+      )
+        return;
+      const key = `${sourceFormId}:${sourceRowIndex}`;
+      const source = sourceRows.get(key);
+      if (!source || source.group !== group || source.returned) return;
+      const candidates = returnCandidates.get(key) || [];
+      candidates.push({ form, returnDate, source });
+      returnCandidates.set(key, candidates);
+    });
+  }
+  for (const candidates of returnCandidates.values()) {
+    if (candidates.length !== 1) continue;
+    const [{ form, returnDate, source }] = candidates;
+    const { group, asset } = source;
+    group.currentAssets.splice(group.currentAssets.indexOf(asset), 1);
+    if (asset.quantity) group.currentCount -= asset.quantity;
+    group.returnedAssets.push({
+      ...asset,
+      dateReturned: returnDate,
+      returnFormId: String(form.id),
+      returnControlNo: form.control_no || ''
     });
   }
   return [...grouped.values()].sort(
@@ -137,6 +198,20 @@ function projectAssets(employees, forms) {
 async function loadApprovedRecords(connection) {
   const [forms] = await connection.execute(approvedRecordsSql, [TEMPLATE_KEY]);
   return forms;
+}
+
+async function loadApprovedReturns(connection) {
+  const [forms] = await connection.execute(approvedReturnsSql, [
+    RETURNS_TEMPLATE_KEY
+  ]);
+  return forms;
+}
+
+async function loadInventoryProjection(connection) {
+  const forms = await loadApprovedRecords(connection);
+  const returns = await loadApprovedReturns(connection);
+  const employees = await loadEmployees(connection);
+  return projectAssets(employees, forms, returns);
 }
 
 async function loadEmployees(connection) {
@@ -190,19 +265,167 @@ function assertTagRows(rows) {
 }
 
 async function duplicateIndexes(connection, tags, excludeFormId = null) {
-  const forms = await loadApprovedRecords(connection);
-  const heldTags = forms
-    .filter((form) => String(form.id) !== String(excludeFormId ?? ''))
-    .flatMap((form) =>
-      propertyRows(form)
-        .filter((row) => {
-          const returned = String(row?.dateReturned || '').trim();
-          return !returned || !isValidDate(returned);
-        })
-        .map((row) => normalizeAssetTag(row?.tagNumber))
-        .filter(Boolean)
-    );
+  const groups = await loadInventoryProjection(connection);
+  const heldTags = groups.flatMap((group) =>
+    group.currentAssets
+      .filter((asset) => String(asset.formId) !== String(excludeFormId ?? ''))
+      .map((asset) => normalizeAssetTag(asset.tagNumber))
+      .filter(Boolean)
+  );
   return duplicateAssetTagIndexes(tags, heldTags);
+}
+
+function sourceKey(formId, rowIndex) {
+  return `${formId}:${rowIndex}`;
+}
+
+async function pendingReturnReferences(connection, excludeFormId = null) {
+  const [forms] = await connection.execute(
+    `SELECT id, JSON_EXTRACT(form_data, '$.propertyRecords') AS property_records
+     FROM user_forms WHERE template_key = ? AND status = 'PENDING'`,
+    [RETURNS_TEMPLATE_KEY]
+  );
+  const reserved = new Set();
+  forms.forEach((form) => {
+    if (String(form.id) === String(excludeFormId ?? '')) return;
+    propertyRows(form).forEach((row) => {
+      const formId = Number(row?.sourceFormId);
+      const rowIndex = Number(row?.sourceRowIndex);
+      if (
+        Number.isSafeInteger(formId) &&
+        formId > 0 &&
+        Number.isSafeInteger(rowIndex) &&
+        rowIndex >= 0
+      )
+        reserved.add(sourceKey(formId, rowIndex));
+    });
+  });
+  return reserved;
+}
+
+async function getMyReturnableAssets(req, excludeFormId = null) {
+  const user = await requirePerm(req, 'forms.self');
+  const employee = await getAccountEmployee(user.email);
+  if (!employee)
+    throw httpError(
+      'A unique employee record must be linked to this account.',
+      403
+    );
+  let excludedId = null;
+  if (
+    excludeFormId !== null &&
+    excludeFormId !== undefined &&
+    excludeFormId !== ''
+  ) {
+    excludedId = Number(excludeFormId);
+    if (!Number.isSafeInteger(excludedId) || excludedId < 1)
+      throw httpError('Choose a valid Returns form.', 400);
+    const [[form]] = await pool.execute(
+      `SELECT f.id, f.template_key, f.status, f.review_stage,
+         f.head_reviewer_email, f.secondary_head_reviewer_email,
+         JSON_EXTRACT(f.form_data, '$._workflow.policy') AS workflow_policy,
+         JSON_EXTRACT(f.form_data, '$._workflow.submitterRole') AS submitter_role,
+         EXISTS (SELECT 1 FROM hr_tasks t WHERE t.resource_type = 'FORM'
+           AND t.resource_id = f.id AND t.owner_email IS NOT NULL) AS task_taken
+       FROM user_forms f WHERE f.id = ? AND LOWER(f.user_email) = LOWER(?)`,
+      [excludedId, user.email]
+    );
+    if (!form || form.template_key !== RETURNS_TEMPLATE_KEY)
+      throw httpError('This Returns form cannot be edited.', 404);
+    form.form_data = {
+      _workflow: {
+        policy: parseJson(form.workflow_policy),
+        submitterRole: parseJson(form.submitter_role)
+      }
+    };
+    if (!canEditForm(user.role, form))
+      throw httpError('This Returns form can no longer be edited.', 409);
+  }
+  const groups = await loadInventoryProjection(pool);
+  const group = groups.find(
+    (item) => item.employee.recordId === employee.record_id
+  );
+  const reserved = await pendingReturnReferences(pool, excludedId);
+  return (group?.currentAssets || []).map((asset) => ({
+    formId: Number(asset.formId),
+    rowIndex: asset.rowIndex,
+    particulars: asset.particulars,
+    quantity: asset.quantity,
+    tagNumber: asset.tagNumber,
+    dateIssued: asset.dateIssued,
+    sourceControlNo: asset.controlNo,
+    available: !reserved.has(sourceKey(asset.formId, asset.rowIndex))
+  }));
+}
+
+async function prepareReturnAssets(
+  connection,
+  employeeRecordId,
+  references,
+  excludeFormId = null
+) {
+  if (
+    !Array.isArray(references) ||
+    !references.length ||
+    references.length > 100
+  )
+    throw httpError('Select between 1 and 100 assets to return.', 400);
+  const groups = await loadInventoryProjection(connection);
+  const group = groups.find(
+    (item) => item.employee.recordId === String(employeeRecordId)
+  );
+  const current = new Map(
+    (group?.currentAssets || []).map((asset) => [
+      sourceKey(asset.formId, asset.rowIndex),
+      asset
+    ])
+  );
+  const reserved = await pendingReturnReferences(connection, excludeFormId);
+  const seen = new Set();
+  return references.map((reference) => {
+    const formId = Number(reference?.formId);
+    const rowIndex = Number(reference?.rowIndex);
+    const key = sourceKey(formId, rowIndex);
+    const asset = current.get(key);
+    if (
+      !Number.isSafeInteger(formId) ||
+      formId < 1 ||
+      !Number.isSafeInteger(rowIndex) ||
+      rowIndex < 0 ||
+      seen.has(key) ||
+      !asset ||
+      reserved.has(key)
+    )
+      throw httpError(
+        'One or more selected assets are no longer available to return. Reload the list and try again.',
+        409
+      );
+    seen.add(key);
+    return {
+      sourceFormId: formId,
+      sourceRowIndex: rowIndex,
+      sourceControlNo: asset.controlNo,
+      particulars: asset.particulars,
+      quantity: asset.quantity,
+      tagNumber: asset.tagNumber,
+      dateIssued: asset.dateIssued,
+      returnRemarks: reference.returnRemarks || ''
+    };
+  });
+}
+
+async function assertReturnAssetsAvailable(connection, formData, formId) {
+  const rows = propertyRows({ form_data: formData });
+  const references = rows.map((row) => ({
+    formId: row?.sourceFormId,
+    rowIndex: row?.sourceRowIndex
+  }));
+  await prepareReturnAssets(
+    connection,
+    formData?._assetEmployeeId,
+    references,
+    formId
+  );
 }
 
 async function checkAccountabilityTags(req, rows) {
@@ -228,9 +451,8 @@ async function assertAccountabilityTagsAvailable(
 
 async function listEmployeeAssets(req) {
   await requireEmployeeAccess(req, 'emp.read');
-  const forms = await loadApprovedRecords(pool);
-  const employees = await loadEmployees(pool);
-  return projectAssets(employees, forms).map((group) => ({
+  const groups = await loadInventoryProjection(pool);
+  return groups.map((group) => ({
     no: group.employee.no,
     recordId: group.employee.recordId,
     name: group.employee.name,
@@ -248,9 +470,7 @@ async function getEmployeeAssets(req, recordId) {
     /[\u0000-\u001f\u007f]/.test(recordId)
   )
     throw httpError('Choose a valid employee record.', 400);
-  const forms = await loadApprovedRecords(pool);
-  const employees = await loadEmployees(pool);
-  const group = projectAssets(employees, forms).find(
+  const group = (await loadInventoryProjection(pool)).find(
     (item) => item.employee.recordId === recordId
   );
   if (!group)
@@ -270,9 +490,9 @@ async function getEmployeeAssets(req, recordId) {
               COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.submitterRole')), applicant.role) AS submitter_role
        FROM user_forms f LEFT JOIN user_roles applicant ON applicant.email = f.user_email
        LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by
-       WHERE f.id IN (${placeholders}) AND f.template_key = ? AND f.status = 'APPROVED'
+       WHERE f.id IN (${placeholders}) AND f.template_key IN (?, ?) AND f.status = 'APPROVED'
        ORDER BY f.submitted_at, f.id`,
-      [...batch, TEMPLATE_KEY]
+      [...batch, TEMPLATE_KEY, RETURNS_TEMPLATE_KEY]
     );
     approvedForms.push(
       ...rows.map((form) => ({
@@ -292,9 +512,13 @@ async function getEmployeeAssets(req, recordId) {
 
 module.exports = {
   TEMPLATE_KEY,
+  RETURNS_TEMPLATE_KEY,
   acquireAssetTagLock,
   assertAccountabilityTagsAvailable,
+  assertReturnAssetsAvailable,
+  prepareReturnAssets,
   checkAccountabilityTags,
+  getMyReturnableAssets,
   listEmployeeAssets,
   getEmployeeAssets,
   projectAssets,
