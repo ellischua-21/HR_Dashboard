@@ -16,7 +16,10 @@ window.createEmployeeSearch = function createEmployeeSearch({
   search,
   onSelect = () => {},
   onClear = () => {},
-  details = (employee) => [employee.employeeNo, employee.department],
+  details = (employee) => [
+    AppUI.employeeId(employee.employeeNo),
+    employee.department
+  ],
   getOwner = () => '',
   delay = 250,
   minLength = 2

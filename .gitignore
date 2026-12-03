@@ -1,5 +1,8 @@
 node_modules/
 tests/
+!tests/
+tests/*
+!tests/EmployeeIdMigration.test.js
 docs/
 .env
 /server/.local-backups/

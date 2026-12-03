@@ -6,7 +6,9 @@
       data-report-card
     >
       <h3 data-report-heading></h3>
-      <section class="incident-case-section incident-detail-panel incident-report-core-section">
+      <section
+        class="incident-case-section incident-detail-panel incident-report-core-section"
+      >
         <h3>I. Employee Information</h3>
         <div class="fgrid">
           <div class="incident-search-field">
@@ -46,12 +48,22 @@
               hidden
             ></div>
           </div>
-          <label>Position<input data-field="concernedPosition" readonly /></label>
-          <label>Department<input data-field="concernedDepartment" readonly /></label>
-          <label>Immediate Supervisor<input data-field="concernedSupervisor" readonly /></label>
+          <label
+            >Position<input data-field="concernedPosition" readonly
+          /></label>
+          <label
+            >Department<input data-field="concernedDepartment" readonly
+          /></label>
+          <label
+            >Immediate Supervisor<input
+              data-field="concernedSupervisor"
+              readonly
+          /></label>
         </div>
       </section>
-      <section class="incident-case-section incident-detail-panel incident-report-core-section">
+      <section
+        class="incident-case-section incident-detail-panel incident-report-core-section"
+      >
         <h3>II. Details Of The Alleged Incident</h3>
         <div class="incident-when-grid">
           <label>Date<input data-field="date" type="date" required /></label>
@@ -192,7 +204,7 @@
         </select></label
       >
       <div class="actions">
-        <button type="submit">Apply filters</button
+        <button type="submit">Apply</button
         ><button id="ir-history-clear" type="button" class="ghost">
           Clear
         </button>
@@ -232,10 +244,10 @@
       <div id="ir-review-categories" class="actions incident-review-tabs"></div>
       <label class="incident-review-search"
         >Search:<input
-        id="ir-review-search"
-        type="search"
-        placeholder="IR Number or Employee"
-        maxlength="191"
+          id="ir-review-search"
+          type="search"
+          placeholder="IR Number or Employee"
+          maxlength="191"
       /></label>
     </div>
     <div id="ir-review-list" class="incident-review-list"></div>
@@ -283,7 +295,7 @@
             hidden
           ></div>
         </div>
-        <button type="submit">View records</button>
+        <button type="submit">View</button>
         <button id="ir-violation-own" type="button" class="ghost">
           My records
         </button>
@@ -329,11 +341,9 @@
           <tbody id="ir-coc-matrix-editor"></tbody>
         </table>
       </div>
-      <button id="ir-coc-matrix-add" type="button" class="ghost">
-        Add matrix row
-      </button>
+      <button id="ir-coc-matrix-add" type="button" class="ghost">Add</button>
       <div class="actions">
-        <button id="ir-coc-save" type="submit">Save changes</button>
+        <button id="ir-coc-save" type="submit">Save</button>
       </div>
     </form>
   </section>

@@ -7,6 +7,7 @@ const {
 } = require('../config/EmployeeSchema');
 const { pool, getLists } = require('../db/database');
 const { requirePerm } = require('../middleware/Auth');
+const { normalizeEmployeeId } = require('../utils/Validation');
 
 const {
   manilaDate: todayInManila,
@@ -34,6 +35,7 @@ function withCalc(employee, asOf = todayInManila()) {
 
 function normalizeEmployee(row) {
   const result = { ...row };
+  result.emp_no = normalizeEmployeeId(result.emp_no);
   EMP_FIELDS.forEach((field) => {
     const key = field[0];
     if (result[key] === null || result[key] === undefined) result[key] = '';

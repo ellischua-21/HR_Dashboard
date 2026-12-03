@@ -8,11 +8,13 @@ const {
 } = require('../db/database');
 const { requireEmployeeAccess } = require('../middleware/Auth');
 const { logAudit } = require('./AuditService');
-const { validateEmployee } = require('../utils/Validation');
+const { validateEmployee, employeeIdKey } = require('../utils/Validation');
 const { cleanEmployee, dbValue } = require('../utils/EmployeeData');
 const { httpError } = require('../utils/HttpError');
 const { normalizeEmail } = require('../utils/EmployeeIdentity');
-const { acquireEmployeeIdentityLock } = require('../utils/EmployeeIdentityLock');
+const {
+  acquireEmployeeIdentityLock
+} = require('../utils/EmployeeIdentityLock');
 const { DUPLICATE_EMAIL } = require('./EmployeeEmailService');
 
 async function importEmployees(req, records, commit) {
@@ -29,14 +31,14 @@ async function importEmployees(req, records, commit) {
       'SELECT emp_no FROM employees WHERE emp_no IS NOT NULL FOR UPDATE'
     );
     const existing = new Set(
-      existingRows.map((row) => String(row.emp_no).toLowerCase())
+      existingRows.map((row) => employeeIdKey(row.emp_no))
     );
     const seen = new Set();
     const [emailRows] = await connection.execute(
       'SELECT personal_email FROM employees WHERE personal_email IS NOT NULL'
     );
     const existingEmails = new Set(
-      emailRows.map(row => normalizeEmail(row.personal_email)).filter(Boolean)
+      emailRows.map((row) => normalizeEmail(row.personal_email)).filter(Boolean)
     );
     const seenEmails = new Set();
     const good = [];
@@ -69,15 +71,15 @@ async function importEmployees(req, records, commit) {
         }
       });
       const rowErrors = validateEmployee(clean, lists);
-      const employeeNumber = clean.emp_no.toLowerCase();
+      const employeeNumber = employeeIdKey(clean.emp_no);
       const email = normalizeEmail(clean.personal_email);
       if (email && existingEmails.has(email)) rowErrors.push(DUPLICATE_EMAIL);
       if (email && seenEmails.has(email))
         rowErrors.push('Duplicate Primary Email in file.');
       if (employeeNumber && existing.has(employeeNumber))
-        rowErrors.push('Employee Number already exists');
+        rowErrors.push('EmployeeID already exists');
       if (employeeNumber && seen.has(employeeNumber))
-        rowErrors.push('Duplicate Employee Number in file');
+        rowErrors.push('Duplicate EmployeeID in file');
       if (rowErrors.length)
         errors.push({ row: record._line || index + 2, errors: rowErrors });
       else {

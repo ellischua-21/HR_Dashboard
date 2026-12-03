@@ -38,12 +38,7 @@ const LISTS = {
     'Cotimart Guiguinto'
   ],
   Position_List: ['Staff', 'Supervisor', 'Manager'],
-  Employee_Rank_List: [
-    'Rank and File',
-    'Manager',
-    'Supervisor',
-    'Director'
-  ],
+  Employee_Rank_List: ['Rank and File', 'Manager', 'Supervisor', 'Director'],
   Employment_Status_List: [
     'Regular',
     'Probationary',
@@ -72,7 +67,7 @@ const EMP_FIELDS = [
   ['record_id', 'Record ID', 'text', 'C'],
   ['seq_no', 'No.', 'number', 'C'],
   ['name', 'Name of Employee', 'text', 'C'],
-  ['emp_no', 'Employee Number', 'text', 'U'],
+  ['emp_no', 'EmployeeID', 'text', 'U'],
   ['company', 'Company Name', 'list', 'R', 'Company_List'],
   ['location', 'Work Location', 'list', 'R', 'Location_List'],
   ['position', 'Current Position', 'text', 'R'],

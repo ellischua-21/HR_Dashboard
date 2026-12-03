@@ -9,7 +9,11 @@ const { pool, getLists, nextSequence, quote } = require('../db/database');
 const { requireEmployeeAccess, requirePerm } = require('../middleware/Auth');
 const { httpError } = require('../utils/HttpError');
 const { logAudit } = require('./AuditService');
-const { sanitize, validateEmployee } = require('../utils/Validation');
+const {
+  sanitize,
+  validateEmployee,
+  normalizeEmployeeId
+} = require('../utils/Validation');
 const { withCalc, normalizeEmployee } = require('./DashboardService');
 const {
   createEmployeeAccountRequest,
@@ -30,6 +34,11 @@ async function listEmployees(req, params = {}) {
   await requireEmployeeAccess(req, 'emp.read');
   if (params.archive !== undefined && typeof params.archive !== 'boolean')
     throw httpError('Choose a valid employee list.', 400);
+  if (
+    params.needsEmployeeId !== undefined &&
+    typeof params.needsEmployeeId !== 'boolean'
+  )
+    throw httpError('Choose a valid EmployeeID filter.', 400);
   const {
     page,
     pageSize: size,
@@ -45,6 +54,15 @@ async function listEmployees(req, params = {}) {
       : "record_status <> 'Archived'"
   ];
   const values = [];
+  if (params.needsEmployeeId) {
+    const [[cutover]] = await pool.execute(
+      'SELECT setting_value FROM system_settings WHERE setting_key = ?',
+      ['HIKCONNECT_EMPLOYEE_ID_CUTOVER']
+    );
+    if (!cutover?.setting_value)
+      throw httpError('EmployeeID conversion is not complete yet.', 409);
+    conditions.push("(emp_no IS NULL OR TRIM(emp_no) = '')");
+  }
   ['company', 'department', 'location', 'rank', 'status'].forEach((key) => {
     if (params[key]) {
       conditions.push(`BINARY ${quote(key)} = BINARY ?`);
@@ -54,10 +72,12 @@ async function listEmployees(req, params = {}) {
   const search = sanitize(params.search).toLowerCase();
   if (search) {
     conditions.push(
-      "(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(emp_no) LIKE ? ESCAPE '!')"
+      "(LOWER(name) LIKE ? ESCAPE '!' OR REPLACE(LOWER(emp_no), '-', '') LIKE ? ESCAPE '!')"
     );
     const term = '%' + search.replace(/[!%_]/g, '!$&') + '%';
-    values.push(term, term);
+    const idTerm =
+      '%' + normalizeEmployeeId(search).replace(/[!%_]/g, '!$&') + '%';
+    values.push(term, idTerm);
   }
   const where = conditions.join(' AND ');
   const [[count]] = await pool.execute(
@@ -106,10 +126,12 @@ async function getEmployee(req, recordId) {
     recordId,
     'Employee profile viewed'
   );
-  return {
+  const detail = {
     ...withCalc(employee),
     accountAccess: await getEmployeeAccountAccess(employee)
   };
+  if (!['HR', 'ADMIN'].includes(user.role)) delete detail.legacy_emp_no;
+  return detail;
 }
 
 async function getFormOptions(req) {
@@ -208,12 +230,12 @@ async function saveEmployee(req, data = {}) {
     await connection.beginTransaction();
     if (clean.emp_no) {
       const [duplicates] = await connection.execute(
-        'SELECT record_id FROM employees WHERE emp_no = ? AND record_id <> ? LIMIT 1',
+        "SELECT record_id FROM employees WHERE REPLACE(TRIM(emp_no), '-', '') = ? AND record_id <> ? LIMIT 1",
         [clean.emp_no, data.record_id || '']
       );
       if (duplicates.length) {
         await connection.rollback();
-        return { ok: false, errors: ['Employee Number already exists'] };
+        return { ok: false, errors: ['EmployeeID already exists'] };
       }
     }
 
@@ -343,7 +365,7 @@ async function saveEmployee(req, data = {}) {
   } catch (error) {
     if (unlock) await connection.rollback();
     if (error.code === 'ER_DUP_ENTRY')
-      return { ok: false, errors: ['Employee Number already exists'] };
+      return { ok: false, errors: ['EmployeeID already exists'] };
     throw error;
   } finally {
     await unlock?.();
@@ -453,12 +475,12 @@ async function restoreEmployee(req, recordId) {
     }
     if (employee.emp_no) {
       const [duplicates] = await connection.execute(
-        'SELECT record_id FROM employees WHERE emp_no = ? AND record_id <> ? LIMIT 1',
-        [employee.emp_no, recordId]
+        "SELECT record_id FROM employees WHERE REPLACE(TRIM(emp_no), '-', '') = ? AND record_id <> ? LIMIT 1",
+        [normalizeEmployeeId(employee.emp_no), recordId]
       );
       if (duplicates.length)
         throw httpError(
-          'Another employee record uses this Employee Number. Resolve the duplicate before restoring.',
+          'Another employee record uses this EmployeeID. Resolve the duplicate before restoring.',
           409
         );
     }

@@ -94,7 +94,7 @@ function appendIncidentParticipantList(parent, type, participants) {
         'li',
         '',
         person.employeeId
-          ? `${person.name} (Employee ID: ${person.employeeId})`
+          ? `${person.name} (EmployeeID: ${person.employeeId})`
           : person.name
       );
       list.appendChild(item);
@@ -126,7 +126,7 @@ function renderIncidentSignature(parent, incident, role, title) {
 }
 
 function renderIncidentReport(body, incident) {
-  const print = incidentElement('button', 'ghost', 'Print / Save IR as PDF');
+  const print = incidentElement('button', 'ghost', 'Print');
   print.type = 'button';
   print.addEventListener('click', () => {
     try {
@@ -145,7 +145,7 @@ function renderIncidentReport(body, incident) {
   ]);
   appendIncidentFieldGroup(parties, 'Reported Employee Details', [
     ['Employee Being Reported', incident.reportedEmployeeName],
-    ['Employee ID', incident.reportedEmployeeId],
+    ['EmployeeID', incident.reportedEmployeeId],
     ['Employee Department', incident.reportedEmployeeDepartment],
     ['Employee Position', incident.reportedEmployeePosition],
     [

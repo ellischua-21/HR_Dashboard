@@ -1,6 +1,6 @@
 # HR Dashboard User Guide
 
-Updated: 11/06/2026
+Updated: 12/03/2026
 
 ## Contents
 
@@ -42,12 +42,12 @@ You can return to it using the first item in the menu.
 - **Daily Attendance** shows your Time In, AM Out/In, Lunch Out/In, PM Out/In,
   and Time Out. Use the arrows to change day or choose a date from the calendar.
   The selected day's status appears above the time entries. **Refresh** sits beside
-  **Time Logs**; the weekday appears directly above **Time In**. A small italic
+  **View** opens Time Logs; the weekday appears directly above **Time In**. A small italic
   disclaimer at the bottom explains that schedule-specific status flags are still
   being refined. A dash means no time is available.
-  Unique first-and-last-name matches load automatically even when scanner IDs differ
-  from employee numbers. If HR confirmation is requested, ask HR to link the record.
-- Select **Time Logs** at the top of Daily Attendance to see each scan, its device name,
+  Personal attendance matches the employee's current EmployeeID after the one-time
+  conversion. Ask HR to review a missing or conflicting ID.
+- Select **View** at the top of Daily Attendance to see each scan, its device name,
   and device serial number. Click outside that box or press Escape to close it.
 
 Your dashboard displays only your own profile and attendance. HR and ADMIN keep
@@ -98,7 +98,7 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 
 ### Signatures and confirmations
 
-All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. After drawing, select **Use signature** to lock it; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
+All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. After drawing, select **Accept** to lock it; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
 
 ### Notification marks
 
@@ -116,7 +116,7 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 2. Check your automatically filled employee details.
 3. Complete the remaining fields. Dates intended to record today's date are filled automatically.
 4. Tick the confirmation and any form-specific acknowledgment boxes.
-5. Check the automatically filled signature, if present, and select **Submit for review**. You can clear it to sign differently for this document.
+5. Check the automatically filled signature, if present, and select **Submit**. You can select **Clear** to sign differently for this document.
 6. Open **Forms → My Submissions** to check the saved request and serial number.
 
 | Form                               | What to enter                                                                                                            |
@@ -129,7 +129,7 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 | Time In/Out Record                 | Daily time and break records.                                                                              
 
 For Time In/Out, Time-In/Out Correction, and Company Property Accountability,
-use **Add row** or **Delete row** beside the table. Deleting a populated row asks
+use **Add** or **Delete** beside the table. Deleting a populated row asks
 for confirmation; at least one row remains.
 
 Paid Sick Leave and Vacation Leave allowances require **Regular** employment
@@ -178,8 +178,8 @@ serial number or details.
 
 1. Open **Forms → Review Requests**.
 2. Use status, form type, search, and submission-date filters to find the request.
-3. Select **View form** and read the request.
-   HR must select **Take Task** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them, their own assigned forms, and Head HR executive forms assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
+3. Select **View** and read the request.
+   HR must select **Take** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them, their own assigned forms, and Head HR executive forms assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
    reviewer has taken it, their name is shown and you can still view the form.
 4. Select **Sign** when a signature is required, or **Approve** when it is not. Officer or Head approval normally forwards the request to HR.
 5. To reject a request, select **Reject** and enter the reason.
@@ -195,8 +195,8 @@ details in the approval or rejection window. Select **Refresh** to reload the qu
 2. Search for the employee or use the available company, department, and status
    filters.
 3. Open the employee's record to view their profile.
-4. Select **Edit**, make the changes, then select **Review and save**.
-5. Check the preview and select **Save employee**.
+4. Select **Edit**, make the changes, then select **Next**.
+5. Check the preview and select **Save**.
 
 Authorized accounts can also export the employee list using its export button.
 
@@ -216,7 +216,7 @@ an account that was already disabled.
 ### Register an employee and request account access
 
 1. Open **Employees → Employee Registration**.
-2. Complete the employee details. Employee Number and Primary Email are optional;
+2. Complete the employee details. EmployeeID and Primary Email are optional;
    leave it blank to save a record without a login account. Secondary Email and
    Corporate Email do not create accounts.
 3. If Primary Email is entered, select the correct **Reports To** suggestion:
@@ -225,7 +225,7 @@ an account that was already disabled.
    Reports To can be recorded as optional text.
 4. **Account access request** stays visible and can be filled in any order. Choose USER,
    OFFICER, HEAD, or HR, then enter and confirm the initial password.
-5. Select **Review and save**, check the preview, and save.
+5. Select **Next**, check the preview, and select **Save**.
 6. If HR saved the account, ask ADMIN to approve it in **Manage Accounts → Account Requests**. Accounts saved by ADMIN are ready immediately; assigned reviewers must already be active.
 
 USER needs an Officer or ADMIN. OFFICER needs another Officer, Head, or ADMIN. HEAD needs another Head or ADMIN.
@@ -235,7 +235,7 @@ again. Both assigned reviewers see it in their review queue and inbox. Approve a
 pending reviewer accounts before approving the employee account request.
 
 In Manage Accounts, open the USER, OFFICER, or HEAD role tab and choose the first reviewer and optional second reviewer in the
-Assignment column, then select Save Changes. New submissions capture these
+Assignment column, then select Save. New submissions capture these
 assignments; forms already submitted keep their original reviewers. Imported
 Reports To text does not automatically assign reviewer accounts.
 
@@ -248,17 +248,25 @@ Reports To text does not automatically assign reviewer accounts.
 5. Correct the spreadsheet where necessary, then import the valid records.
 6. Check the **number of employees imported** in the result.
 
-Employee Number is optional in registration and import. Leave it blank if no
-number was supplied; you may also skip mapping that column. The record still
-gets its own internal ID. Supplied employee numbers must be unique. Do not use
-shared placeholders such as N/A or 0 for missing numbers. Personal attendance
-matching and forms that require Employee Number need the real number later.
-Rows without both Employee Number and Primary Email have no reliable import
-duplicate identifier; review them before importing the same file again.
+EmployeeID is optional in registration and import. Leave it blank if no verified
+Hik-Connect ID is available; you may also skip mapping that column. The record
+still gets its own internal ID. Supplied EmployeeIDs must be unique. Do not use
+shared placeholders such as N/A or 0 for missing values. Forms that require
+EmployeeID need a verified value; personal attendance is unavailable until the
+one-time conversion is complete and the employee has an ID. Rows without both
+EmployeeID and Primary Email have no reliable import duplicate identifier;
+review them before importing the same file again.
+
+Text IDs retain leading zeros and punctuation. The importer preserves a formatted
+numeric cell's displayed value when its format provides one; it never guesses
+zeros that a spreadsheet has already removed. Store EmployeeIDs as text to avoid
+spreadsheet conversion. Employee Number remains an accepted spreadsheet heading;
+values mapped to that column are imported as EmployeeIDs for new records. Existing
+records require the one-time conversion described in the README.
 
 During import, a cell containing only `-` (with optional surrounding spaces) is
 treated as blank before validation and stored as NULL for an optional field.
-Required fields still need real values. Hyphens inside names, employee numbers,
+Required fields still need real values. Hyphens inside names, EmployeeIDs,
 phone numbers, and other text are preserved. Leaving a cell empty works too.
 
 Primary Email is the login/account-linking address. Secondary Email is optional
@@ -286,16 +294,15 @@ accounts appear in the same list, grouped by department.
 
 1. Select a date, or use **Previous day** and **Next day**.
 2. Enter an employee name, choose a **Department**, or open **Status** and check one or more conditions. Multiple checked statuses must all match; clear the selection to show all records.
-3. Select **Apply filters**.
+3. Select **Apply**.
 4. Select **Refresh** to request the latest records.
 5. Use **Previous page** and **Next page** for additional records.
 
-HR/Admin can use **Link employee** below a scanner ID to confirm or correct its
-employee link. Search for the employee and check their No., employee number, and
-department before confirming. This saved link controls personal-dashboard access;
-it does not edit scanner punches. Duplicate names remain hidden from personal
-dashboards until HR confirms the correct record. A renamed scanner identity needs
-confirmation again.
+The attendance table shows EmployeeID as supplied by Hik-Connect. Personal
+attendance matches the signed-in employee by exact EmployeeID after conversion;
+it does not use employee names or manual links. If an ID is missing or provider
+identity details conflict, contact HR to review the employee record. A blank ID
+does not count as an absence.
 
 To request a correction to attendance times, use the appropriate time form
 or contact HR. Scanner-account connections are managed by the system administrator.
@@ -314,7 +321,7 @@ or contact HR. Scanner-account connections are managed by the system administrat
 
 All accounts use the same circle tracker: **IR Filed > Under HEAD Review > NTE Issued > Under HR Review > Closed**.
 The tracker shows the active review stage; the header uses the selected report's actual IR/NTE number. HEAD review begins after filing, and HR review begins when an explanation is submitted. A case can contain several Incident Reports,
-with a separate IR number and outcome for each report added with **File Another**.
+with a separate IR number and outcome for each report added with **Add**.
 The employee concerned, reported employee, involved people and witnesses listed
 in one report share that report's IR number; adding people does not create reports. Use **Related
 Incident Reports** in Track to switch between the reports you may access. The
@@ -329,7 +336,7 @@ case reaches Closed only after every report in that case has been closed.
    One reviewer may cover several departments. The **Heads** department
    has two ADMIN reviewer slots.
 3. Select any active ADMIN as the **Management Approver**.
-4. Select the existing **Save Changes** button. Leaving the page without saving
+4. Select **Save**. Leaving the page without saving
    discards your edits.
 
 Department assignments route reports filed by supervisors in those departments.
@@ -344,7 +351,7 @@ corresponding HEAD account is available.
 Reports against HEAD accounts enter a shared queue for the two ADMIN reviewers
 assigned to **Heads**. The same applies when a HEAD files against USER in their own
 department. The filer, reported employee, and witnesses cannot take that review.
-An eligible ADMIN selects **Take HEAD Review Task**; once one takes it, the other
+   An eligible ADMIN selects **Take**; once one takes it, the other
 ADMIN can still view the case but cannot take it. An assigned ADMIN may review
 incidents and use the HR Performance Dashboard. An ADMIN without a HEAD assignment
 cannot file or take HEAD review tasks, but may approve a case if selected as its
@@ -365,11 +372,11 @@ evaluation task.
 4. Use **Add Witness** for witnesses. Witnesses are listed within the IR;
    they are not automatically treated as reported employees.
 5. Attach supporting files where needed.
-6. To create a separate report in the same filing session, select **File Another**.
+6. To create a separate report in the same filing session, select **Add**.
    Shared incident details are copied for review and editing. Each report card
    receives its own IR number and outcome. Everyone listed within that card shares
    its number; selecting concerned, involved or witness accounts adds no extra IR.
-7. Select **File Reports** and confirm.
+7. Select **Submit** and confirm.
 
 The involved employees and reviewing HEAD are notified. The former employee,
 Officer/Head, and HR signatures on the initial IR are no longer required.
@@ -383,33 +390,33 @@ HEAD and ADMIN see their assigned review cases, plus eligible shared-queue items
 
 For each IR, the assigned HEAD can:
 
-- **Request More Evidence** from the filing Officer, with a written request.
+- Select **Open** in the Request More Evidence editor to write a request to the filing Officer.
   The Officer receives a notification and a response form with attachments.
   HEAD must wait for the response before another request, NTE issuance, or closure.
-- **Prepare Notice To Explain**, completing Sections III, IV, and VI. The notice
-  retains Sections I and II from the IR and includes Section V's explanation
-  directive. Save a draft or check the issuing HEAD signature and **Issue NTE**.
-- **Close For Documentation**, recording the closure reason. This does not add a
-  confirmed violation. Other reports in the same case remain independent.
+- Select **Open** in the Notice To Explain editor to complete Sections III, IV,
+  and VI. The notice retains Sections I and II from the IR and includes Section V's
+  explanation directive. Use **Save** for a draft or **Issue** to issue the signed notice.
+- Select **Open** in the closure editor, then **Close** to record a closure reason.
+  This does not add a confirmed violation. Other reports in the same case remain independent.
 
 ### Employee: acknowledge and explain
 
 1. Open the case from **Inbox** or **Incident Management > Track**.
-2. Read the issued NTE and permitted evidence. **View Document** provides a
-   formatted copy and the browser's **Print / Save As PDF** option.
+2. Read the issued NTE and permitted evidence. Select **View** for the formatted
+   document, then **Print** to print or save it as PDF.
 3. The response deadline starts **immediately when HEAD issues the NTE** and is
    five calendar days after the issuance date, including weekends and holidays.
    Track shows the countdown; signing does not start or reset it.
 4. The explanation field and acknowledgment signature are available immediately. Complete
-   Section VII and attach supporting documents. **Save Draft** works before
+   Section VII and attach supporting documents. **Save** works before
    signing; drafts do not record receipt or move the case to HR.
 5. Draw the **Employee Acknowledgment Of Receipt** once and select
-   **Submit Explanation**. Confirming records receipt and the explanation
+   **Submit**. Confirming records receipt and the explanation
    together. Receipt confirms delivery, not admission of the allegation. An
    existing receipt is reused without a second signature pad. The submitted statement and signature are
    preserved and cannot be overwritten.
 
-An employee can **Request An Extension** while an explanation is outstanding.
+An employee can open the extension request form while an explanation is outstanding.
 HR can approve the requested days, choose a different number of additional
 calendar days, or reject the request. Only the owning HR can schedule and complete
 an administrative hearing; the employee response has no hearing-request option.
@@ -427,10 +434,10 @@ to an issued NTE or an extension request does not start HR evaluation or its clo
 The reviewing HR must not be the filer, reported employee, or another participant
 in the incident.
 
-1. Open the case and select **Take Task** after the employee has submitted the
+1. Open the case and select **Take** after the employee has submitted the
    explanation. Another HR may view it, but only its owner may process it.
 2. Read the IR, NTE, employee explanation, and supporting records.
-3. If necessary, **Request Information From Employees**. Select the involved
+3. If necessary, select **Open** in the Request Information editor. Select the involved
    employees and write a separate request for each. HR must wait for all responses.
    Each recipient can submit one response per request and must then wait for
    further instructions.
@@ -480,9 +487,9 @@ Open **Incident Management > Code of Conduct**. The left panel contains the
 corrective-action matrix; the right panel contains finalized violations.
 Pending allegations and unsubstantiated findings are not confirmed violations.
 USER, OFFICER, and HEAD see their own history. HR and ADMIN can search an
-employee, select a suggestion, and choose **View Records**.
+employee, select a suggestion, and choose **View**.
 
-HR can edit matrix rows, use **Add Matrix Row**, and select **Save Changes**.
+HR can edit matrix rows, use **Add**, and select **Save**.
 The matrix used for a recommendation is preserved with that case, so later
 matrix changes do not rewrite previously approved findings.
 
@@ -503,7 +510,7 @@ Approval enables the requested account to sign in. Approve a pending reviewer be
 
 1. Open **Manage Accounts → Accounts**. The page heading is **Manage Accounts**.
 2. Find the USER, OFFICER, or HEAD account and change its assignment.
-3. Select **Save Changes** button.
+3. Select **Save**.
 
 For an older pending HR form that still points to Head HR, ADMIN can use
 **Assign/Reassign Review Task** to select an eligible HR account from the
@@ -516,7 +523,7 @@ does not silently rewrite their previous submissions.
 
 1. In the HR section, switch **Head HR** on for the selected HR account.
 2. Only one HR account can be selected at a time.
-3. Select **Save Changes**.
+3. Select **Save**.
 
 When the Head HR changes, legacy pending forms using the old Head HR as a fallback
 are transferred to the replacement. Explicit reporting assignments and new Head HR
@@ -530,7 +537,7 @@ eligible replacement.
 
 1. Enter your current password.
 2. Enter a different new password with **12–128 characters**.
-3. Enter the same new password again and select **Update Password**.
+3. Enter the same new password again and select **Save**.
 
 ## 10. View HR performance
 
@@ -538,7 +545,7 @@ eligible replacement.
 
 Only HR accounts are included in the performance figures. ADMIN can view performance and assign or reassign permitted tasks, but cannot take HR tasks, process the HR stage of forms, or edit the COC matrix. ADMIN can sign or reject the first stage of USER/OFFICER/HEAD forms explicitly assigned to them. Department HEAD duties and Management approvals performed by ADMIN are separate from HR performance.
 
-1. Choose a date range, reviewer, and request type, then select **Apply Filters**.
+1. Choose a date range, reviewer, and request type, then select **Apply**.
 2. Use the overview cards and charts to compare completed form reviews, reviewed
    incident reports, workload, and review times. Approvals and rejections both count
    as completed form reviews. **Incidents Reviewed** counts distinct incident
@@ -554,7 +561,7 @@ Only HR accounts are included in the performance figures. ADMIN can view perform
 4. In **Review Tasks**, use **View** to open a form or incident. **History** shows
    who took or handled the task, changes of reviewer, and recorded pauses.
 5. Select **Assign** or **Reassign**, choose an authorized reviewer, enter a
-   reason, and select **Save Changes**. Previous reviewers keep their recorded
+   reason, and select **Save**. Previous reviewers keep their recorded
    time in the history. Only the current owner can process the task.
 6. **Incident Task Assignments** lists which HR took or was assigned each incident,
    the most recent assignment date within the selected dates, and whether they
@@ -618,7 +625,7 @@ the action you selected, and the error message. Never include your password.
    button. The name is saved immediately and appears in employee dropdowns.
 3. Under **Department Heads**, select a Head for each department. The existing
    HEAD/ADMIN eligibility rules apply; the Heads group uses ADMIN reviewers.
-4. Retain or choose the **Management Approver**, then select **Save Changes**
+4. Retain or choose the **Management Approver**, then select **Save**
    to save department Heads and the approver.
 
 USER, OFFICER, HEAD, HR, and ADMINS each have a role tab showing one account

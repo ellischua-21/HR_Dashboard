@@ -110,6 +110,7 @@ function tableEditor(k, json) {
     });
     const td = el('td'),
       x = el('button', 'Remove', 'ghost');
+    x.setAttribute('aria-label', `Remove ${T.title} row`);
     x.type = 'button';
     x.onclick = () => {
       tr.remove();
@@ -125,7 +126,8 @@ function tableEditor(k, json) {
     rows = JSON.parse(json || '[]');
   } catch (e) {}
   rows.forEach(add);
-  const ab = el('button', 'Add row', 'ghost');
+  const ab = el('button', 'Add', 'ghost');
+  ab.setAttribute('aria-label', `Add ${T.title} row`);
   ab.type = 'button';
   ab.onclick = () => add();
   upd();
@@ -166,6 +168,7 @@ async function ensureMeta() {
 
 function formatReportValue(value, type, key) {
   if (key === 'record_status' && value === 'Active') return 'Not Archived';
+  if (key === 'emp_no') return AppUI.employeeId(value);
   if (type === 'json' && TABLES[key]) {
     try {
       const rows =
@@ -260,7 +263,13 @@ async function showEmployeeDetails(
 }
 
 function employeeDetailsRecord(employee) {
-  const fields = META.reportFields;
+  const fields = [...META.reportFields];
+  if (employee.legacy_emp_no && ['ADMIN', 'HR'].includes(session?.role))
+    fields.push({
+      key: 'legacy_emp_no',
+      label: 'Legacy Employee ID',
+      type: 'text'
+    });
   return {
     report: {
       columns: fields.map((field) => field.label),
@@ -341,6 +350,10 @@ const empFilters = () => {
   });
   return f;
 };
+const employeeListFilters = () => ({
+  ...empFilters(),
+  ...($('e_needs_empid').value === 'needs' ? { needsEmployeeId: true } : {})
+});
 async function loadEmployees() {
   await ensureMeta();
   const columns = META.reportFields;
@@ -353,7 +366,7 @@ async function loadEmployees() {
         sortKey: EQ.sortKey,
         sortDir: EQ.sortDir
       },
-      empFilters()
+      employeeListFilters()
     )
   );
   const h = $('e_head');
@@ -429,7 +442,7 @@ async function loadArchivedEmployees() {
   result.rows.forEach((employee) => {
     const row = el('tr');
     [
-      employee.emp_no,
+      AppUI.employeeId(employee.emp_no),
       employee.name,
       employee.company,
       employee.department
@@ -456,7 +469,7 @@ $('e_go').onclick = guard(async () => {
 $('e_search').onkeydown = (e) => {
   if (e.key === 'Enter') $('e_go').onclick();
 };
-['company', 'department', 'status'].forEach(
+['company', 'department', 'status', 'needs_empid'].forEach(
   (k) => ($('e_' + k).onchange = $('e_go').onclick)
 );
 $('e_add').onclick = () => {
@@ -651,13 +664,19 @@ VIEWS.register = guard(async () => {
       }
       inp.id = 'ff_' + k;
       inp.required = Boolean(f.required);
+      if (k === 'emp_no') inp.maxLength = 191;
       if (k === 'personal_email') {
         inp.placeholder = 'Leave blank for a record without a login account';
         inp.addEventListener('input', updateRegistrationAccountAccess);
       }
       if (k === 'birthday') inp.max = DateUtils.manilaDate();
       if (rec && rec[k] !== undefined)
-        inp.value = f.readOnly ? DateUtils.formatField(rec[k], f.type) : rec[k];
+        inp.value =
+          k === 'emp_no'
+            ? AppUI.employeeId(rec[k])
+            : f.readOnly
+              ? DateUtils.formatField(rec[k], f.type)
+              : rec[k];
       if (k === 'record_status' && !rec) inp.value = 'Active';
       if (k === 'reports_to') {
         inp.type = 'search';
@@ -1035,7 +1054,11 @@ $('i_file').onchange = guard(async (e) => {
     });
     if (version !== importVersion) return;
     if (rows.length < 2) throw new Error('The file has no data rows.');
-    IMP = { head: rows[0].map(String), data: rows.slice(1) };
+    IMP = {
+      head: rows[0].map(String),
+      data: rows.slice(1),
+      sheet: wb.Sheets[wb.SheetNames[0]]
+    };
   } catch (error) {
     if (version !== importVersion) return;
     throw error;
@@ -1076,7 +1099,11 @@ $('i_file').onchange = guard(async (e) => {
       const o = el('option', f.label + suffix);
       o.value = f.key;
       o.disabled = !writable;
-      if (norm(f.label) === norm(h) || norm(f.key) === norm(h)) {
+      if (
+        norm(f.label) === norm(h) ||
+        norm(f.key) === norm(h) ||
+        (f.key === 'emp_no' && norm(h) === 'employeenumber')
+      ) {
         o.selected = true;
         s.disabled = !writable;
       }
@@ -1121,6 +1148,16 @@ function buildRecords() {
     Object.keys(map).forEach((c) => {
       const f = fld(map[c]);
       let v = r[c];
+      if (f.key === 'emp_no' && typeof v === 'number') {
+        const cell =
+          IMP.sheet?.[XLSX.utils.encode_cell({ r: n + 1, c: Number(c) })];
+        if (
+          Number.isSafeInteger(cell?.v) &&
+          /^0+(?:[- ]0+)*$/.test(cell.z || '') &&
+          cell.w
+        )
+          v = cell.w;
+      }
       if (f.type === 'date') v = isoDate(v);
       o[map[c]] = v === undefined || v === null ? '' : String(v);
     });

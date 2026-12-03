@@ -22,6 +22,8 @@ function applyApplicantIdentity(input, fieldName) {
   if (!formBeingEdited) {
     if (fieldName === 'name') {
       input.value = employeeProfile.name || session.full_name || session.email;
+    } else if (fieldName === 'employeeNo') {
+      input.value = AppUI.employeeId(employeeProfile.emp_no);
     } else {
       input.value = employeeProfile[profileKey] || '';
     }
@@ -196,7 +198,7 @@ function buildLeaveSheet(data, metadata = {}) {
     data.name || session.full_name || session.email,
     'wide'
   );
-  appendFormField(identity, 'EMPLOYEE NUMBER', data.employeeNo);
+  appendFormField(identity, 'EMPLOYEEID', data.employeeNo);
   appendFormField(identity, 'POSITION', data.position);
   appendFormField(identity, 'DEPARTMENT', data.department);
   sheet.appendChild(identity);
@@ -448,12 +450,13 @@ function renderMyForms() {
     const view = document.createElement('button');
     view.type = 'button';
     view.className = 'ghost';
-    view.textContent = 'View form';
+    view.textContent = 'View';
+    view.setAttribute('aria-label', `View form ${form.control_no}`);
     view.onclick = () => showFormContents(form);
     const print = document.createElement('button');
     print.type = 'button';
     print.className = 'ghost';
-    print.textContent = 'Print / Save PDF';
+    print.textContent = 'Print';
     print.onclick = () => printSavedForm(form);
     actions.append(view);
     if (canEditSubmittedForm(form)) {
@@ -491,7 +494,8 @@ function buildFormCatalog() {
     actions.className = 'actions';
     const open = document.createElement('button');
     open.type = 'button';
-    open.textContent = 'Fill out form';
+    open.textContent = 'Open';
+    open.setAttribute('aria-label', `Open ${template.title} form`);
     open.onclick = () =>
       template.key === 'leave-2026'
         ? openLeaveForm()
@@ -601,7 +605,8 @@ function createTimeRecordEditor(field, formData) {
   addButton = document.createElement('button');
   addButton.type = 'button';
   addButton.className = 'ghost';
-  addButton.textContent = 'Add row';
+  addButton.textContent = 'Add';
+  addButton.setAttribute('aria-label', 'Add time record row');
   addButton.onclick = () => {
     if (tbody.rows.length >= 100) return;
     addRecord();
@@ -609,7 +614,7 @@ function createTimeRecordEditor(field, formData) {
   deleteButton = document.createElement('button');
   deleteButton.type = 'button';
   deleteButton.className = 'ghost';
-  deleteButton.textContent = 'Delete row';
+  deleteButton.textContent = 'Delete';
   deleteButton.setAttribute('aria-label', 'Delete the last row');
   deleteButton.title = 'Deletes the last row';
   deleteButton.onclick = async () => {
@@ -735,8 +740,9 @@ function openTemplateForm(template, existingForm = null) {
       )
     ) {
       input.value =
-        employeeProfile[field.name === 'employeeNo' ? 'emp_no' : field.name] ||
-        '';
+        field.name === 'employeeNo'
+          ? AppUI.employeeId(employeeProfile.emp_no)
+          : employeeProfile[field.name] || '';
     } else if (field.name === 'name') {
       input.value = session.full_name || session.email;
     }
@@ -762,9 +768,7 @@ function openTemplateForm(template, existingForm = null) {
     label.append(input, text);
     fields.appendChild(label);
   });
-  $('user-template-submit').textContent = existingForm
-    ? 'Save changes'
-    : 'Submit for review';
+  $('user-template-submit').textContent = existingForm ? 'Save' : 'Submit';
   $('user-template-dialog').showModal();
   loadDialogSignature(templateSignaturePad, $('user-template-dialog'));
 }
@@ -849,15 +853,13 @@ function openLeaveForm(existingForm = null) {
   formBeingEdited = existingForm;
   form.elements.name.value =
     employeeProfile.name || session.full_name || session.email;
-  form.elements.employeeNo.value = employeeProfile.emp_no || '';
+  form.elements.employeeNo.value = AppUI.employeeId(employeeProfile.emp_no);
   form.elements.position.value = employeeProfile.position || '';
   form.elements.department.value = employeeProfile.department || '';
   $('leave-form-title').textContent = existingForm
     ? 'Edit Leave Application'
     : 'Leave Application';
-  $('leave-form-submit').textContent = existingForm
-    ? 'Save changes'
-    : 'Submit for review';
+  $('leave-form-submit').textContent = existingForm ? 'Save' : 'Submit';
   $('leave-form').elements.otherLeaveType.required = false;
   if (existingForm) {
     const data = existingForm.form_data;
@@ -1190,7 +1192,8 @@ function reviewRow(form) {
   const view = document.createElement('button');
   view.type = 'button';
   view.className = 'ghost';
-  view.textContent = 'View form';
+  view.textContent = 'View';
+  view.setAttribute('aria-label', `View form ${form.control_no}`);
   view.onclick = () => showFormContents(form);
   actions.appendChild(view);
   const activeTemplate = formTemplate(form.template_key);
@@ -1220,14 +1223,7 @@ function reviewRow(form) {
     ['APPROVED', 'REJECTED'].forEach((decision) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent =
-        decision === 'APPROVED' && policy === 'HR_HEAD_EXECUTIVE'
-          ? 'Executive Approval'
-          : decision === 'APPROVED'
-            ? noReviewerSignature
-              ? 'Approve'
-              : 'Sign'
-            : 'Reject';
+      button.textContent = decision === 'APPROVED' ? 'Approve' : 'Reject';
       if (decision === 'REJECTED') button.className = 'ghost';
       button.onclick = async () => {
         if (decision === 'REJECTED') {
@@ -1356,7 +1352,7 @@ function openHeadSignature(form) {
           ? 'Officer signature'
           : 'Head signature';
   $('head-signature-form').querySelector('[type="submit"]').textContent =
-    executiveApproval ? 'Approve' : 'Sign';
+    'Approve';
   $('head-signature-dialog').showModal();
   loadDialogSignature(headSignaturePad, $('head-signature-dialog'));
 }
@@ -1697,7 +1693,8 @@ async function loadPendingAnnouncementsPopup() {
           : `${notification.caseNumber}: ${notification.subject} — ${notification.reportedEmployeeName}`;
     const open = document.createElement('button');
     open.type = 'button';
-    open.textContent = 'Open Incident Report';
+    open.textContent = 'Open';
+    open.setAttribute('aria-label', 'Open Incident Report');
     open.onclick = async () => {
       open.disabled = true;
       try {
@@ -1738,7 +1735,8 @@ async function loadPendingAnnouncementsPopup() {
             : `${reminder.caseNumber}: 0 calendar days remaining. Deadline: ${DateUtils.formatDate(reminder.deadlineDate)}.`;
     const open = document.createElement('button');
     open.type = 'button';
-    open.textContent = 'Open case in Track';
+    open.textContent = 'Open';
+    open.setAttribute('aria-label', 'Open case in Track');
     open.onclick = async () => {
       $('staff-announcements-dialog').close();
       await window.openIncidentRoute(reminder.incidentId, 'incident-track');

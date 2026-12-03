@@ -95,7 +95,7 @@
     canvas.height = 120;
     canvas.setAttribute('aria-label', title);
     label.dataset.requiredLabel = '';
-    const clear = node('button', 'Clear Signature', 'ghost');
+    const clear = node('button', 'Clear', 'ghost');
     clear.type = 'button';
     box.append(label, canvas, clear);
     parent.appendChild(box);
@@ -129,7 +129,7 @@
     body.hidden = true;
     const toggle = button(
       wrap,
-      title,
+      'Open',
       () => {
         body.hidden = !body.hidden;
         if (!body.hidden && !body.childElementCount) build(body);
@@ -138,10 +138,16 @@
     );
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', body.id);
+    toggle.setAttribute('aria-label', `Open ${title}`);
     const original = toggle.onclick;
     toggle.onclick = async () => {
       await original();
       toggle.setAttribute('aria-expanded', String(!body.hidden));
+      toggle.textContent = body.hidden ? 'Open' : 'Close';
+      toggle.setAttribute(
+        'aria-label',
+        `${body.hidden ? 'Open' : 'Close'} ${title}`
+      );
     };
     wrap.appendChild(body);
     parent.appendChild(wrap);
@@ -195,7 +201,7 @@
       confirmMessage &&
       !(await appConfirm(confirmMessage, {
         title: 'Confirm Action',
-        confirmText: 'Proceed',
+        confirmText: 'Confirm',
         danger: action === 'CLOSE'
       }))
     )
@@ -237,7 +243,7 @@
       search: (query) => api('searchIncidentEmployees', query, 'reported'),
       getOwner: () => session.email,
       details: (employee) => [
-        employee.employeeNo,
+        AppUI.employeeId(employee.employeeNo),
         employee.department,
         employee.position
       ],
@@ -261,7 +267,7 @@
       return;
     }
     let records = [];
-    const f = form(root, 'File Reports', async () => {
+    const f = form(root, 'Submit', async () => {
       const reports = [];
       for (const record of records) reports.push(await record.value());
       if (
@@ -274,7 +280,7 @@
               reports.length === 1
                 ? 'File Incident Report'
                 : 'File Incident Reports',
-            confirmText: 'File'
+            confirmText: 'Submit'
           }
         ))
       )
@@ -399,7 +405,7 @@
       const actions = card.querySelector('[data-report-actions]');
       button(
         actions,
-        'File Another',
+        'Add',
         () => {
           if (records.length >= 10)
             throw new Error('File no more than 10 reports in a session.');
@@ -409,7 +415,7 @@
       );
       button(
         actions,
-        'Remove Report',
+        'Remove',
         () => {
           if (records.length === 1)
             throw new Error('Keep at least one report.');
@@ -477,7 +483,7 @@
         request.recipientEmail.toLowerCase() === session.email.toLowerCase()
       ) {
         let statement, files;
-        const f = form(card, 'Submit Response', async () =>
+        const f = form(card, 'Submit', async () =>
           commit(
             incident,
             'RESPOND',
@@ -533,7 +539,7 @@
                 name: w.name
               }))
             ];
-        const f = form(body, 'Send Requests', async () => {
+        const f = form(body, 'Submit', async () => {
           const requests = fields
             .filter((item) => item.check.checked)
             .map((item) => ({ email: item.email, text: item.text.value }));
@@ -578,7 +584,7 @@
   function nteEditor(root, incident, reload) {
     editor(root, 'Prepare Notice To Explain', (body) => {
       const saved = incident.nte || {},
-        f = form(body, 'Issue NTE', async () =>
+        f = form(body, 'Issue', async () =>
           commit(
             incident,
             'ISSUE_NTE',
@@ -657,7 +663,7 @@
       const actions = f.finish();
       button(
         actions,
-        'Save Draft',
+        'Save',
         async () => commit(incident, 'SAVE_NTE', await value(), reload),
         true
       );
@@ -878,7 +884,7 @@
       )
     );
     let statement, files, sign;
-    const f = form(panel, 'Submit Explanation', async () =>
+    const f = form(panel, 'Submit', async () =>
       commit(
         incident,
         'SUBMIT_EXPLANATION',
@@ -905,13 +911,13 @@
     const actions = f.finish();
     button(
       actions,
-      'Save Draft',
+      'Save',
       async () => commit(incident, 'SAVE_EXPLANATION', await value(), reload),
       true
     );
     editor(panel, 'Request An Extension', (body) => {
       let days, reason;
-      const extension = form(body, 'Send Extension Request', async () =>
+      const extension = form(body, 'Submit', async () =>
         commit(
           incident,
           'REQUEST_EXTENSION',
@@ -958,7 +964,7 @@
         request.status === 'PENDING'
       ) {
         let days, reason;
-        const f = form(card, 'Approve Extension', async () =>
+        const f = form(card, 'Approve', async () =>
           commit(
             incident,
             'REVIEW_EXTENSION',
@@ -1007,7 +1013,7 @@
     if (incident.hearingStatus === 'SCHEDULED') {
       const panel = section(root, 'Hearing Completion');
       let remarks;
-      const f = form(panel, 'Mark Hearing Completed', async () =>
+      const f = form(panel, 'Complete', async () =>
         commit(
           incident,
           'HEARING',
@@ -1032,7 +1038,7 @@
     if (incident.phase === 'HR') {
       editor(root, 'Schedule Hearing', (body) => {
         let details;
-        const f = form(body, 'Schedule And Notify', async () =>
+        const f = form(body, 'Schedule', async () =>
           commit(
             incident,
             'HEARING',
@@ -1053,7 +1059,7 @@
       editor(root, 'Review NTE And Recommend Action', (body) => {
         const saved = incident.hrReview || {};
         let finding, severity, findings, remarks, manager;
-        const f = form(body, 'Send For Management Approval', async () =>
+        const f = form(body, 'Submit', async () =>
           commit(
             incident,
             'SEND_APPROVAL',
@@ -1168,7 +1174,7 @@
         const actions = f.finish();
         button(
           actions,
-          'Save Draft',
+          'Save',
           () => commit(incident, 'SAVE_REVIEW', value(), reload),
           true
         );
@@ -1178,7 +1184,7 @@
     if (incident.phase === 'FINAL_ACTION') {
       const actions = node('div', undefined, 'actions');
       root.appendChild(actions);
-      button(actions, 'Issue Approved Final Decision', () =>
+      button(actions, 'Issue', () =>
         commit(
           incident,
           'ISSUE_DECISION',
@@ -1189,7 +1195,7 @@
       );
       button(
         actions,
-        'Revise Evaluation',
+        'Revise',
         () =>
           commit(
             incident,
@@ -1209,7 +1215,7 @@
       incident.phase === 'HEAD' ? 'Close For Documentation' : 'Close Case',
       (body) => {
         let reason;
-        const f = form(body, 'Close Case', async () =>
+        const f = form(body, 'Close', async () =>
           commit(
             incident,
             'CLOSE',
@@ -1247,7 +1253,7 @@
     group.appendChild(documentActions);
     button(
       documentActions,
-      'View Document',
+      'View',
       () => {
         const preview = window.open('', '_blank');
         if (!preview) throw new Error('Allow popups to view the document.');
@@ -1256,7 +1262,7 @@
         preview.document
           .write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeIncidentHtml(incident.caseNumber)}</title><style>
         @page{size:letter;margin:18mm}body{font:14px Arial,sans-serif;color:#252525;line-height:1.5;max-width:820px;margin:24px auto;padding:0 16px}h1{font-size:22px;text-align:center}h3{font-size:15px;margin-top:22px;border-bottom:1px solid #777;padding-bottom:6px}.workflow-details{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}.workflow-details>div{min-width:0;break-inside:avoid}.workflow-field-wide{grid-column:1/-1}.incident-case-text{white-space:pre-wrap}dt{font-weight:700;font-size:12px}dd{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.workflow-signed{display:inline-grid;gap:5px;width:45%;vertical-align:top;margin:16px 2% 0 0}.workflow-signed img{width:240px;max-width:100%;height:70px;object-fit:contain;object-position:center bottom}.workflow-signed time{font-size:12px}section{break-inside:auto}a{overflow-wrap:anywhere}@media print{button{display:none}body{margin:0;padding:0}}@media(max-width:600px){.workflow-details{grid-template-columns:1fr}}
-      </style></head><body><button onclick="window.print()">Print / Save As PDF</button><h1>${incident.nteIssuedAt ? 'Notice To Explain' : 'Incident Report'}</h1><p><strong>IR / NTE Reference:</strong> ${escapeIncidentHtml(incident.caseNumber)}</p>${copy.innerHTML}</body></html>`);
+      </style></head><body><button onclick="window.print()">Print</button><h1>${incident.nteIssuedAt ? 'Notice To Explain' : 'Incident Report'}</h1><p><strong>IR / NTE Reference:</strong> ${escapeIncidentHtml(incident.caseNumber)}</p>${copy.innerHTML}</body></html>`);
         preview.document.close();
       },
       true
@@ -1289,9 +1295,7 @@
     extensions(root, incident, reload);
     if (incident.status !== 'CLOSED') {
       if (incident.rights.poolReviewer)
-        button(root, 'Take HEAD Review Task', () =>
-          commit(incident, 'TAKE_HEAD', {}, reload)
-        );
+        button(root, 'Take', () => commit(incident, 'TAKE_HEAD', {}, reload));
       if (incident.rights.head && incident.phase === 'HEAD') {
         const waiting = incident.informationRequests.some(
           (r) => r.status === 'PENDING'
@@ -1311,7 +1315,7 @@
       if (incident.rights.manager && incident.phase === 'MANAGEMENT') {
         const panel = section(root, 'Management Approval');
         let remarks;
-        const f = form(panel, 'Approve Recommendation', async () =>
+        const f = form(panel, 'Approve', async () =>
           commit(
             incident,
             'MANAGEMENT',
@@ -1324,7 +1328,7 @@
         const actions = f.finish();
         button(
           actions,
-          'Return To HR',
+          'Return',
           () => {
             if (!remarks.value.trim())
               throw new Error(

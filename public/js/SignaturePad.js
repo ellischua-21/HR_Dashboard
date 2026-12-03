@@ -80,7 +80,7 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
     const acceptButton = document.createElement('button');
     acceptButton.type = 'button';
     acceptButton.className = 'ghost';
-    acceptButton.textContent = 'Use signature';
+    acceptButton.textContent = 'Accept';
     const status = document.createElement('span');
     status.className = 'note';
     status.setAttribute('aria-live', 'polite');
@@ -91,7 +91,7 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
       acceptButton.disabled = !state.hasSignature || state.locked;
       status.textContent = state.locked
         ? 'Clear to change signature.'
-        : 'Draw your signature, then select Use signature.';
+        : 'Draw your signature, then select Accept.';
     };
   }
   clear();

@@ -29,3 +29,11 @@ single-line height.
 Compact multi-choice filters can use a native `<details>` menu with labeled
 checkboxes. Keep selected values while dates or other filters change, support
 Escape and outside dismissal, and leave filtering until the existing Apply action.
+
+Action buttons use short labels for their function: **Submit**, **Next**,
+**Previous**, **Save**, **Approve**, **Reject**, **View**, **Open**, **Print**,
+**Add**, **Delete**, **Clear**, and similar basic verbs. Keep the surrounding
+heading, confirmation, and accessible name specific enough to identify the target
+and consequence. Approval policy and signature headings retain their full business
+terms, including **Executive Approval**. Signature pads distinguish **Accept**
+from **Save** and **Clear**.

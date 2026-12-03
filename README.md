@@ -20,12 +20,12 @@ notifications, and account management.
 - `public/index.html` is the application shell. `public/js/ui-loader.js` loads view fragments and controllers in dependency order, using one asset version.
 - `public/views/` contains page markup; `public/js/` contains page controllers; `public/css/Styles.css` contains the shared design system.
 - `public/css/Theme.css` applies the shared visual theme across roles. It owns surface colors, accents, borders, shadows, and interaction states. Keep table dimensions, frozen-column offsets, cell alignment, scroll heights, form field order, and popup geometry in `Styles.css` and the existing views. Table color variables keep frozen and unfrozen cells consistent without changing their layout. Printable documents retain their existing formatting; incident progress retains its circular markers and state labels.
-- `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Daily attendance reuses the HR attendance calculation and cache, matching unique registered first and last names across scanner accounts, with persistent HR/Admin-confirmed links for duplicate names or scanner identities. Scanner numbers may differ from HRIS employee numbers.
+- `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. After the one-time conversion, personal attendance matches the authenticated employee's current EmployeeID exactly; incomplete conversion, missing IDs, and conflicting provider identities remain unavailable for review.
 - `public/js/UI.js`, `AppConfirm.js`, `EmployeeSearch.js`, and `SignaturePad.js` provide reusable browser behavior. `Main.js` owns navigation, route setup, session initialization, and page action guards.
 - Saved signing images are self-managed from **My Signature** and stored on the signed-in account in `user_roles`; signing pads fetch only that account's image and keep it in page memory. Document signatures remain snapshots of the image used when each document was submitted.
 - `public/js/incident-management/Workflow.js` renders current filing and section-based actions using shared controls. `IncidentManagement.js` connects pages and supplies legacy document rendering; `Notice.js`, `Evaluation.js`, and `Investigation.js` retain read-only historical content. Track, Review, History, and Code of Conduct have separate controllers.
 - Review supplies analytics, filters, and the case list. View buttons and inbox links select the case in Track for every role. Shared renderers provide the authorized actions and documents; History opens completed cases as read-only archives.
-- `CodeOfConduct.js` owns the matrix, its configuration editor, and violation history. HR/ADMIN can search employee records; other roles see their own history. Authorized HR accounts edit the matrix and save changes directly. Captured historical policy references remain available.
+- `CodeOfConduct.js` owns the matrix, its configuration editor, and violation history. HR/ADMIN can search employee records; other roles see their own history. Authorized HR accounts edit the matrix and select Save. Captured historical policy references remain available.
 - `shared/` contains browser/API form templates, status/edit rules, and Manila date/working-day calculations. New shared browser files must be added to the Apache allowlist and the asset loader.
 - `server/server.js` wires API methods and evidence routes. `server/config/` defines employee fields and permissions, `server/middleware/Auth.js` enforces authentication and permissions, and `server/services/` owns domain workflows.
 - `server/services/incident-management/` contains workflow services, section permissions, role-specific queues, case tracking, legacy timeline visibility, notification writers, matrix rules, and input validation. `IncidentWorkflowService.js` is the public facade; `IncidentService.js` is read-only legacy support.
@@ -132,7 +132,7 @@ The searchable Reports To field offers active or pending OFFICER/HEAD/ADMIN acco
 
 ADMIN accounts may optionally report to one or two other ADMIN accounts. Set or clear these assignments during registration, employee editing, or **Manage Accounts → ADMINS**. Self-assignment and non-ADMIN heads are blocked; an optional second head needs a primary head first.
 
-HR accounts may optionally have one or two other HR/ADMIN accounts in Reports To. Registration, employee editing, and **Manage Accounts → HR** support these assignments. HR form requests follow these saved reviewers. An assigned HR reviewer or designated Head HR may Take Task and give one final approval/rejection. Only the task owner may decide; no second Head HR approval is needed. Without a saved primary reviewer, the designated Head HR remains the fallback. A job title such as HR Supervisor is not a separate role.
+HR accounts may optionally have one or two other HR/ADMIN accounts in Reports To. Registration, employee editing, and **Manage Accounts → HR** support these assignments. HR form requests follow these saved reviewers. An assigned HR reviewer or designated Head HR may select Take and give one final approval/rejection. Only the task owner may decide; no second Head HR approval is needed. Without a saved primary reviewer, the designated Head HR remains the fallback. A job title such as HR Supervisor is not a separate role.
 
 The Employee Master List and HR master report default to No. ascending. The
 employee list has a separate screen-only account-status strip, outside its data
@@ -154,9 +154,9 @@ USER, OFFICER and HEAD sign in to a personal dashboard, review submission status
 A USER form goes to its assigned Officer or ADMIN; an OFFICER form goes to another assigned Officer, Head, or ADMIN; a HEAD form goes to another assigned Head or ADMIN. The assigned reviewer can sign and forward it to HR or reject it with a reason. ADMINs can also submit forms: a linked Reports To ADMIN signs and forwards the request to HR, while an ADMIN without a linked reviewer goes directly to HR. Forms submitted by HR go to their saved HR/ADMIN reviewers. An assigned HR reviewer gives final approval; assigned ADMIN can only forward to HR. A Head HR's own forms go to the linked Reports To reviewer for final Executive Approval, with no later HR review. Head HR forms show only Employee Signature and Executive Approval; ADMIN forms show Employee Signature and HR Approval when sent directly to HR, or all three signatures when assigned review is required. All reviewers use one **Manage Forms** tab; the API limits each account to the forms and review actions allowed by its role and the form's saved reviewer and stage. Other form signature requirements follow their templates; all rejections require a reason. Form lists are ordered by submission date/time, newest first, and can be filtered by status and form type. Users can view their submitted forms, including signatures and approver names.
 
 Time In/Out, Time-In/Out Correction, and Company Property Accountability forms let
-the user add or delete rows; deleting a populated row requires confirmation and
+the user select Add or Delete; deleting a populated row requires confirmation and
 each form keeps at least one row. Signature pads lock after a saved signature loads
-or the user selects **Use signature**; **Clear** unlocks the pad. Archived employees
+or the user selects **Accept**; **Clear** unlocks the pad. Archived employees
 appear in **Employees → Employee Archive** and cannot sign in or continue using an
 existing session. Restoring returns the record to the master list without changing
 the linked account's active/disabled setting.
@@ -238,7 +238,7 @@ For manual account provisioning, bootstrap or recovery administrators can use `n
   Reported employees retain issued documents and their own explanation attachments.
   Current-workflow HEAD and Management assignments keep their existing rules.
 - Configure department HEAD/ADMIN reviewers and a Management approver in Manage
-  Accounts using its existing Save Changes button. Startup seeds the supplied
+  Accounts using its existing Save button. Startup seeds the supplied
   department defaults only when matching active accounts exist; missing HEAD accounts
   stay unassigned. HR and Human Resources employee department labels route to ADMIN 2.
   The Heads department supports two ADMIN reviewers, who alone can
@@ -364,7 +364,7 @@ department review assignments retain their existing routing.
 
 Manage Accounts shows USER, OFFICER, HEAD, HR and ADMINS as role tabs, with
 one full-width list visible at a time. Switching tabs preserves staged reviewer
-and Head HR assignments until Save Changes is selected.
+and Head HR assignments until Save is selected.
 
 Organization Settings lets ADMIN add a Company Name, Work Location or Department.
 Add saves the name immediately through the ADMIN-only `addEmployeeLookupValue`
@@ -374,26 +374,55 @@ remain available after restart. Registration and master-list options refresh;
 report and dashboard filter options refresh within the current browser too.
 
 Department Heads and the Management Approver are configured in this tab through
-the existing incident configuration service and Save Changes. Departments include
+the existing incident configuration service and Save. Departments include
 configured choices plus existing employee/assignment departments for compatibility.
 The Heads group retains its two ADMIN reviewer slots and existing case routing.
 Adding a department preserves unsaved department Head and Management Approver
 selections. Historical case assignments are unchanged.
 
-### Employee records without employee numbers
+### EmployeeID and the one-time conversion
 
-Employee Number is optional in registration, editing, and import. Blank or omitted
-values are stored as SQL NULL; each record still receives its internal record ID
-and sequence number. Supplied numbers retain the existing unique constraint and
-duplicate checks. Import no longer requires an Employee Number mapping. Primary
-Email identity and account linking remain unchanged. Personal attendance and
-form templates that require an employee number still need a real number later.
-Rows missing both Employee Number and Primary Email cannot be reliably detected
-as duplicates on a repeated import. Sales is included in department choices.
-Import converts a standalone `-` to blank before cleaning and validation, so it
-does not become a shared employee number or an invalid optional email/date/number.
-Required fields remain required. Embedded hyphens are preserved, and empty/null
-spreadsheet date cells remain blank during browser conversion.
+EmployeeID is the Hik-Connect person code stored as text in the existing `emp_no`
+field. Leading zeros and meaningful characters are preserved; IDs are trimmed at
+their edges and must be unique. EmployeeID remains optional for records without a
+verified value. Primary Email, internal employee record IDs, credentials, and
+account links are unchanged. The legacy Employee Number import heading remains
+an alias for the EmployeeID column, but importing that old column does not convert
+existing records.
+
+Prepare a private, read-only conversion preview with a configured Hik-Connect
+connection and an active ADMIN actor:
+
+```powershell
+node scripts/MigrateEmployeeIds.js --database DB_NAME --actor ADMIN_EMAIL --from YYYY-MM-DD --to YYYY-MM-DD
+```
+
+The range is limited to 31 days. Review the private JSON artifact in
+`server/.local-backups/`: only strict one-to-one matches are proposed; absent,
+ambiguous, archived, or conflicting employees stay unresolved. After reviewing
+the target IDs and unresolved list, apply that exact preview with its approval
+hash and the same target/date arguments:
+
+```powershell
+node scripts/MigrateEmployeeIds.js --database DB_NAME --actor ADMIN_EMAIL --from YYYY-MM-DD --to YYYY-MM-DD --apply server/.local-backups/PREVIEW.json --approval-hash HASH
+```
+
+Application preserves the old value in
+the private `legacy_emp_no` field, clears unresolved current IDs, audits every
+employee change, and records a one-time cutover marker in one transaction. Do not
+run apply until the reviewed preview and database backup are ready. Ordinary
+startup does not convert IDs.
+
+After cutover, HR/ADMIN can use **Needs EmployeeID review** in the employee list
+and edit a verified ID through the existing employee editor. Attendance no longer
+uses name matching or manual employee links; personal attendance is unavailable
+until cutover and when an employee has no current EmployeeID. A blank ID is not an
+absence. Old signed forms and historical records are not rewritten. EmployeeID
+imports retain text and formatted spreadsheet values when available; do not
+reconstruct zeros that a spreadsheet has already removed. Rows missing both
+EmployeeID and Primary Email still have no reliable repeated-import duplicate
+identifier. Sales remains included in department choices. Import converts a
+standalone `-` to blank before cleaning; embedded hyphens remain unchanged.
 
 ### Account edits and optional FTE
 

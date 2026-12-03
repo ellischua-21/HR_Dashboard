@@ -431,7 +431,8 @@ function renderInbox() {
         item.reviewPermission,
         true
       ];
-      const view = el('button', `View in ${formsTitle}`);
+      const view = el('button', 'View');
+      view.setAttribute('aria-label', `View form request in ${formsTitle}`);
       view.type = 'button';
       view.onclick = guard(async () => {
         go(target);
@@ -446,7 +447,8 @@ function renderInbox() {
       });
       card.appendChild(view);
     } else if (item.type === 'INCIDENT') {
-      const view = el('button', 'Open Incident Report');
+      const view = el('button', 'Open');
+      view.setAttribute('aria-label', 'Open Incident Report');
       view.type = 'button';
       view.onclick = () =>
         window.openIncidentRoute(

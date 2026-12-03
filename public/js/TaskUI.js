@@ -56,7 +56,8 @@
     panel.appendChild(details);
     const actions = el('div', undefined, 'actions');
     if (session.role === 'HR' && task.canTake) {
-      const take = el('button', 'Take Task');
+      const take = el('button', 'Take');
+      take.setAttribute('aria-label', `Take task ${task.title || ''}`.trim());
       take.type = 'button';
       take.onclick = async () => {
         take.disabled = true;
@@ -117,7 +118,7 @@
     reason.rows = 3;
     reasonLabel.appendChild(reason);
     const actions = el('div', undefined, 'actions'),
-      save = el('button', 'Save Changes'),
+      save = el('button', 'Save'),
       cancel = el('button', 'Cancel', 'ghost');
     save.type = 'submit';
     cancel.type = 'button';

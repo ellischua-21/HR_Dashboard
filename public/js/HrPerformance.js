@@ -253,7 +253,11 @@
       view.type = 'button';
       view.onclick = () =>
         openTask(task).catch((error) => AppErrors.show(error.message));
-      const log = el('button', 'History', 'ghost');
+      const log = el('button', 'View', 'ghost');
+      log.setAttribute(
+        'aria-label',
+        `View history for ${task.title || 'task'}`
+      );
       log.type = 'button';
       log.onclick = () =>
         history(task).catch((error) => AppErrors.show(error.message));
@@ -291,7 +295,8 @@
             : 'Current Owner'
           : 'Transferred'
       ].forEach((value) => cell(row, value));
-      const view = el('button', 'View Case', 'ghost');
+      const view = el('button', 'View', 'ghost');
+      view.setAttribute('aria-label', `View case ${entry.caseNumber}`);
       view.type = 'button';
       view.onclick = () =>
         window.openIncidentRoute(entry.incidentId, 'incident-track');

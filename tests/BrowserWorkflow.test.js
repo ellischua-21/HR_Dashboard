@@ -5,15 +5,29 @@ const { createBrowser } = require('./helpers/Browser');
 test('HR leave and generic document renderers show exactly Employee Signature and HR Approval on repeated rendering', () => {
   const browser = createBrowser();
   browser.loadDashboard();
-  browser.evaluate("session = { role: 'HR', email: 'employee@example.invalid', perms: [] }");
-  const metadata = { submitterRole: 'HR', status: 'APPROVED', hrSignature: 'data:image/png;base64,iVBORw0KGgo=', submittedAt: '2026-12-01' };
+  browser.evaluate(
+    "session = { role: 'HR', email: 'employee@example.invalid', perms: [] }"
+  );
+  const metadata = {
+    submitterRole: 'HR',
+    status: 'APPROVED',
+    hrSignature: 'data:image/png;base64,iVBORw0KGgo=',
+    submittedAt: '2026-12-01'
+  };
   for (let i = 0; i < 2; i++) {
-    const generic = browser.context.buildGenericFormSheet({}, metadata, { title: 'Test', fields: [], hrSignatureRequired: false });
+    const generic = browser.context.buildGenericFormSheet({}, metadata, {
+      title: 'Test',
+      fields: [],
+      hrSignatureRequired: false
+    });
     const leave = browser.context.buildLeaveSheet({}, metadata);
     for (const sheet of [generic, leave]) {
       const fields = sheet.querySelectorAll('.leave-sheet-signature');
       assert.equal(fields.length, 2);
-      assert.equal(fields[0].querySelector('small').textContent, 'Employee Signature');
+      assert.equal(
+        fields[0].querySelector('small').textContent,
+        'Employee Signature'
+      );
       assert.equal(fields[1].querySelector('small').textContent, 'HR Approval');
       assert.ok(!sheet.textContent.includes('Head HR Signature'));
     }
@@ -23,65 +37,135 @@ test('HR leave and generic document renderers show exactly Employee Signature an
 test('assigned HR approval opens the HR signature dialog and nonowners get no approval actions', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
-  browser.evaluate("session = { role: 'HR', email: 'lead@example.invalid', is_hr_head: false, perms: ['forms.review'] }");
-  browser.context.fetch = async () => ({ ok: true, json: async () => ({ signature: null }) });
-  const form = { id: 1, control_no: 'TEST-1', template_key: 'authority-to-deduct',
-    user_email: 'report@example.invalid', submitter_role: 'HR', review_stage: 'HEAD', status: 'PENDING',
-    head_reviewer_email: 'lead@example.invalid', form_data: {}, task: { isMine: true } };
+  browser.evaluate(
+    "session = { role: 'HR', email: 'lead@example.invalid', is_hr_head: false, perms: ['forms.review'] }"
+  );
+  browser.context.fetch = async () => ({
+    ok: true,
+    json: async () => ({ signature: null })
+  });
+  const form = {
+    id: 1,
+    control_no: 'TEST-1',
+    template_key: 'authority-to-deduct',
+    user_email: 'report@example.invalid',
+    submitter_role: 'HR',
+    review_stage: 'HEAD',
+    status: 'PENDING',
+    head_reviewer_email: 'lead@example.invalid',
+    form_data: {},
+    task: { isMine: true }
+  };
   const row = browser.context.reviewRow(form);
-  const sign = row.querySelectorAll('button').find((button) => button.textContent === 'Sign');
-  assert.ok(sign);
-  await sign.click();
-  assert.equal(browser.document.getElementById('hr-signature-dialog').open, true);
-  assert.equal(browser.document.getElementById('head-signature-dialog').open, false);
-  browser.evaluate("session.is_hr_head = true; session.email = 'head@example.invalid'");
-  const nonowner = browser.context.reviewRow({ ...form, task: { isMine: false, canTake: false, owner: 'lead@example.invalid' } });
-  assert.ok(!nonowner.querySelectorAll('button').some((button) => ['Sign', 'Reject', 'Approve'].includes(button.textContent)));
+  const approve = row
+    .querySelectorAll('button')
+    .find((button) => button.textContent === 'Approve');
+  assert.ok(approve);
+  await approve.click();
+  assert.equal(
+    browser.document.getElementById('hr-signature-dialog').open,
+    true
+  );
+  assert.equal(
+    browser.document.getElementById('head-signature-dialog').open,
+    false
+  );
+  browser.evaluate(
+    "session.is_hr_head = true; session.email = 'head@example.invalid'"
+  );
+  const nonowner = browser.context.reviewRow({
+    ...form,
+    task: { isMine: false, canTake: false, owner: 'lead@example.invalid' }
+  });
+  assert.ok(
+    !nonowner
+      .querySelectorAll('button')
+      .some((button) =>
+        ['Sign', 'Reject', 'Approve'].includes(button.textContent)
+      )
+  );
 });
 
 test('all three time-record editors delete rows safely and preserve numbering and limits', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
-  browser.evaluate("session = { role: 'ADMIN', email: 'admin@example.invalid', full_name: 'Admin', perms: ['forms.self'] }; employeeProfile = {}; assignedFormReviewer = null");
-  browser.context.fetch = async () => ({ ok: true, json: async () => ({ signature: null }) });
+  browser.evaluate(
+    "session = { role: 'ADMIN', email: 'admin@example.invalid', full_name: 'Admin', perms: ['forms.self'] }; employeeProfile = {}; assignedFormReviewer = null"
+  );
+  browser.context.fetch = async () => ({
+    ok: true,
+    json: async () => ({ signature: null })
+  });
   let confirmResult = false;
   let confirmations = 0;
-  browser.context.window.appConfirm = async () => { confirmations++; return confirmResult; };
+  browser.context.window.appConfirm = async () => {
+    confirmations++;
+    return confirmResult;
+  };
 
   for (const [templateKey, fieldName] of [
     ['time-in-out', 'timeRecords'],
     ['nexus-no-in-out', 'timeRecords'],
     ['nexus-accountability', 'propertyRecords']
   ]) {
-    const template = browser.context.FORM_TEMPLATES.find((item) => item.key === templateKey);
+    const template = browser.context.FORM_TEMPLATES.find(
+      (item) => item.key === templateKey
+    );
     browser.context.openTemplateForm(template, {
-      form_data: { [fieldName]: [{ date: '2026-12-01' }, { date: '2026-12-02' }] }
+      form_data: {
+        [fieldName]: [{ date: '2026-12-01' }, { date: '2026-12-02' }]
+      }
     });
-    const editor = browser.document.querySelectorAll('.time-record-editor')
+    const editor = browser.document
+      .querySelectorAll('.time-record-editor')
       .find((item) => item.dataset.timeRecords === fieldName);
     assert.ok(editor, templateKey);
     const actions = editor.querySelector('.actions');
-    assert.deepEqual(actions.children.map((button) => button.textContent), ['Add row', 'Delete row']);
+    assert.deepEqual(
+      actions.children.map((button) => button.textContent),
+      ['Add', 'Delete']
+    );
     const rows = editor.querySelector('tbody').querySelectorAll('tr');
     assert.equal(rows.length, 2);
     rows[1].querySelector('input').value = 'entered value';
     const deleteButton = actions.children[1];
     await deleteButton.click();
-    assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 2, 'cancel preserves the populated row');
+    assert.equal(
+      editor.querySelector('tbody').querySelectorAll('tr').length,
+      2,
+      'cancel preserves the populated row'
+    );
     confirmResult = true;
     await deleteButton.click();
-    assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 1);
+    assert.equal(
+      editor.querySelector('tbody').querySelectorAll('tr').length,
+      1
+    );
     if (templateKey === 'nexus-accountability')
-      assert.equal(editor.querySelector('.time-record-row-number').textContent, '1');
+      assert.equal(
+        editor.querySelector('.time-record-row-number').textContent,
+        '1'
+      );
     confirmResult = false;
     const beforeBlankDelete = confirmations;
     await actions.children[0].click();
     await deleteButton.click();
-    assert.equal(confirmations, beforeBlankDelete, 'blank row deletion needs no confirmation');
-    assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 1, 'the last row remains');
+    assert.equal(
+      confirmations,
+      beforeBlankDelete,
+      'blank row deletion needs no confirmation'
+    );
+    assert.equal(
+      editor.querySelector('tbody').querySelectorAll('tr').length,
+      1,
+      'the last row remains'
+    );
     if (templateKey === 'nexus-accountability') {
       for (let row = 1; row < 100; row++) await actions.children[0].click();
-      assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 100);
+      assert.equal(
+        editor.querySelector('tbody').querySelectorAll('tr').length,
+        100
+      );
       assert.equal(actions.children[0].disabled, true);
       assert.equal(actions.children[1].disabled, false);
     }
@@ -93,8 +177,18 @@ test('all three time-record editors delete rows safely and preserve numbering an
 test('employee archive restore requires site confirmation before calling the API', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
-  browser.evaluate("session = { role: 'HR', email: 'hr@example.invalid', perms: ['emp.read', 'emp.archive'] }");
-  let rows = [{ record_id: 'EMP-000002', emp_no: 'E-2', name: 'Archived Staff', company: 'Company A', department: 'IT' }];
+  browser.evaluate(
+    "session = { role: 'HR', email: 'hr@example.invalid', perms: ['emp.read', 'emp.archive'] }"
+  );
+  let rows = [
+    {
+      record_id: 'EMP-000002',
+      emp_no: 'E-2',
+      name: 'Archived Staff',
+      company: 'Company A',
+      department: 'IT'
+    }
+  ];
   let restoreCalls = 0;
   let confirmation;
   let allowRestore = false;
@@ -104,27 +198,37 @@ test('employee archive restore requires site confirmation before calling the API
   };
   browser.context.fetch = async (url) => {
     const method = url.split('/').pop();
-    const result = method === 'getFormMeta'
-      ? { reportFields: [], lists: {} }
-      : method === 'listEmployees'
-        ? { rows, total: rows.length }
-        : method === 'restoreEmployee'
-          ? (restoreCalls++, rows = [], { ok: true })
-          : {};
+    const result =
+      method === 'getFormMeta'
+        ? { reportFields: [], lists: {} }
+        : method === 'listEmployees'
+          ? { rows, total: rows.length }
+          : method === 'restoreEmployee'
+            ? (restoreCalls++, (rows = []), { ok: true })
+            : {};
     return { ok: true, json: async () => result };
   };
 
   await browser.context.VIEWS['employee-archive']();
-  const restore = browser.document.getElementById('ea_body').querySelectorAll('button')[1];
+  const restore = browser.document
+    .getElementById('ea_body')
+    .querySelectorAll('button')[1];
   await restore.click();
   assert.equal(restoreCalls, 0);
-  assert.match(confirmation.message, /active linked account will regain site access/i);
+  assert.match(
+    confirmation.message,
+    /active linked account will regain site access/i
+  );
   assert.equal(confirmation.options.confirmText, 'Restore');
 
   allowRestore = true;
   await restore.click();
   assert.equal(restoreCalls, 1);
-  assert.equal(browser.document.getElementById('ea_body').querySelectorAll('button').length, 0);
+  assert.equal(
+    browser.document.getElementById('ea_body').querySelectorAll('button')
+      .length,
+    0
+  );
 });
 
 test('employee master report opens a read-only sectioned view of the displayed record', async () => {
@@ -163,6 +267,11 @@ test('employee master report opens a read-only sectioned view of the displayed r
   assert.equal(dialog.open, true);
   const details = browser.document.getElementById('report-employee-details');
   const values = details.querySelectorAll('input').map((input) => input.value);
+  assert.equal(browser.context.AppUI.employeeId('E-2'), 'E2');
+  assert.equal(
+    browser.context.formatReportValue('02-12345', 'text', 'emp_no'),
+    '0212345'
+  );
   for (const value of ['EMP-1', 'One, Test', 'Operations', 'Test'])
     assert.ok(values.includes(value));
   assert.ok(details.querySelectorAll('input').every((input) => input.readOnly));
@@ -254,8 +363,10 @@ test('attendance shows time logs and device serial numbers in a dropdown', async
     ['Status', 'Time Logs']
   );
   const row = document.getElementById('attendance-body').children[0];
+  assert.equal(browser.context.AppUI.employeeId('E-100'), 'E100');
   assert.equal(row.children[0].textContent, 'Mary Anne');
   assert.equal(row.children[1].textContent, 'O’Neil');
+  assert.equal(row.children[2].textContent, 'E100');
   assert.equal(
     row.children[0].classList.contains('attendance-wrap-cell'),
     true
@@ -417,7 +528,11 @@ test('self-service account links share one sidebar group for every role', async 
       ok: true,
       json: async () =>
         new URL(url).pathname.endsWith('/getSession')
-          ? { role, email: 'person@example.invalid', perms: ['account.password'] }
+          ? {
+              role,
+              email: 'person@example.invalid',
+              perms: ['account.password']
+            }
           : {}
     });
     await browser.context.initializeDashboard();
@@ -832,7 +947,8 @@ test('NTE reminder buttons direct every role to Track with the matching label', 
     const button = document
       .getElementById('staff-announcements-list')
       .querySelector('button');
-    assert.equal(button.textContent, 'Open case in Track', role);
+    assert.equal(button.textContent, 'Open', role);
+    assert.equal(button.getAttribute('aria-label'), 'Open case in Track', role);
     await button.click();
     assert.deepEqual(destination, [9, 'incident-track']);
   }
@@ -870,6 +986,7 @@ test('Supervisor has History while Head has Review and ordinary HR cannot file',
 
 test('employee suggestions retain selection, reject stale responses, and reset hidden IDs', async () => {
   const browser = createBrowser();
+  browser.load('public/js/UI.js');
   browser.load('public/js/EmployeeSearch.js');
   const { document, context } = browser;
   const input = document.createElement('input');
@@ -990,7 +1107,11 @@ function workflowBrowser() {
 const actionButton = (parent, title) =>
   parent
     .querySelectorAll('button')
-    .find((button) => button.textContent === title);
+    .find(
+      (button) =>
+        button.textContent === title ||
+        button.getAttribute('aria-label') === `Open ${title}`
+    );
 const labeledControl = (parent, title) =>
   parent
     .querySelectorAll('label')

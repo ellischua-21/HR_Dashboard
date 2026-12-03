@@ -92,7 +92,7 @@
         if (
           target.matches('canvas.signature-pad') ||
           (button &&
-            /^(add row|add another request|add all employees|remove|remove row|remove request|clear signature)$/i.test(
+            /^(add|add another request|add all employees|delete|remove|remove request|clear)$/i.test(
               button.textContent.trim()
             ))
         )

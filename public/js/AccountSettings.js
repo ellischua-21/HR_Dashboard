@@ -73,7 +73,7 @@ $('my-saved-signature-save').onclick = async (event) => {
     hasSavedSignature &&
     !(await window.appConfirm('Replace your saved signature?', {
       title: 'Replace saved signature',
-      confirmText: 'Replace'
+      confirmText: 'Save'
     }))
   )
     return;

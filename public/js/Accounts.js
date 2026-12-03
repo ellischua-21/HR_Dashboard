@@ -51,7 +51,7 @@ function hasAccountChanges() {
 function updateAccountSaveButton() {
   const button = $('am_save_changes');
   button.disabled = accountSaveBusy || lookupSaveBusy || !hasAccountChanges();
-  button.textContent = 'Save Changes';
+  button.textContent = 'Save';
   document.querySelectorAll('.hr-head-toggle').forEach((toggle) => {
     toggle.disabled = accountSaveBusy || toggle.dataset.inactive === 'true';
   });
@@ -79,7 +79,7 @@ async function saveAccountChanges() {
   if (accountSaveBusy || lookupSaveBusy || !hasAccountChanges()) return;
   accountSaveBusy = true;
   const button = $('am_save_changes');
-  button.textContent = 'Save Changes';
+  button.textContent = 'Save';
   button.disabled = true;
   updateAccountSaveButton();
   showErr('');
@@ -252,7 +252,7 @@ function renderAccountManagement(result) {
         toggle.setAttribute('aria-pressed', String(selected));
         toggle.setAttribute(
           'aria-label',
-          `${selected ? 'Remove' : 'Designate'} ${account.full_name || account.email} as Head HR; Save Changes to apply`
+          `${selected ? 'Remove' : 'Designate'} ${account.full_name || account.email} as Head HR; Save to apply`
         );
         toggle.dataset.inactive = String(!account.active);
         toggle.disabled = accountSaveBusy || !account.active;
@@ -286,27 +286,41 @@ function renderAccountManagement(result) {
           ? 'Officer/Head'
           : account.role === 'HR'
             ? 'Head'
-          : FormStatus.reviewerLabel(account.role);
+            : FormStatus.reviewerLabel(account.role);
         const saved = {
           headEmail: account.assigned_head_email || '',
           secondaryHeadEmail: account.secondary_head_email || ''
         };
         const staged = pendingHeadAssignments.get(account.email) || saved;
         const selections = {};
-        const reviewerOptions = account.role === 'HR'
-          ? [...(result.accounts.hr || []), ...(result.accounts.admins || [])].filter(reviewer => reviewer.active)
-          : account.role === 'ADMIN'
-          ? (result.accounts.admins || []).filter(reviewer => reviewer.active)
-          : ['USER', 'OFFICER'].includes(account.role)
-          ? [...new Map(
-              [...(result.availableOfficers || []), ...(result.availableHeads || [])]
-                .map(reviewer => [reviewer.email, reviewer])
-            ).values()]
-          : FormStatus.assignedReviewerRole(account.role) === 'OFFICER'
-            ? result.availableOfficers || []
-            : result.availableHeads || [];
+        const reviewerOptions =
+          account.role === 'HR'
+            ? [
+                ...(result.accounts.hr || []),
+                ...(result.accounts.admins || [])
+              ].filter((reviewer) => reviewer.active)
+            : account.role === 'ADMIN'
+              ? (result.accounts.admins || []).filter(
+                  (reviewer) => reviewer.active
+                )
+              : ['USER', 'OFFICER'].includes(account.role)
+                ? [
+                    ...new Map(
+                      [
+                        ...(result.availableOfficers || []),
+                        ...(result.availableHeads || [])
+                      ].map((reviewer) => [reviewer.email, reviewer])
+                    ).values()
+                  ]
+                : FormStatus.assignedReviewerRole(account.role) === 'OFFICER'
+                  ? result.availableOfficers || []
+                  : result.availableHeads || [];
         for (const [key, label] of [
-          ['headEmail', reviewerRole + (['HR', 'ADMIN'].includes(account.role) ? ' (optional)' : '')],
+          [
+            'headEmail',
+            reviewerRole +
+              (['HR', 'ADMIN'].includes(account.role) ? ' (optional)' : '')
+          ],
           ['secondaryHeadEmail', `Second ${reviewerRole} (optional)`]
         ]) {
           const wrapper = document.createElement('label');
@@ -317,23 +331,47 @@ function renderAccountManagement(result) {
           search.type = 'search';
           search.className = 'account-head-assignment';
           search.placeholder = 'Search name or email';
-          search.setAttribute('aria-label', `${label} for ${account.full_name || account.email}`);
+          search.setAttribute(
+            'aria-label',
+            `${label} for ${account.full_name || account.email}`
+          );
           const suggestions = document.createElement('div');
           suggestions.className = 'head-search-results';
           suggestions.id = `account-${group}-${accounts.indexOf(account)}-${key}-suggestions`;
-          const options = reviewerOptions.filter(reviewer => reviewer.email !== account.email);
-          search.value = options.find(reviewer => reviewer.email === staged[key])?.full_name || staged[key] || '';
+          const options = reviewerOptions.filter(
+            (reviewer) => reviewer.email !== account.email
+          );
+          search.value =
+            options.find((reviewer) => reviewer.email === staged[key])
+              ?.full_name ||
+            staged[key] ||
+            '';
           window.createEmployeeSearch({
             input: search,
             suggestions,
             minLength: 1,
             delay: 0,
-            search: query => options.filter(reviewer =>
-              `${reviewer.full_name} ${reviewer.email}`.toLowerCase().includes(query.toLowerCase())
-            ).slice(0, 8).map(reviewer => ({ ...reviewer, name: reviewer.full_name || reviewer.email })),
-            details: reviewer => [reviewer.email],
-            onClear: () => { select.value = ''; select.onchange(); },
-            onSelect: reviewer => { select.value = reviewer.email; select.onchange(); }
+            search: (query) =>
+              options
+                .filter((reviewer) =>
+                  `${reviewer.full_name} ${reviewer.email}`
+                    .toLowerCase()
+                    .includes(query.toLowerCase())
+                )
+                .slice(0, 8)
+                .map((reviewer) => ({
+                  ...reviewer,
+                  name: reviewer.full_name || reviewer.email
+                })),
+            details: (reviewer) => [reviewer.email],
+            onClear: () => {
+              select.value = '';
+              select.onchange();
+            },
+            onSelect: (reviewer) => {
+              select.value = reviewer.email;
+              select.onchange();
+            }
           });
           select.value = staged[key];
           selections[key] = select;

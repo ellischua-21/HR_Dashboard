@@ -91,7 +91,7 @@
         : 'Hello!';
       renderFields(profileSummary, [
         ['Name', employee.name],
-        ['Employee Number', employee.emp_no],
+        ['EmployeeID', AppUI.employeeId(employee.emp_no)],
         ['Primary Email', employee.personal_email],
         ['Mobile Number', employee.contact_no],
         ['Birthday', DateUtils.formatDate(employee.birthday)],

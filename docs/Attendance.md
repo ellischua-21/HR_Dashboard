@@ -31,18 +31,17 @@ option. No employee or department records are imported into the HRIS database.
 
 Each account has its own cached token and request queue. Daily summaries and
 punches are matched within their own account before records are combined, so
-identical employee IDs in different accounts do not mix attendance details.
-Records are not deduplicated across accounts because identical IDs may represent
-different people. If any account's transaction retrieval fails, the combined list
+provider records from separate accounts do not mix in the HR attendance list.
+Records are not deduplicated across accounts. If any account's transaction retrieval fails, the combined list
 is not returned or cached as a successful result; the error identifies the account
 number. Daily summary retrieval retains the existing fallback to transaction data
 when the provider cannot supply the summary.
 
 Use the regional API host supplied for the account, not a portal login URL, and omit any `/api/...` path. The API key and secret do not identify the region or API product. Credentials for consumer Hik-Connect or another Hikvision platform may require a different integration. Hikvision's [integration guide](https://tpp.hikvision.com/products/HC-Integration) describes Teams credentials and account setup.
 
-Attendance opens on today's transactions. Select one date or use Previous day and Next day to load another day automatically. Employee, department, and status filters narrow the list. Open **Status** and check one or more conditions; a single condition includes records with that attribute, while multiple conditions use AND. The **Late** condition includes Late and Late and early departure rows; **Early departure** also includes the combined row. **Late and early departure** selects only that exact main status, while **Overtime** checks the separate overtime flag. For example, Late + Overtime shows records that are both late and overtime, and Late + On-time returns no records. Clear the selection to show all statuses. Transactions are grouped by department and sorted newest first within each department. Employee numbers and names are displayed as supplied by Hik-Connect. Refresh fetches fresh records for the selected day and filters.
+Attendance opens on today's transactions. Select one date or use **Previous** and **Next** to load another day automatically. Employee, department, and status filters narrow the list. Open **Status** and check one or more conditions; a single condition includes records with that attribute, while multiple conditions use AND. The **Late** condition includes Late and Late and early departure rows; **Early departure** also includes the combined row. **Late and early departure** selects only that exact main status, while **Overtime** checks the separate overtime flag. For example, Late + Overtime shows records that are both late and overtime, and Late + On-time returns no records. Clear the selection to show all statuses. Transactions are grouped by department and sorted newest first within each department. EmployeeIDs and names are displayed as supplied by Hik-Connect. Refresh fetches fresh records for the selected day and filters.
 
-Requests use HTTPS with timeouts and no redirects. Tokens stay in server memory; the browser receives no secrets or tokens. No database changes or new packages are required.
+Requests use HTTPS with timeouts and no redirects. Tokens stay in server memory; the browser receives no secrets or tokens. Attendance scans are not saved as attendance records. The EmployeeID cutover adds an internal legacy column idempotently and records completion in `system_settings`; it adds no packages and performs no conversion during startup.
 
 The table shows one row per employee and day within each connected account, with
 device names combined. Time in and time out use the original first and last
@@ -120,39 +119,27 @@ missing scans do not prove a break was taken incorrectly.
 Hover over a break badge to see its reason. Break badges do not replace the main
 attendance status. The status filter applies to the main attendance status.
 
-## Personal-dashboard identity links
+## EmployeeID and personal attendance
 
-The Daily Attendance card shows the selected day's status from the matched HR
-attendance row, along with the same eight calculated times and raw logs. When
-multiple linked scanner rows have different statuses, the card calculates one status
-from the combined attendance times. It is blank while loading or if the provider/link
-request fails, and shows Absent only for a successful empty-day response. Refresh
-sits beside Time Logs; the weekday appears
+The attendance table identifies each provider row by **EmployeeID**. The Daily
+Attendance card shows the selected day's status and calculated times for the
+authenticated employee. After the one-time conversion, it matches the employee's
+current EmployeeID exactly across configured accounts. A name change does not
+break an ID match; matching names with different IDs do not grant access. If the
+same ID has conflicting names across provider records, the identity is withheld
+for review. Provider account namespaces remain separate when the HR attendance
+list matches scans to daily summaries.
+
+The card is blank while loading or when provider retrieval fails, and shows Absent
+only after a successful empty-day response for a configured employee. It is also
+unavailable until conversion is complete or while the employee has no current ID.
+Refresh sits beside Time Logs; the weekday appears
 in a bar directly above Time In. A small italic disclaimer at the bottom reads:
 “Attendance status may be inaccurate because office hours vary by company and
 location. This is an early version; support for each work schedule is being
 developed. Your recorded time logs are unchanged.” The server derives the employee
 from the authenticated account; caller-supplied employee selectors cannot change
-that identity.
-
-Automatic matching requires a unique normalized first-and-last-name match in the
-employee roster and one unconfirmed scanner identity for that employee in the
-selected day's returned records. Matching ignores case, accents, punctuation, and
-extra whitespace; it does not use partial or fuzzy name matching. Scanner IDs do
-not need to equal employee numbers. Duplicate employee names or multiple matching
-scanner identities need HR/Admin confirmation, including identities in different
-connected accounts. Archived records are not eligible targets.
-
-In HR Attendance, **Link employee** under ID opens a search of employee records.
-Suggestions show No., employee number, and department to distinguish duplicate
-names. After confirmation, `attendance_employee_links` stores the provider-account
-namespace, scanner ID, normalized scanner name, employee record ID, confirming HR
-account, and confirmation time. The table is created idempotently at startup.
-Only HR/Admin with employee-write permission can save a link; writes and audit
-events share a transaction. Concurrent changes require reopening the dialog.
-
-Confirmed links override automatic matching and can be corrected through the same
-action. If the scanner's name changes or its linked employee is archived, the link
-is withheld pending a new confirmation. Configure a replacement scanner account
-under a new account namespace rather than reusing an old namespace with different
-people. A day with no scanner data stays blank; a link cannot invent missing scans.
+that identity. Employees without a current EmployeeID and records with conflicting
+identity evidence are withheld rather than assigned by name. The old attendance
+link table and history remain stored for historical preservation, but the UI and
+API no longer create or use manual links.

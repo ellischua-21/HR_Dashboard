@@ -1,9 +1,10 @@
 const { requirePerm } = require('../middleware/Auth');
 const { httpError } = require('../utils/HttpError');
 const { pool } = require('../db/database');
+const { employeeIdKey } = require('../utils/Validation');
 const {
   attendanceIdentities,
-  saveAttendanceIdentity
+  normalizeIdentityName
 } = require('./AttendanceIdentityService');
 const { isValidDate, manilaDate } = require('../../shared/DateUtils');
 const {
@@ -84,8 +85,7 @@ function normalizeQuery(input = {}) {
       !Array.isArray(input.statuses) ||
       input.statuses.some(
         (status) =>
-          typeof status !== 'string' ||
-          !ATTENDANCE_STATUS_FILTERS.has(status)
+          typeof status !== 'string' || !ATTENDANCE_STATUS_FILTERS.has(status)
       )
     )
       throw httpError('Choose valid attendance statuses.', 400);
@@ -103,10 +103,10 @@ function normalizeQuery(input = {}) {
 
 function matchesStatusFilters(row, statuses, legacyStatus = '') {
   if (statuses === null) {
-    return !legacyStatus ||
-      (legacyStatus === 'Overtime'
-        ? row.overtime
-        : row.status === legacyStatus);
+    return (
+      !legacyStatus ||
+      (legacyStatus === 'Overtime' ? row.overtime : row.status === legacyStatus)
+    );
   }
   return statuses.every((status) => {
     if (status === 'Late')
@@ -387,8 +387,16 @@ function groupDailyAttendance(rows, summaryByEmployeeDay) {
         serialNumbers: new Set(),
         dataSources: new Set()
       };
+      Object.defineProperty(daily, 'identityNames', {
+        value: new Set(),
+        enumerable: false
+      });
       grouped.set(key, daily);
     }
+    const name = normalizeIdentityName(
+      `${row.firstName || ''} ${row.lastName || ''}`
+    );
+    if (name) daily.identityNames.add(name);
     const eventKey = JSON.stringify([
       row.device,
       row.eventTimestamp || row.sortTime
@@ -447,7 +455,7 @@ function groupDailyAttendance(rows, summaryByEmployeeDay) {
 }
 
 // Enrich each account separately: employee IDs are only unique within that account.
-async function loadAccountAttendance(client, query) {
+async function loadAccountAttendance(client, query, strict = false) {
   const allRows = [];
   let providerPage = 1;
   let total = null;
@@ -455,15 +463,41 @@ async function loadAccountAttendance(client, query) {
     const data = await client.search({ ...query, providerPage });
     const rows = normalizeRecords(data);
     allRows.push(...rows);
-    total = Number(data.totalNum);
-    if (!Number.isFinite(total) || total < 0) total = allRows.length;
-    if (allRows.length >= MAX_PROVIDER_ROWS && allRows.length < total) {
+    const hasReportedTotal =
+      data.totalNum !== null &&
+      data.totalNum !== undefined &&
+      Number.isSafeInteger(Number(data.totalNum)) &&
+      Number(data.totalNum) >= 0;
+    if (strict && !hasReportedTotal)
+      throw httpError(
+        'Hik-Connect did not report the attendance record count.',
+        422
+      );
+    const reportedTotal = hasReportedTotal ? Number(data.totalNum) : null;
+    total = hasReportedTotal ? reportedTotal : allRows.length;
+    if (strict && hasReportedTotal && allRows.length > reportedTotal)
+      throw httpError(
+        'Hik-Connect returned inconsistent attendance totals.',
+        422
+      );
+    if (
+      allRows.length >= MAX_PROVIDER_ROWS &&
+      (allRows.length < total ||
+        (strict && rows.length === PROVIDER_PAGE_SIZE && !hasReportedTotal))
+    ) {
       throw httpError(
         'This date range has too many records to sort. Narrow the date range and try again.',
         422
       );
     }
-    if (!rows.length || rows.length < PROVIDER_PAGE_SIZE) break;
+    if (!rows.length || rows.length < PROVIDER_PAGE_SIZE) {
+      if (strict && allRows.length < total)
+        throw httpError(
+          'Hik-Connect returned an incomplete attendance page.',
+          422
+        );
+      break;
+    }
     providerPage++;
   }
   const summaries = [];
@@ -489,7 +523,18 @@ async function loadAccountAttendance(client, query) {
         );
       }
       summaries.push(...normalizeDailySummaries(data));
-      hasMoreSummaries = Number(data.moreData) === 1;
+      const moreData = Number(data.moreData);
+      if (
+        strict &&
+        (data.moreData === null ||
+          data.moreData === undefined ||
+          (moreData !== 0 && moreData !== 1))
+      )
+        throw httpError(
+          'Hik-Connect returned an incomplete daily summary page.',
+          422
+        );
+      hasMoreSummaries = moreData === 1;
       if (summaries.length >= MAX_PROVIDER_ROWS && hasMoreSummaries) {
         throw httpError(
           'This date range has too many daily summaries to load. Narrow the date range and try again.',
@@ -499,8 +544,19 @@ async function loadAccountAttendance(client, query) {
       if (hasMoreSummaries) providerPage++;
     }
     summaryAvailable = summaries.length > 0;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     summaries.length = 0;
+  }
+  const summaryNamesByEmployeeDay = new Map();
+  for (const summary of summaries) {
+    const key = JSON.stringify([summary.employeeNo, summary.date]);
+    const names = summaryNamesByEmployeeDay.get(key) || new Set();
+    const name = normalizeIdentityName(
+      `${summary.firstName || ''} ${summary.lastName || ''}`
+    );
+    if (name) names.add(name);
+    summaryNamesByEmployeeDay.set(key, names);
   }
   const summaryByEmployeeDay = new Map(
     summaries.map((summary) => [
@@ -518,6 +574,12 @@ async function loadAccountAttendance(client, query) {
     row.weekday ||= text(summary.weekday);
   }
   const dailyRows = groupDailyAttendance(allRows, summaryByEmployeeDay);
+  for (const row of dailyRows) {
+    const names = summaryNamesByEmployeeDay.get(
+      JSON.stringify([row.employeeNo, row.date])
+    );
+    for (const name of names || []) row.identityNames.add(name);
+  }
   const knownDays = new Set(
     dailyRows.map((row) => JSON.stringify([row.employeeNo, row.date]))
   );
@@ -533,7 +595,7 @@ async function loadAccountAttendance(client, query) {
     const timeIn = minutesOfDay(summary.timeIn) === null ? '' : summary.timeIn;
     const timeOut =
       minutesOfDay(summary.timeOut) === null ? '' : summary.timeOut;
-    dailyRows.push({
+    const dailyRow = {
       ...summary,
       timeIn,
       timeOut,
@@ -553,12 +615,56 @@ async function loadAccountAttendance(client, query) {
       deviceNames: [],
       deviceSerialNo: '',
       sortTime: Date.parse(`${summary.date}T00:00:00+08:00`)
+    };
+    Object.defineProperty(dailyRow, 'identityNames', {
+      value: new Set(),
+      enumerable: false
     });
+    for (const name of summaryNamesByEmployeeDay.get(key) || [])
+      dailyRow.identityNames.add(name);
+    dailyRows.push(dailyRow);
   }
   return {
     rows: dailyRows,
     summaryAvailable
   };
+}
+
+async function collectAttendanceIdentityEvidence(input) {
+  const query = normalizeQuery({
+    dateFrom: input.dateFrom,
+    dateTo: input.dateTo,
+    employee: ''
+  });
+  const configuration = providers.configuration();
+  if (!configuration.configured)
+    throw httpError(
+      'Complete all Hik-Connect account settings before preparing EmployeeID conversion.',
+      409
+    );
+  const batches = await Promise.all(
+    providers.accounts.map(async ({ client, name, prefix }) => {
+      try {
+        const batch = await loadAccountAttendance(client, query, true);
+        return batch.rows.flatMap((row) =>
+          [...(row.identityNames || [])].map((fullName) => ({
+            employeeNo: String(row.employeeNo || '').trim(),
+            firstName: fullName,
+            lastName: '',
+            date: row.date,
+            providerAccount: prefix,
+            providerName: name
+          }))
+        );
+      } catch (error) {
+        throw httpError(
+          `${name}: ${error.status ? error.message : 'Could not load attendance.'}`,
+          error.status || 422
+        );
+      }
+    })
+  );
+  return batches.flat();
 }
 
 async function getAttendanceContext(req) {
@@ -599,11 +705,18 @@ async function loadAttendance(query, cacheKey) {
     providers.accounts.map(async ({ client, name, prefix }) => {
       try {
         const batch = await loadAccountAttendance(client, query);
-        batch.rows = batch.rows.map((row) => ({
-          ...row,
-          providerAccount: prefix,
-          providerName: name
-        }));
+        batch.rows = batch.rows.map((row) => {
+          const enriched = {
+            ...row,
+            providerAccount: prefix,
+            providerName: name
+          };
+          Object.defineProperty(enriched, 'identityNames', {
+            value: row.identityNames,
+            enumerable: false
+          });
+          return enriched;
+        });
         return batch;
       } catch (error) {
         throw httpError(
@@ -646,9 +759,7 @@ async function listAttendance(req, input) {
   ].sort((a, b) => a.localeCompare(b));
   const filtered = cached.rows
     .filter((row) => !query.department || row.department === query.department)
-    .filter((row) =>
-      matchesStatusFilters(row, query.statuses, query.status)
-    )
+    .filter((row) => matchesStatusFilters(row, query.statuses, query.status))
     .sort(
       (a, b) =>
         a.department.localeCompare(b.department) ||
@@ -666,79 +777,34 @@ async function listAttendance(req, input) {
   };
 }
 
-async function attendanceIdentityRow(input) {
-  if (
-    !input ||
-    typeof input !== 'object' ||
-    Array.isArray(input) ||
-    typeof input.providerAccount !== 'string' ||
-    input.providerAccount.length > 64 ||
-    typeof input.scannerNo !== 'string' ||
-    !input.scannerNo ||
-    input.scannerNo.length > 191 ||
-    !providers.accounts.some(
-      (account) => account.prefix === input.providerAccount
-    )
-  )
-    throw httpError('Choose a valid scanner record.', 400);
-  if (!isValidDate(input.date))
-    throw httpError('Choose a valid attendance date.', 400);
-  const cached = await readAttendance(
-    normalizeQuery({ dateFrom: input.date, dateTo: input.date })
-  );
-  const row = cached.rows.find(
-    (record) =>
-      record.providerAccount === input.providerAccount &&
-      record.employeeNo === input.scannerNo
-  );
-  if (!row)
-    throw httpError(
-      'This scanner record is unavailable. Refresh Attendance.',
-      409
-    );
-  return { row, rows: cached.rows };
-}
-
-async function getAttendanceIdentity(req, input) {
-  await requireAttendanceAccess(req);
-  const { row, rows } = await attendanceIdentityRow(input);
-  const identities = await attendanceIdentities(rows);
-  const match = identities.find((item) => item.row === row);
-  return {
-    status: match.status,
-    employee: match.employee || null,
-    previousEmployeeId: match.previousEmployeeId,
-    providerName: row.providerName,
-    scannerName: [row.firstName, row.lastName].filter(Boolean).join(' ')
-  };
-}
-
-async function confirmAttendanceIdentity(req, input) {
-  const user = await requireAttendanceAccess(req);
-  await requirePerm(req, 'emp.write');
-  const { row } = await attendanceIdentityRow(input);
-  if (
-    input.scannerName !==
-    [row.firstName, row.lastName].filter(Boolean).join(' ')
-  )
-    throw httpError(
-      'This scanner identity changed. Reopen it before confirming.',
-      409
-    );
-  return saveAttendanceIdentity(user, row, input);
-}
-
 async function getMyDailyAttendance(req, input = {}) {
   const user = await requirePerm(req, 'employee.self');
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw httpError('Choose a valid attendance date.', 400);
   const query = normalizeQuery({ dateFrom: input.date, dateTo: input.date });
   const [[employee]] = await pool.execute(
-    'SELECT emp_no, first_name, last_name FROM employees WHERE record_id = ? LIMIT 1',
+    'SELECT emp_no, record_status FROM employees WHERE record_id = ? LIMIT 1',
     [user.employee_id]
   );
   if (!employee)
     throw httpError('Your employee record is unavailable. Contact HR.', 409);
+  if (employee.record_status === 'Archived')
+    throw httpError('Your employee record is unavailable. Contact HR.', 403);
+  const [[cutover]] = await pool.execute(
+    'SELECT setting_value FROM system_settings WHERE setting_key = ?',
+    ['HIKCONNECT_EMPLOYEE_ID_CUTOVER']
+  );
+  if (!cutover?.setting_value)
+    throw httpError(
+      'EmployeeID conversion is not complete. Personal attendance is unavailable; contact HR.',
+      409
+    );
+  const employeeNo = String(employee.emp_no || '').trim();
+  if (!employeeNo)
+    throw httpError(
+      'Your EmployeeID is not set. Contact HR before viewing attendance.',
+      409
+    );
   if (!providers.configuration().configured)
     throw httpError('Attendance is unavailable. Contact HR.', 409);
   const cached = await readAttendance(query, input.refresh === true);
@@ -748,15 +814,12 @@ async function getMyDailyAttendance(req, input = {}) {
   if (
     identities.some(
       (match) =>
-        match.needsConfirmation &&
-        (match.previousEmployeeId === user.employee_id ||
-          match.candidates.some(
-            (candidate) => candidate.record_id === user.employee_id
-          ))
+        match.needsReview &&
+      employeeIdKey(match.row.employeeNo) === employeeIdKey(employeeNo)
     )
   )
     throw httpError(
-      'HR must confirm your attendance link before these records can be shown. Contact HR.',
+      'Attendance contains conflicting EmployeeID details. Contact HR before viewing these records.',
       409
     );
   const rows = identities
@@ -826,8 +889,7 @@ module.exports = {
   getAttendanceContext,
   listAttendance,
   getMyDailyAttendance,
-  getAttendanceIdentity,
-  confirmAttendanceIdentity,
+  collectAttendanceIdentityEvidence,
   normalizeQuery,
   matchesStatusFilters,
   normalizeRecords,

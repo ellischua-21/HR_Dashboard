@@ -8,6 +8,7 @@ const el = (tag, text, className) => {
 
 window.AppUI = {
   tableCell: (value) => el('td', value == null ? '' : String(value)),
+  employeeId: (value) => String(value ?? '').replaceAll('-', ''),
   emptyRow(body, columns, message) {
     const row = el('tr');
     const cell = el('td', message);

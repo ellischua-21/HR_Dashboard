@@ -3,7 +3,7 @@
     <form id="attendance-filters" class="toolbar attendance-filters">
       <div class="attendance-day-controls">
         <button id="attendance-previous-day" class="ghost" type="button">
-          Previous day
+          Previous
         </button>
         <label class="attendance-date-label"
           >Date
@@ -13,7 +13,7 @@
           </span>
         </label>
         <button id="attendance-next-day" class="ghost" type="button">
-          Next day
+          Next
         </button>
       </div>
       <label
@@ -74,13 +74,13 @@
               Overtime</label
             >
             <button id="attendance-status-clear" class="ghost" type="button">
-              Clear selection
+              Clear
             </button>
           </div>
         </details>
       </div>
       <div class="attendance-filter-actions">
-        <button id="attendance-load" type="submit">Apply filters</button>
+        <button id="attendance-load" type="submit">Apply</button>
         <button id="attendance-refresh" class="ghost" type="button">
           Refresh
         </button>
@@ -114,31 +114,3 @@
     ></p>
   </section>
 </section>
-<dialog id="attendance-link-dialog" aria-labelledby="attendance-link-title">
-  <form id="attendance-link-form">
-    <h2 id="attendance-link-title">Link attendance to employee</h2>
-    <p id="attendance-link-scanner"></p>
-    <p id="attendance-link-status" class="note"></p>
-    <label for="attendance-link-search"
-      >Employee
-      <input
-        id="attendance-link-search"
-        type="search"
-        placeholder="Search name or employee number"
-        required
-      />
-      <div
-        id="attendance-link-results"
-        class="head-search-results"
-        hidden
-      ></div>
-    </label>
-    <p id="attendance-link-selected" class="note"></p>
-    <div class="actions">
-      <button id="attendance-link-cancel" class="ghost" type="button">
-        Cancel
-      </button>
-      <button id="attendance-link-save" type="submit">Confirm link</button>
-    </div>
-  </form>
-</dialog>

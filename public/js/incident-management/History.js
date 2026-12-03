@@ -47,7 +47,7 @@
           window.IncidentProgress.label(incident.outcome)
         ].forEach((value) => row.appendChild(el('td', '', value)));
         const action = el('td'),
-          view = el('button', 'ghost', 'View Details');
+          view = el('button', 'ghost', 'View');
         view.type = 'button';
         view.setAttribute('aria-label', `View ${incident.caseNumber}`);
         view.onclick = () => open(incident.id);

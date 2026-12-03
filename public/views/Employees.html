@@ -3,16 +3,20 @@
     <input
       id="e_search"
       type="search"
-      placeholder="Search name or employee number"
+      placeholder="Search name or EmployeeID"
       aria-label="Search"
     />
     <select id="e_company" aria-label="Company"></select
     ><select id="e_department" aria-label="Department"></select
-    ><select id="e_status" aria-label="Status"></select>
+    ><select id="e_status" aria-label="Status"></select
+    ><select id="e_needs_empid" aria-label="EmployeeID status">
+      <option value="">All EmployeeIDs</option>
+      <option value="needs">Needs EmployeeID review</option>
+    </select>
     <button id="e_go">Search</button><span class="sp"></span>
     <button class="ghost" id="e_import">Import</button
-    ><button class="ghost" id="e_export">Export CSV</button
-    ><button id="e_add">Add employee</button>
+    ><button class="ghost" id="e_export">Export</button
+    ><button id="e_add">Add</button>
   </div>
   <div id="importPanel" class="panel" hidden>
     <h2>Import Employees From Excel Or CSV</h2>
@@ -25,7 +29,7 @@
           accept=".csv,.xlsx,.xls"
           data-required-indicator="true"
         /> </label
-      ><button class="ghost" id="i_tpl">Download template</button>
+      ><button class="ghost" id="i_tpl">Download</button>
     </div>
     <p class="note">
       Import destinations follow the current master-list headers. Automatic
@@ -36,7 +40,7 @@
     <div class="tablewrap" id="i_map" hidden></div>
     <div class="actions" id="i_act" hidden>
       <button class="ghost" id="i_validate">Validate</button
-      ><button id="i_commit" disabled>Import valid rows</button>
+      ><button id="i_commit" disabled>Import</button>
     </div>
     <div id="i_result"></div>
   </div>
@@ -60,11 +64,7 @@
   <div class="toolbar">
     <label for="ea_search"
       >Search archived employees
-      <input
-        id="ea_search"
-        type="search"
-        placeholder="Name or employee number"
-      />
+      <input id="ea_search" type="search" placeholder="Name or EmployeeID" />
     </label>
     <button id="ea_go">Search</button>
   </div>
@@ -72,7 +72,7 @@
     <table>
       <thead>
         <tr>
-          <th>Employee No.</th>
+          <th>EmployeeID</th>
           <th>Name</th>
           <th>Company</th>
           <th>Department</th>
@@ -239,15 +239,15 @@
     <p id="r_head_assignment_note" class="note"></p>
   </section>
   <div class="actions">
-    <button id="r_preview">Review and save</button
+    <button id="r_preview">Next</button
     ><button class="ghost" id="r_cancel">Cancel</button>
   </div>
   <dialog id="preview" data-outside-dismiss="never">
     <h2 style="margin-top: 0">Review Before Saving</h2>
     <div id="pv_body"></div>
     <div class="actions">
-      <button id="pv_save">Save employee</button
-      ><button class="ghost" id="pv_back">Back to form</button>
+      <button id="pv_save">Save</button
+      ><button class="ghost" id="pv_back">Back</button>
     </div>
   </dialog>
 </section>

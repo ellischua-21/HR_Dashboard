@@ -147,7 +147,7 @@
         >Name<input name="name" type="text" maxlength="191" required
       /></label>
       <label
-        >Employee Number<input name="employeeNo" type="text" maxlength="191"
+        >EmployeeID<input name="employeeNo" type="text" maxlength="191"
       /></label>
       <label>Position<input name="position" maxlength="191" required /></label>
       <label
@@ -195,12 +195,28 @@
       <legend>Leave Pay</legend>
       <div class="leave-pay-options">
         <div class="leave-pay-choices">
-          <label><input name="payType" type="radio" value="WITH_PAY" required /> With Pay</label>
-          <label><input name="payType" type="radio" value="WITHOUT_PAY" required /> Without Pay</label>
+          <label
+            ><input name="payType" type="radio" value="WITH_PAY" required />
+            With Pay</label
+          >
+          <label
+            ><input name="payType" type="radio" value="WITHOUT_PAY" required />
+            Without Pay</label
+          >
         </div>
-        <div id="leave-available-balances" class="leave-available-balances" aria-live="polite" hidden>
-          <div><span>Sick Leave</span><strong id="leave-sick-balance"></strong></div>
-          <div><span>Vacation Leave</span><strong id="leave-vacation-balance"></strong></div>
+        <div
+          id="leave-available-balances"
+          class="leave-available-balances"
+          aria-live="polite"
+          hidden
+        >
+          <div>
+            <span>Sick Leave</span><strong id="leave-sick-balance"></strong>
+          </div>
+          <div>
+            <span>Vacation Leave</span
+            ><strong id="leave-vacation-balance"></strong>
+          </div>
           <span id="leave-balance-year" class="leave-balance-year"></span>
         </div>
       </div>
@@ -224,11 +240,11 @@
         tabindex="0"
       ></canvas>
       <button id="leave-signature-clear" class="ghost" type="button">
-        Clear signature
+        Clear
       </button>
     </div>
     <div class="actions">
-      <button id="leave-form-submit" type="submit">Submit for review</button>
+      <button id="leave-form-submit" type="submit">Submit</button>
       <button id="uf_cancel_leave" class="ghost" type="button">Cancel</button>
     </div>
   </form>
@@ -262,11 +278,11 @@
         tabindex="0"
       ></canvas>
       <button id="template-signature-clear" class="ghost" type="button">
-        Clear signature
+        Clear
       </button>
     </div>
     <div class="actions">
-      <button id="user-template-submit" type="submit">Submit for review</button>
+      <button id="user-template-submit" type="submit">Submit</button>
       <button id="user-template-cancel" class="ghost" type="button">
         Cancel
       </button>
@@ -290,11 +306,11 @@
         tabindex="0"
       ></canvas>
       <button id="head-signature-clear" class="ghost" type="button">
-        Clear signature
+        Clear
       </button>
     </div>
     <div class="actions">
-      <button type="submit">Sign</button>
+      <button type="submit">Approve</button>
       <button id="head-signature-cancel" class="ghost" type="button">
         Cancel
       </button>
@@ -323,12 +339,10 @@
         aria-label="Review or draw your electronic signature"
         tabindex="0"
       ></canvas>
-      <button id="hr-signature-clear" class="ghost" type="button">
-        Clear signature
-      </button>
+      <button id="hr-signature-clear" class="ghost" type="button">Clear</button>
     </div>
     <div class="actions">
-      <button type="submit">Sign</button>
+      <button type="submit">Approve</button>
       <button id="hr-signature-cancel" class="ghost" type="button">
         Cancel
       </button>
@@ -362,7 +376,7 @@
       required
     ></textarea>
     <div class="actions">
-      <button type="submit">Reject form</button>
+      <button type="submit">Reject</button>
       <button id="form-rejection-cancel" class="ghost" type="button">
         Cancel
       </button>

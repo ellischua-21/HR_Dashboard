@@ -14,6 +14,10 @@ const {
 } = require('../server/services/AttendanceService');
 const { pool } = require('../server/db/database');
 const { accountIdentityMock } = require('./helpers/AccountFixtures');
+const {
+  resolveAttendanceIdentities,
+  normalizeIdentityName
+} = require('../server/services/AttendanceIdentityService');
 const { attendanceStatus } = require('../server/services/AttendanceRules');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -39,14 +43,8 @@ test('attendance status conditions combine with AND and include composite status
   const lateAndEarly = { status: 'Late and early departure', overtime: true };
   assert.equal(matchesStatusFilters(lateAndEarly, ['Late']), true);
   assert.equal(matchesStatusFilters(lateAndEarly, ['Early departure']), true);
-  assert.equal(
-    matchesStatusFilters(lateAndEarly, ['Late', 'Overtime']),
-    true
-  );
-  assert.equal(
-    matchesStatusFilters(lateAndEarly, ['Late', 'On-time']),
-    false
-  );
+  assert.equal(matchesStatusFilters(lateAndEarly, ['Late', 'Overtime']), true);
+  assert.equal(matchesStatusFilters(lateAndEarly, ['Late', 'On-time']), false);
   assert.equal(matchesStatusFilters(lateAndEarly, [], 'Late'), true);
   assert.equal(matchesStatusFilters(lateAndEarly, null, 'Late'), false);
 });
@@ -90,12 +88,15 @@ function attendanceWithAccounts(accounts, { employeePool } = {}) {
         return { pool: employeePool };
       if (name === './AttendanceIdentityService')
         return {
-          attendanceIdentities: async (rows) =>
-            rows.map((row) => ({
-              row,
-              employee: { record_id: 'employee-1' }
-            })),
-          saveAttendanceIdentity: async () => {}
+          attendanceIdentities: async (rows) => {
+            const [employees] = employeePool
+              ? await employeePool.execute(
+                  "SELECT record_id, emp_no, record_status FROM employees WHERE emp_no IS NOT NULL AND TRIM(emp_no) <> ''"
+                )
+              : [[]];
+            return resolveAttendanceIdentities(rows, employees);
+          },
+          normalizeIdentityName
         };
       if (name === '../integrations/HikConnectAccounts')
         return {
@@ -114,11 +115,21 @@ function attendanceWithAccounts(accounts, { employeePool } = {}) {
 test('personal attendance status matches the HR row and uses Absent only on an empty successful day', async () => {
   const date = '2026-11-02';
   const employeePool = {
-    execute: async () => [[{
-      emp_no: '001',
-      first_name: 'Synthetic',
-      last_name: 'Employee'
-    }]]
+    execute: async (sql) => {
+      if (sql.includes('system_settings'))
+        return [[{ setting_value: '2026-12-03T00:00:00.000Z' }]];
+      if (sql.includes('record_id, emp_no, record_status'))
+        return [
+          [
+            {
+              record_id: 'employee-1',
+              emp_no: 'SCANNER-1',
+              record_status: 'Active'
+            }
+          ]
+        ];
+      return [[{ emp_no: 'SCANNER-1', record_status: 'Active' }]];
+    }
   };
   const client = {
     search: async () => ({
@@ -126,11 +137,19 @@ test('personal attendance status matches the HR row and uses Absent only on an e
       recordList: [
         {
           deviceTime: `${date}T08:15:00+08:00`,
-          personInfo: { personCode: 'SCANNER-1', firstName: 'Synthetic', lastName: 'Employee' }
+          personInfo: {
+            personCode: 'SCANNER-1',
+            firstName: 'Synthetic',
+            lastName: 'Employee'
+          }
         },
         {
           deviceTime: `${date}T19:05:00+08:00`,
-          personInfo: { personCode: 'SCANNER-1', firstName: 'Synthetic', lastName: 'Employee' }
+          personInfo: {
+            personCode: 'SCANNER-1',
+            firstName: 'Synthetic',
+            lastName: 'Employee'
+          }
         }
       ]
     }),
@@ -151,19 +170,292 @@ test('personal attendance status matches the HR row and uses Absent only on an e
   assert.equal(personal.overtime, true);
 
   const empty = attendanceWithAccounts(
-    [{
-      name: 'Office',
-      prefix: 'office',
-      client: {
-        search: async () => ({ totalNum: 0, recordList: [] }),
-        searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+    [
+      {
+        name: 'Office',
+        prefix: 'office',
+        client: {
+          search: async () => ({ totalNum: 0, recordList: [] }),
+          searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+        }
       }
-    }],
+    ],
     { employeePool }
   );
   assert.equal(
     (await empty.getMyDailyAttendance({}, { date })).status,
     'Absent'
+  );
+});
+
+test('personal attendance matches exact EmployeeID despite a name change and isolates same-name employees', async () => {
+  const date = '2026-11-02';
+  const employeePool = {
+    execute: async (sql) => {
+      if (sql.includes('system_settings'))
+        return [[{ setting_value: '2026-12-03T00:00:00.000Z' }]];
+      if (sql.includes('record_id, emp_no, record_status'))
+        return [
+          [{ record_id: 'employee-1', emp_no: '0007', record_status: 'Active' }]
+        ];
+      return [[{ emp_no: '0007', record_status: 'Active' }]];
+    }
+  };
+  const client = {
+    search: async () => ({
+      totalNum: 2,
+      recordList: [
+        {
+          deviceTime: `${date}T08:00:00+08:00`,
+          personInfo: { personCode: '0007', firstName: 'New', lastName: 'Name' }
+        },
+        {
+          deviceTime: `${date}T08:30:00+08:00`,
+          personInfo: { personCode: '0008', firstName: 'New', lastName: 'Name' }
+        }
+      ]
+    }),
+    searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+  };
+  const result = await attendanceWithAccounts(
+    [{ name: 'Office', prefix: 'office', client }],
+    { employeePool }
+  ).getMyDailyAttendance({}, { date, employeeId: 'someone-else' });
+  assert.equal(result.times.timeIn, '08:00');
+  assert.equal(result.status, 'On-time');
+});
+
+test('personal attendance combines matching EmployeeIDs across accounts and refreshes changed employee IDs', async () => {
+  const date = '2026-11-02';
+  let employeeNo = 'ID-1';
+  let scannerId = 'ID-1';
+  const employeePool = {
+    execute: async (sql) => {
+      if (sql.includes('system_settings'))
+        return [[{ setting_value: '2026-12-03T00:00:00.000Z' }]];
+      if (sql.includes('record_id, emp_no, record_status'))
+        return [
+          [
+            {
+              record_id: 'employee-1',
+              emp_no: employeeNo,
+              record_status: 'Active'
+            }
+          ]
+        ];
+      return [[{ emp_no: employeeNo, record_status: 'Active' }]];
+    }
+  };
+  const clientFor = (time) => ({
+    search: async () => ({
+      totalNum: 1,
+      recordList: [
+        {
+          deviceTime: `${date}T${time}+08:00`,
+          personInfo: {
+            personCode: scannerId,
+            firstName: 'Ada',
+            lastName: 'Lovelace'
+          }
+        }
+      ]
+    }),
+    searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+  });
+  const service = attendanceWithAccounts(
+    [
+      { name: 'Office', prefix: 'office', client: clientFor('08:00:00') },
+      { name: 'Branch', prefix: 'branch', client: clientFor('18:40:00') }
+    ],
+    { employeePool }
+  );
+  const combined = await service.getMyDailyAttendance({}, { date });
+  assert.equal(combined.times.timeIn, '08:00');
+  assert.equal(combined.times.timeOut, '18:40');
+
+  employeeNo = 'ID-2';
+  scannerId = 'ID-2';
+  const refreshed = await service.getMyDailyAttendance(
+    {},
+    { date, refresh: true }
+  );
+  assert.equal(refreshed.times.timeIn, '08:00');
+  assert.equal(refreshed.status, 'On-time');
+});
+
+test('personal attendance refuses pre-cutover, missing IDs, archived employees, and conflicting provider names', async () => {
+  const date = '2026-11-02';
+  const client = {
+    search: async () => ({
+      totalNum: 2,
+      recordList: [
+        {
+          deviceTime: `${date}T08:00:00+08:00`,
+          personInfo: {
+            personCode: 'ID-1',
+            firstName: 'Ada',
+            lastName: 'Lovelace'
+          }
+        },
+        {
+          deviceTime: `${date}T08:10:00+08:00`,
+          personInfo: {
+            personCode: 'ID-1',
+            firstName: 'Grace',
+            lastName: 'Hopper'
+          }
+        }
+      ]
+    }),
+    searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+  };
+  const serviceFor = (
+    employee,
+    cutover = 'done',
+    attendanceClient = client
+  ) => {
+    const employeePool = {
+      execute: async (sql) => {
+        if (sql.includes('system_settings'))
+          return cutover ? [[{ setting_value: cutover }]] : [[]];
+        if (sql.includes('record_id, emp_no, record_status'))
+          return [[employee]];
+        return [[employee]];
+      }
+    };
+    return attendanceWithAccounts(
+      [{ name: 'Office', prefix: 'office', client: attendanceClient }],
+      { employeePool }
+    );
+  };
+  await assert.rejects(
+    serviceFor(
+      { record_id: 'employee-1', emp_no: 'ID-1', record_status: 'Active' },
+      ''
+    ).getMyDailyAttendance({}, { date }),
+    /conversion is not complete/
+  );
+  await assert.rejects(
+    serviceFor({
+      record_id: 'employee-1',
+      emp_no: '',
+      record_status: 'Active'
+    }).getMyDailyAttendance({}, { date }),
+    /EmployeeID is not set/
+  );
+  await assert.rejects(
+    serviceFor({
+      record_id: 'employee-1',
+      emp_no: 'ID-1',
+      record_status: 'Archived'
+    }).getMyDailyAttendance({}, { date }),
+    /unavailable/
+  );
+  await assert.rejects(
+    serviceFor({
+      record_id: 'employee-1',
+      emp_no: 'ID-1',
+      record_status: 'Active'
+    }).getMyDailyAttendance({}, { date }),
+    /conflicting EmployeeID details/
+  );
+  await assert.rejects(
+    serviceFor(
+      { record_id: 'employee-1', emp_no: 'ID-1', record_status: 'Active' },
+      'done',
+      {
+        search: async () => {
+          throw new Error('provider offline');
+        },
+        searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+      }
+    ).getMyDailyAttendance({}, { date }),
+    /Office: Could not load attendance/
+  );
+  await assert.rejects(
+    serviceFor(
+      { record_id: 'employee-1', emp_no: 'ID-1', record_status: 'Active' },
+      'done',
+      {
+        search: async () => ({ totalNum: 0, recordList: [] }),
+        searchDailySummary: async () => ({
+          moreData: 0,
+          reportDataList: [
+            {
+              personCode: 'ID-1',
+              firstName: 'Ada',
+              lastName: 'Lovelace',
+              date
+            },
+            { personCode: 'ID-1', firstName: 'Grace', lastName: 'Hopper', date }
+          ]
+        })
+      }
+    ).getMyDailyAttendance({}, { date }),
+    /conflicting EmployeeID details/
+  );
+});
+
+test('EmployeeID conversion evidence rejects incomplete pages and any account failure', async () => {
+  const date = '2026-11-02';
+  let page = 0;
+  const incomplete = {
+    search: async () => {
+      page++;
+      return {
+        totalNum: 300,
+        recordList: Array.from(
+          { length: page === 1 ? 200 : 50 },
+          (_, index) => ({
+            deviceTime: `${date}T08:00:00+08:00`,
+            personInfo: {
+              personCode: `ID-${page}-${index}`,
+              firstName: 'Ada',
+              lastName: 'Lovelace'
+            }
+          })
+        )
+      };
+    },
+    searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+  };
+  await assert.rejects(
+    attendanceWithAccounts([
+      { name: 'Office', prefix: 'office', client: incomplete }
+    ]).collectAttendanceIdentityEvidence({ dateFrom: date, dateTo: date }),
+    /Office: Hik-Connect returned an incomplete attendance page/
+  );
+
+  const good = {
+    search: async () => ({ totalNum: 0, recordList: [] }),
+    searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+  };
+  const failed = {
+    search: async () => {
+      throw new Error('offline');
+    },
+    searchDailySummary: async () => ({ moreData: 0, reportDataList: [] })
+  };
+  await assert.rejects(
+    attendanceWithAccounts([
+      { name: 'Office', prefix: 'office', client: good },
+      { name: 'Branch', prefix: 'branch', client: failed }
+    ]).collectAttendanceIdentityEvidence({ dateFrom: date, dateTo: date }),
+    /Branch: Could not load attendance/
+  );
+
+  await assert.rejects(
+    attendanceWithAccounts([
+      {
+        name: 'Office',
+        prefix: 'office',
+        client: {
+          search: async () => ({ totalNum: 0, recordList: [] }),
+          searchDailySummary: async () => ({ reportDataList: [] })
+        }
+      }
+    ]).collectAttendanceIdentityEvidence({ dateFrom: date, dateTo: date }),
+    /incomplete daily summary page/
   );
 });
 

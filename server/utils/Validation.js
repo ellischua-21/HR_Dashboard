@@ -8,6 +8,17 @@ function sanitize(value) {
   return text.slice(0, 500);
 }
 
+function normalizeEmployeeId(value) {
+  return String(value ?? '').trim().replaceAll('-', '');
+}
+
+function employeeIdKey(value) {
+  return normalizeEmployeeId(value)
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLocaleLowerCase();
+}
+
 function validateEmployee(data, lists) {
   const errors = [];
   EMP_FIELDS.forEach((field) => {
@@ -21,6 +32,13 @@ function validateEmployee(data, lists) {
       return;
     }
     if (value === '' || value === undefined || value === null) return;
+    if (
+      field[0] === 'emp_no' &&
+      (value.length > 191 || /[\u0000-\u001f\u007f]/.test(value))
+    )
+      errors.push(
+        'EmployeeID must be 191 characters or fewer and contain no control characters'
+      );
     if (field[2] === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
       errors.push(field[1] + ' is not a valid email');
     if (field[2] === 'date' && !isValidDate(value))
@@ -54,6 +72,7 @@ const JSON_SCHEMA = {
 };
 
 function cleanField(field, value) {
+  if (field[0] === 'emp_no') return normalizeEmployeeId(value);
   if (field[2] !== 'json') return sanitize(value);
   let rows = value;
   if (typeof rows === 'string') {
@@ -89,6 +108,8 @@ function fullName(data) {
 
 module.exports = {
   sanitize,
+  normalizeEmployeeId,
+  employeeIdKey,
   validateEmployee,
   cleanField,
   fullName,

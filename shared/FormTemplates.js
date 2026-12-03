@@ -47,7 +47,7 @@
         },
         {
           name: 'employeeNo',
-          label: 'Employee Number',
+          label: 'EmployeeID',
           type: 'text',
           required: true,
           maxLength: 191
@@ -71,7 +71,8 @@
           label: 'Particulars',
           type: 'textarea',
           explanation: true,
-          placeholder: 'What is the deduction for, and why is it being deducted?',
+          placeholder:
+            'What is the deduction for, and why is it being deducted?',
           required: true,
           maxLength: 500
         },
@@ -120,7 +121,7 @@
         },
         {
           name: 'employeeNo',
-          label: 'Employee Number',
+          label: 'EmployeeID',
           type: 'text',
           required: true,
           maxLength: 191
@@ -130,7 +131,8 @@
           label: 'Reason',
           type: 'textarea',
           explanation: true,
-          placeholder: 'Why is the record incorrect? What happened, and who was with you, if anyone?',
+          placeholder:
+            'Why is the record incorrect? What happened, and who was with you, if anyone?',
           required: true,
           maxLength: 500
         },
@@ -167,7 +169,7 @@
         },
         {
           name: 'employeeNo',
-          label: 'Employee Number',
+          label: 'EmployeeID',
           type: 'text',
           required: true,
           maxLength: 191
@@ -198,7 +200,8 @@
           label: 'Purpose',
           type: 'textarea',
           explanation: true,
-          placeholder: 'What is the purpose of your trip, and who will be joining you?',
+          placeholder:
+            'What is the purpose of your trip, and who will be joining you?',
           required: true,
           maxLength: 500
         },
@@ -235,7 +238,7 @@
         },
         {
           name: 'employeeNo',
-          label: 'Employee Number',
+          label: 'EmployeeID',
           type: 'text',
           required: true,
           maxLength: 191
@@ -286,7 +289,8 @@
           label: 'Reason For Request',
           type: 'textarea',
           explanation: true,
-          placeholder: 'What work requires overtime, and why is overtime needed?',
+          placeholder:
+            'What work requires overtime, and why is overtime needed?',
           required: true,
           maxLength: 500
         }
@@ -310,7 +314,7 @@
         },
         {
           name: 'employeeNo',
-          label: 'Employee Number',
+          label: 'EmployeeID',
           type: 'text',
           required: true,
           maxLength: 191

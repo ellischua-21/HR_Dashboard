@@ -141,10 +141,6 @@ const methods = {
   listEmployees: (req, params) => employees.listEmployees(req, params),
   getAttendanceContext: (req) => attendance.getAttendanceContext(req),
   listAttendance: (req, filters) => attendance.listAttendance(req, filters),
-  getAttendanceIdentity: (req, input) =>
-    attendance.getAttendanceIdentity(req, input),
-  confirmAttendanceIdentity: (req, input) =>
-    attendance.confirmAttendanceIdentity(req, input),
   getMyDailyAttendance: (req, input) =>
     attendance.getMyDailyAttendance(req, input),
   getMyEmployeeProfile: (req) => employees.getMyEmployeeProfile(req),

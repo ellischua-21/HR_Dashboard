@@ -4,7 +4,11 @@ const { requirePerm, getCurrentUser } = require('../middleware/Auth');
 const requireFormView = (req, user) =>
   requirePerm(req, user?.role === 'ADMIN' ? 'forms.view' : 'forms.review');
 const { logAudit } = require('./AuditService');
-const { sanitize, isValidDate } = require('../utils/Validation');
+const {
+  sanitize,
+  normalizeEmployeeId,
+  isValidDate
+} = require('../utils/Validation');
 const FORM_TEMPLATES = require('../../shared/FormTemplates');
 const { hasSufficientExplanation } = require('../../shared/FormValidation');
 const {
@@ -59,8 +63,15 @@ function validateLeaveForm(data = {}) {
 
   if (sanitize(data.name).length > 191)
     errors.push('Employee name must be 191 characters or fewer.');
-  if (sanitize(data.employeeNo).length > 191)
-    errors.push('Employee number must be 191 characters or fewer.');
+  const employeeNo = normalizeEmployeeId(data.employeeNo);
+  if (!employeeNo)
+    errors.push(
+      'Your EmployeeID is not set. Contact HR before submitting this form.'
+    );
+  else if (employeeNo.length > 191 || /[\u0000-\u001f\u007f]/.test(employeeNo))
+    errors.push(
+      'EmployeeID must be 191 characters or fewer and contain no control characters.'
+    );
   if (!position || position.length > 191)
     errors.push('Enter your position (up to 191 characters).');
   if (!department || department.length > 191)
@@ -129,7 +140,8 @@ function validateUserForm(templateKey, data = {}) {
       data[field.name] === null || data[field.name] === undefined
         ? ''
         : String(data[field.name]).trim();
-    const value = sanitize(raw);
+    const value =
+      field.name === 'employeeNo' ? normalizeEmployeeId(raw) : sanitize(raw);
     if (field.explanation && !hasSufficientExplanation(value))
       errors.push('Insufficient explanation.');
     else if (field.required && !value)
@@ -283,7 +295,7 @@ async function getApplicantIdentity(user, connection = pool) {
     );
   return {
     name: employee?.name || user.full_name || user.email,
-    employeeNo: employee?.emp_no || '',
+    employeeNo: normalizeEmployeeId(employee?.emp_no || ''),
     position: employee?.position || '',
     department: employee?.department || ''
   };
@@ -323,15 +335,19 @@ async function searchFormEmployees(req, query) {
     .replace(/[!%_]/g, '!$&');
   if (term.length < 2) return [];
   const like = `%${term}%`;
+  const idLike = `%${normalizeEmployeeId(term)}%`;
   const [rows] = await pool.execute(
     `SELECT name, emp_no AS employeeNo, department
      FROM employees
      WHERE record_status <> 'Archived'
-       AND (LOWER(name) LIKE ? ESCAPE '!' OR LOWER(emp_no) LIKE ? ESCAPE '!')
+       AND (LOWER(name) LIKE ? ESCAPE '!' OR REPLACE(LOWER(emp_no), '-', '') LIKE ? ESCAPE '!')
      ORDER BY name, record_id LIMIT 12`,
-    [like, like]
+    [like, idLike]
   );
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    employeeNo: normalizeEmployeeId(row.employeeNo)
+  }));
 }
 
 function validateApprovalSignature(
@@ -608,7 +624,7 @@ async function submitLeaveForm(req, data = {}) {
     name: sanitize(formData.name),
     position: sanitize(formData.position),
     department: sanitize(formData.department),
-    employeeNo: sanitize(formData.employeeNo),
+    employeeNo: normalizeEmployeeId(formData.employeeNo),
     leaveType: sanitize(formData.leaveType),
     otherLeaveType: sanitize(formData.otherLeaveType),
     dateFrom: formData.dateFrom,
@@ -639,6 +655,18 @@ async function submitUserForm(req, templateKey, data = {}) {
   const user = await requirePerm(req, 'forms.self');
   const identity = await getApplicantIdentity(user);
   const normalizedData = applyApplicantIdentity(data, identity);
+  const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
+  if (!template) throw httpError('Choose a valid form template.', 400);
+  if (
+    template.fields.some(
+      (field) => field.name === 'employeeNo' && field.required
+    ) &&
+    !normalizeEmployeeId(normalizedData.employeeNo)
+  )
+    throw httpError(
+      'Your EmployeeID is not set. Contact HR before submitting this form.',
+      409
+    );
   if (templateKey === 'nexus-no-in-out') {
     const reviewer = await getAssignedFormReviewer(user.email);
     if (reviewer?.full_name) normalizedData.reportsTo = reviewer.full_name;
@@ -649,7 +677,6 @@ async function submitUserForm(req, templateKey, data = {}) {
   );
   if (errors.length) throw httpError(errors.join(' '), 400);
 
-  const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
   const specialWorkflow =
     ['ADMIN', 'HR'].includes(user.role) &&
     (user.role === 'ADMIN' || user.is_hr_head);
@@ -683,6 +710,16 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
 
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
   if (!template) throw httpError('Choose a valid form template.', 400);
+  if (
+    template.fields.some(
+      (field) => field.name === 'employeeNo' && field.required
+    ) &&
+    !normalizeEmployeeId(normalizedData.employeeNo)
+  )
+    throw httpError(
+      'Your EmployeeID is not set. Contact HR before editing this form.',
+      409
+    );
   let cleanData;
   if (templateKey === 'leave-2026') {
     const errors = validateLeaveForm(normalizedData);
@@ -692,7 +729,7 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       name: sanitize(normalizedData.name),
       position: sanitize(normalizedData.position),
       department: sanitize(normalizedData.department),
-      employeeNo: sanitize(normalizedData.employeeNo),
+      employeeNo: normalizeEmployeeId(normalizedData.employeeNo),
       leaveType: sanitize(normalizedData.leaveType),
       otherLeaveType: sanitize(normalizedData.otherLeaveType),
       dateFrom: normalizedData.dateFrom,

@@ -16,9 +16,13 @@ const pool = mysql.createPool({
 const quote = (name) => '`' + name.replace(/`/g, '``') + '`';
 
 async function migrateAccountRoles(db = pool) {
-  const [columns] = await db.query("SHOW COLUMNS FROM account_requests LIKE 'assigned_role'");
+  const [columns] = await db.query(
+    "SHOW COLUMNS FROM account_requests LIKE 'assigned_role'"
+  );
   if (columns[0]?.Default !== 'USER')
-    await db.query("ALTER TABLE account_requests ALTER COLUMN assigned_role SET DEFAULT 'USER'");
+    await db.query(
+      "ALTER TABLE account_requests ALTER COLUMN assigned_role SET DEFAULT 'USER'"
+    );
 
   const connection = await db.getConnection();
   try {
@@ -72,6 +76,14 @@ async function initializeDatabase() {
     KEY idx_employee_employment_date (${quote('date_employed')})
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
+  const [legacyEmployeeIdColumn] = await pool.query(
+    "SHOW COLUMNS FROM employees LIKE 'legacy_emp_no'"
+  );
+  if (!legacyEmployeeIdColumn.length)
+    await pool.query(
+      'ALTER TABLE employees ADD COLUMN legacy_emp_no VARCHAR(191) NULL AFTER emp_no'
+    );
+
   await pool.query(`CREATE TABLE IF NOT EXISTS attendance_employee_links (
     provider_account VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
     scanner_no VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
@@ -84,9 +96,13 @@ async function initializeDatabase() {
     CONSTRAINT fk_attendance_employee FOREIGN KEY (employee_id) REFERENCES employees(record_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
-  const [regularizedColumn] = await pool.query("SHOW COLUMNS FROM employees LIKE 'regularized_on'");
+  const [regularizedColumn] = await pool.query(
+    "SHOW COLUMNS FROM employees LIKE 'regularized_on'"
+  );
   if (!regularizedColumn.length)
-    await pool.query('ALTER TABLE employees ADD COLUMN regularized_on DATE NULL');
+    await pool.query(
+      'ALTER TABLE employees ADD COLUMN regularized_on DATE NULL'
+    );
 
   // Preserve the legacy login migration; Corporate Email is now a separate optional field.
   const [personalEmailColumn] = await pool.query(
@@ -277,7 +293,10 @@ async function initializeDatabase() {
   const formColumns = [
     ['review_stage', "VARCHAR(10) NOT NULL DEFAULT 'HR' AFTER status"],
     ['head_reviewer_email', 'VARCHAR(191) NULL AFTER review_stage'],
-    ['secondary_head_reviewer_email', 'VARCHAR(191) NULL AFTER head_reviewer_email'],
+    [
+      'secondary_head_reviewer_email',
+      'VARCHAR(191) NULL AFTER head_reviewer_email'
+    ],
     ['head_signature', 'MEDIUMTEXT NULL AFTER head_reviewer_email'],
     ['head_signed_by', 'VARCHAR(191) NULL AFTER head_signature'],
     ['head_signed_at', 'TIMESTAMP NULL AFTER head_signed_by'],
@@ -956,7 +975,9 @@ async function initializeDatabase() {
     PRIMARY KEY (counter_name)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
-  await require('./IncidentWorkflowSchema').initializeIncidentWorkflowSchema(pool);
+  await require('./IncidentWorkflowSchema').initializeIncidentWorkflowSchema(
+    pool
+  );
   await require('./TaskSchema').initializeTaskSchema(pool);
 
   const insertLookup =
@@ -965,9 +986,15 @@ async function initializeDatabase() {
     for (const value of values)
       await pool.execute(insertLookup, [listName, value]);
   }
-  await pool.query("UPDATE employees SET status = 'Regular' WHERE status = 'Active'");
-  await pool.query("UPDATE lookup_values SET active = 0 WHERE list_name = 'Employment_Status_List' AND value = 'Active'");
-  await pool.query("UPDATE lookup_values SET active = 1 WHERE list_name = 'Employment_Status_List' AND value = 'Regular'");
+  await pool.query(
+    "UPDATE employees SET status = 'Regular' WHERE status = 'Active'"
+  );
+  await pool.query(
+    "UPDATE lookup_values SET active = 0 WHERE list_name = 'Employment_Status_List' AND value = 'Active'"
+  );
+  await pool.query(
+    "UPDATE lookup_values SET active = 1 WHERE list_name = 'Employment_Status_List' AND value = 'Regular'"
+  );
   await pool.execute(
     'INSERT IGNORE INTO system_settings (setting_key, setting_value, description) VALUES (?, ?, ?)',
     [

@@ -3,12 +3,23 @@ const assert = require('node:assert/strict');
 const { accountIdentityMock } = require('./helpers/AccountFixtures');
 const {
   sanitize,
+  normalizeEmployeeId,
+  employeeIdKey,
   validateEmployee,
   cleanField,
   fullName,
   isValidDate
 } = require('../server/utils/Validation');
 const { EMP_FIELDS } = require('../server/config/EmployeeSchema');
+
+test('EmployeeID values use the same dashless format as attendance', () => {
+  assert.equal(normalizeEmployeeId(' 02-12345 '), '0212345');
+  assert.equal(employeeIdKey('02-12345'), employeeIdKey('0212345'));
+  assert.equal(
+    cleanField(EMP_FIELDS.find(([key]) => key === 'emp_no'), '02-12345'),
+    '0212345'
+  );
+});
 const {
   ACCOUNT_ROLE_MAP,
   ROLE_PERMS
@@ -73,20 +84,29 @@ test('review lists and summaries share role-specific visibility and pending scop
     'ALL'
   );
   assert.match(headScope.whereSql, /head_reviewer_email = \?/);
-  assert.match(headScope.whereSql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/);
+  assert.match(
+    headScope.whereSql,
+    /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/
+  );
   assert.match(headScope.whereSql, /IN \('USER', 'OFFICER', 'HEAD'\)/);
   const supervisorScope = buildReviewScope(
     { role: 'OFFICER', email: 'supervisor@example.com' },
     'ALL'
   );
-  assert.match(supervisorScope.whereSql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/);
+  assert.match(
+    supervisorScope.whereSql,
+    /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/
+  );
   assert.match(supervisorScope.whereSql, /IN \('USER', 'OFFICER'\)/);
   assert.deepEqual(supervisorScope.whereValues, [
     'supervisor@example.com',
     'supervisor@example.com'
   ]);
   assert.match(headScope.pendingSql, /review_stage = 'HEAD'/);
-  assert.deepEqual(headScope.whereValues, ['head@example.com', 'head@example.com']);
+  assert.deepEqual(headScope.whereValues, [
+    'head@example.com',
+    'head@example.com'
+  ]);
 
   const hrHeadScope = buildReviewScope(
     {
@@ -97,7 +117,10 @@ test('review lists and summaries share role-specific visibility and pending scop
     },
     'ALL'
   );
-  assert.match(hrHeadScope.whereSql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/);
+  assert.match(
+    hrHeadScope.whereSql,
+    /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/
+  );
   assert.match(hrHeadScope.whereSql, /IN \('HR'\)/);
   assert.match(hrHeadScope.whereSql, /review_stage = 'HR'/);
   assert.match(hrHeadScope.pendingSql, /review_stage = 'HEAD'/);
@@ -128,7 +151,10 @@ test('changing Head HR reassigns pending HR forms or blocks removing the reviewe
   );
   assert.match(calls[0].sql, /SET f\.head_reviewer_email = \?/);
   assert.match(calls[0].sql, /f\.status = 'PENDING'/);
-  assert.match(calls[0].sql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.policy'\)/);
+  assert.match(
+    calls[0].sql,
+    /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.policy'\)/
+  );
   assert.deepEqual(calls[0].values, [
     'new-head@example.com',
     'old-head@example.com'
@@ -136,7 +162,10 @@ test('changing Head HR reassigns pending HR forms or blocks removing the reviewe
 
   const pendingConnection = {
     execute: async (sql) => {
-      assert.match(sql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.policy'\)/);
+      assert.match(
+        sql,
+        /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.policy'\)/
+      );
       return [[{ total: 1 }], []];
     }
   };
@@ -163,7 +192,7 @@ test('task restart seeding leaves ADMIN assigned reviews unowned and seeds only 
           ? [[{ Key_name: 'existing' }]]
           : [[], []],
     execute: async (sql) => {
-      if (sql.includes("SELECT t.id,t.resource_id FROM hr_tasks")) return [[]];
+      if (sql.includes('SELECT t.id,t.resource_id FROM hr_tasks')) return [[]];
       if (sql.includes("SELECT 'FORM', f.id")) formSeed = sql;
       return [{ affectedRows: 0 }];
     }
@@ -185,7 +214,9 @@ test('sanitization removes markup and neutralizes formula input', () => {
 test('required fields and lookup values are validated', () => {
   const lists = { Company_List: ['Company A'] };
   const missing = validateEmployee({}, lists);
-  assert.ok(missing.includes('Employee Number is required'));
+  assert.ok(
+    !missing.some((error) => error.startsWith('EmployeeID is required'))
+  );
   assert.ok(missing.includes('Company Name is required'));
   const invalid = validateEmployee({ company: 'Unknown' }, lists);
   assert.ok(invalid.includes('Company Name has an invalid value'));
@@ -435,6 +466,7 @@ test('leave requests validate required dates, leave type, duration, and pay type
   const valid = {
     position: 'Staff',
     department: 'Operations',
+    employeeNo: '00042',
     leaveType: 'Vacation Leave (VL)',
     dateFrom: '2026-11-02',
     dateTo: '2026-11-03',
@@ -444,6 +476,9 @@ test('leave requests validate required dates, leave type, duration, and pay type
     signature: 'data:image/png;base64,iVBORw0KGgo='
   };
   assert.deepEqual(validateLeaveForm(valid), []);
+  assert.deepEqual(validateLeaveForm({ ...valid, employeeNo: '' }), [
+    'Your EmployeeID is not set. Contact HR before submitting this form.'
+  ]);
   assert.ok(
     validateLeaveForm({ ...valid, signature: '' }).includes(
       'Add your signature before submitting.'
