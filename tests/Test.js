@@ -32,6 +32,7 @@ const {
   canEditForm
 } = require('../server/services/FormService');
 const { buildReviewScope } = require('../server/services/FormReviewScope');
+const { initializeTaskSchema } = require('../server/db/TaskSchema');
 const FORM_TEMPLATES = require('../shared/FormTemplates');
 const FormStatus = require('../shared/FormStatus');
 
@@ -72,12 +73,14 @@ test('review lists and summaries share role-specific visibility and pending scop
     'ALL'
   );
   assert.match(headScope.whereSql, /head_reviewer_email = \?/);
-  assert.match(headScope.whereSql, /role IN \('USER', 'OFFICER', 'HEAD'\)/);
+  assert.match(headScope.whereSql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/);
+  assert.match(headScope.whereSql, /IN \('USER', 'OFFICER', 'HEAD'\)/);
   const supervisorScope = buildReviewScope(
     { role: 'OFFICER', email: 'supervisor@example.com' },
     'ALL'
   );
-  assert.match(supervisorScope.whereSql, /role IN \('USER', 'OFFICER'\)/);
+  assert.match(supervisorScope.whereSql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/);
+  assert.match(supervisorScope.whereSql, /IN \('USER', 'OFFICER'\)/);
   assert.deepEqual(supervisorScope.whereValues, [
     'supervisor@example.com',
     'supervisor@example.com'
@@ -94,12 +97,15 @@ test('review lists and summaries share role-specific visibility and pending scop
     },
     'ALL'
   );
-  assert.match(hrHeadScope.whereSql, /role = 'HR'/);
+  assert.match(hrHeadScope.whereSql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.submitterRole'\)/);
+  assert.match(hrHeadScope.whereSql, /IN \('HR'\)/);
   assert.match(hrHeadScope.whereSql, /review_stage = 'HR'/);
   assert.match(hrHeadScope.pendingSql, /review_stage = 'HEAD'/);
   assert.match(hrHeadScope.pendingSql, /review_stage = 'HR'/);
   // Head HR sees HR submissions without needing an explicit assignment.
   assert.deepEqual(hrHeadScope.whereValues, [
+    'hrhead@example.com',
+    'hrhead@example.com',
     'hrhead@example.com',
     'hrhead@example.com'
   ]);
@@ -122,13 +128,17 @@ test('changing Head HR reassigns pending HR forms or blocks removing the reviewe
   );
   assert.match(calls[0].sql, /SET f\.head_reviewer_email = \?/);
   assert.match(calls[0].sql, /f\.status = 'PENDING'/);
+  assert.match(calls[0].sql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.policy'\)/);
   assert.deepEqual(calls[0].values, [
     'new-head@example.com',
     'old-head@example.com'
   ]);
 
   const pendingConnection = {
-    execute: async () => [[{ total: 1 }], []]
+    execute: async (sql) => {
+      assert.match(sql, /JSON_EXTRACT\(f\.form_data, '\$\._workflow\.policy'\)/);
+      return [[{ total: 1 }], []];
+    }
   };
   await assert.rejects(
     reassignOrRejectPendingHrForms(
@@ -141,6 +151,30 @@ test('changing Head HR reassigns pending HR forms or blocks removing the reviewe
       error.status === 409 &&
       error.message === 'Pending forms need another Head HR.'
   );
+});
+
+test('task restart seeding leaves ADMIN assigned reviews unowned and seeds only eligible HR executive reviews', async () => {
+  let formSeed;
+  const db = {
+    query: async (sql) =>
+      sql.startsWith('SHOW TABLES')
+        ? [[]]
+        : sql.startsWith('SHOW INDEX')
+          ? [[{ Key_name: 'existing' }]]
+          : [[], []],
+    execute: async (sql) => {
+      if (sql.includes("SELECT t.id,t.resource_id FROM hr_tasks")) return [[]];
+      if (sql.includes("SELECT 'FORM', f.id")) formSeed = sql;
+      return [{ affectedRows: 0 }];
+    }
+  };
+  await initializeTaskSchema(db);
+  assert.match(formSeed, /'ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE'/);
+  const eligibility = formSeed.slice(formSeed.indexOf('WHERE f.status'));
+  assert.doesNotMatch(eligibility, /ADMIN_ASSIGNED/);
+  assert.match(eligibility, /HR_HEAD_EXECUTIVE/);
+  assert.match(eligibility, /reviewer\.role = 'HR' AND reviewer\.active = 1/);
+  assert.match(eligibility, /record_status, 'Active'\) = 'Archived'/);
 });
 
 test('sanitization removes markup and neutralizes formula input', () => {

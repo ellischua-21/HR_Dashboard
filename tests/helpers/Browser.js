@@ -13,7 +13,14 @@ function createBrowser() {
       this.tagName = tag.toUpperCase();
       this.children = [];
       this.attributes = {};
-      this.dataset = {};
+      this.dataset = new Proxy({}, {
+        set: (target, key, value) => {
+          const name = String(key).replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
+          target[key] = String(value);
+          this.attributes['data-' + name] = String(value);
+          return true;
+        }
+      });
       this.listeners = new Map();
       this.value = '';
       this.className = '';

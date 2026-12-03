@@ -12,7 +12,9 @@ const ALLF = [
 async function ensureOpts() {
   if (!OPTS) OPTS = await api('getFilterOptions');
 }
-window.addEventListener('employee-options-changed', () => { OPTS = null; });
+window.addEventListener('employee-options-changed', () => {
+  OPTS = null;
+});
 function buildFilters(id, keys) {
   const box = $(id);
   const selected = readF(id);
@@ -391,7 +393,15 @@ function renderInbox() {
     const card = el('article', undefined, 'announcement-card inbox-card');
     const heading = el('div', undefined, 'inbox-heading');
     heading.appendChild(el('h3', item.title));
-    heading.appendChild(el('span', item.type === 'INCIDENT' ? window.IncidentProgress.label(item.status) : FormStatus.titleCase(item.status), 'badge'));
+    heading.appendChild(
+      el(
+        'span',
+        item.type === 'INCIDENT'
+          ? window.IncidentProgress.label(item.status)
+          : FormStatus.titleCase(item.status),
+        'badge'
+      )
+    );
     card.appendChild(heading);
     card.appendChild(el('p', item.message, 'announcement-message'));
     const detail =
@@ -414,7 +424,7 @@ function renderInbox() {
       });
       card.appendChild(acknowledge);
     } else if (item.type === 'FORM') {
-      const formsTitle = session.role === 'ADMIN' ? 'View Forms' : 'Review Requests';
+      const formsTitle = 'Review Requests';
       const target = [
         'leave-requests',
         formsTitle,
@@ -427,7 +437,9 @@ function renderInbox() {
         go(target);
         if (item.approvalNotice) {
           const result = await api('listFormsForReview', 'ALL');
-          const form = result.forms.find((form) => Number(form.id) === Number(item.formId));
+          const form = result.forms.find(
+            (form) => Number(form.id) === Number(item.formId)
+          );
           if (form) await showFormContents(form);
           else showErr('This form is no longer available to your account.');
         }

@@ -1,8 +1,11 @@
 const { httpError } = require('../utils/HttpError');
-const { ROLE_PERMS, isRolePermissionAllowed } = require('../config/Permissions');
+const {
+  ROLE_PERMS,
+  isRolePermissionAllowed
+} = require('../config/Permissions');
 const { pool } = require('../db/database');
 const { logAudit } = require('../services/AuditService');
-const { getAccountEmployee, isSetupAdministrator } = require('../utils/EmployeeIdentity');
+const { resolveAccountIdentity } = require('../utils/EmployeeIdentity');
 
 async function getCurrentUser(req) {
   const email = String(req.session.userEmail || '')
@@ -15,8 +18,8 @@ async function getCurrentUser(req) {
   );
   const row = rows[0];
   if (!row || !row.active) return null;
-  const employee = await getAccountEmployee(row.email);
-  if (!employee && !isSetupAdministrator(row)) return null;
+  const { authorized, employee } = await resolveAccountIdentity(row);
+  if (!authorized) return null;
   const extra = String(row.extra_perms || '')
     .split(',')
     .map((value) => value.trim())
@@ -24,7 +27,6 @@ async function getCurrentUser(req) {
       (value) =>
         value &&
         !['forms.head-review', 'emp.sensitive'].includes(value) &&
-        !(row.role === 'ADMIN' && value === 'forms.self') &&
         isRolePermissionAllowed(row.role, value)
     );
   const basePermissions = Object.prototype.hasOwnProperty.call(

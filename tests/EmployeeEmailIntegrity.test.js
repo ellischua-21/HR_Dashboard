@@ -6,7 +6,12 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const { pool } = require('../server/db/database');
 const { EMP_FIELDS, F, LISTS } = require('../server/config/EmployeeSchema');
-const { saveEmployee } = require('../server/services/EmployeeService');
+const {
+  saveEmployee,
+  listEmployees,
+  archiveEmployee,
+  restoreEmployee
+} = require('../server/services/EmployeeService');
 const { importEmployees } = require('../server/services/ImportService');
 const { approveAccountRequest } = require('../server/services/AccountService');
 const { getCurrentUser } = require('../server/middleware/Auth');
@@ -91,6 +96,47 @@ function database(t, initial = []) {
           (row) => normalized(row.email) === normalized(values[0])
         )
       ];
+    if (sql.startsWith('SELECT record_id, name, personal_email, emp_no'))
+      return [
+        state.employees
+          .filter(
+            (row) => normalized(row.personal_email) === normalized(values[0])
+          )
+          .slice(0, 2)
+      ];
+    if (sql.startsWith('SELECT record_id, personal_email, record_status'))
+      return [state.employees.filter((row) => row.record_id === values[0])];
+    if (sql.startsWith('SELECT record_id, personal_email, emp_no, record_status'))
+      return [state.employees.filter((row) => row.record_id === values[0])];
+    if (sql.startsWith('SELECT role, active FROM user_roles WHERE email'))
+      return [state.accounts.filter((row) => normalized(row.email) === normalized(values[0]))];
+    if (sql.includes("FROM user_roles a WHERE a.role = 'ADMIN'")) {
+      const total = state.accounts.filter((account) => {
+        if (account.role !== 'ADMIN' || !account.active) return false;
+        const matches = state.employees.filter(
+          (row) => normalized(row.personal_email) === normalized(account.email)
+        );
+        return (account.is_setup_admin && matches.length === 0) ||
+          (matches.length === 1 && matches[0].record_status !== 'Archived');
+      }).length;
+      return [[{ total }]];
+    }
+    if (sql.startsWith('SELECT COUNT(*) AS total FROM employees WHERE record_status')) {
+      const archived = sql.includes("record_status = 'Archived'");
+      return [[{
+        total: state.employees.filter((row) =>
+          archived ? row.record_status === 'Archived' : row.record_status !== 'Archived'
+        ).length
+      }]];
+    }
+    if (sql.includes('FROM employees WHERE record_status') && sql.includes('ORDER BY')) {
+      const archived = sql.includes("record_status = 'Archived'");
+      return [state.employees
+        .filter((row) => archived ? row.record_status === 'Archived' : row.record_status !== 'Archived')
+        .map((row) => ({ ...row, account_active: Number(state.accounts.some((account) =>
+          normalized(account.email) === normalized(row.personal_email) && account.active
+        )) }))];
+    }
     if (
       sql.includes('FROM employees') &&
       sql.includes('COALESCE(record_status')
@@ -154,6 +200,12 @@ function database(t, initial = []) {
       const row = state.employees.find(
         (row) => row.record_id === values.at(-1)
       );
+      if (sql.startsWith('UPDATE employees SET record_status = ?')) {
+        row.record_status = values[0];
+        row.modified_by = values[1];
+        state.writes.push('employee');
+        return [{ affectedRows: 1 }];
+      }
       const keys = [...sql.matchAll(/`([^`]+)` = \?/g)].map(
         (match) => match[1]
       );
@@ -717,4 +769,50 @@ test('CLI first-setup ADMIN still works without an employee and uses the identit
     'unlock',
     'release'
   ]);
+});
+
+test('archive list, repeat-safe restore, and session identity use employee archive state', async (t) => {
+  const state = database(t, [
+    employee('EMP-000001', admin.email),
+    employee('EMP-000002', 'staff@example.invalid')
+  ]);
+  const staff = {
+    email: 'staff@example.invalid', role: 'USER', active: 1,
+    full_name: 'Synthetic Staff', extra_perms: '', is_hr_head: 0,
+    is_setup_admin: 0
+  };
+  state.accounts.push(staff);
+
+  await archiveEmployee(req, 'EMP-000002');
+  assert.equal(state.employees[1].record_status, 'Archived');
+  assert.equal(await getCurrentUser({ session: { userEmail: staff.email } }), null);
+  assert.deepEqual(
+    (await listEmployees(req, { archive: true, allRows: true })).rows.map((row) => row.record_id),
+    ['EMP-000002']
+  );
+  assert.deepEqual(
+    (await listEmployees(req, { allRows: true })).rows.map((row) => row.record_id),
+    ['EMP-000001']
+  );
+  const writesAfterArchive = state.writes.length;
+  await archiveEmployee(req, 'EMP-000002');
+  assert.equal(state.writes.length, writesAfterArchive, 'repeated archive does not audit or mutate');
+
+  await restoreEmployee(req, 'EMP-000002');
+  assert.equal(state.employees[1].record_status, 'Active');
+  assert.equal(staff.active, 1, 'restore preserves account activation');
+  assert.equal(
+    (await getCurrentUser({ session: { userEmail: staff.email } })).employee_id,
+    'EMP-000002'
+  );
+  const writesAfterRestore = state.writes.length;
+  await restoreEmployee(req, 'EMP-000002');
+  assert.equal(state.writes.length, writesAfterRestore, 'repeated restore does not audit or mutate');
+});
+
+test('archiving the last usable ADMIN is rejected before changing its employee record', async (t) => {
+  const state = database(t, [employee('EMP-ADMIN', admin.email)]);
+  await assert.rejects(archiveEmployee(req, 'EMP-ADMIN'), { status: 409 });
+  assert.equal(state.employees[0].record_status, 'Active');
+  assert.ok(!state.writes.includes('audit'));
 });

@@ -7,6 +7,9 @@ const {
   requirePerm
 } = require('../server/middleware/Auth');
 const { accountIdentityMock } = require('./helpers/AccountFixtures');
+const { resolveAccountIdentity } = require('../server/utils/EmployeeIdentity');
+const database = require('../server/db/database');
+const { hashPassword } = require('../server/utils/Password');
 const dashboard = require('../server/services/DashboardService');
 const accounts = require('../server/services/AccountService');
 const { getAuditLogs } = require('../server/services/AuditService');
@@ -153,13 +156,13 @@ for (const role of ['HR', 'ADMIN']) {
             'forms.review',
             'incidents.coc.manage'
           ]
-        : [...common, 'admin.manage', 'audit.read', 'exec.view', 'forms.view'];
+        : [...common, 'admin.manage', 'audit.read', 'exec.view', 'forms.view', 'forms.self'];
     for (const permission of allowed)
       assert.equal((await requirePerm(req, permission)).role, role);
     const forbidden =
       role === 'HR'
         ? ['admin.manage', 'audit.read', 'exec.view', 'forms.view']
-        : ['dash.view', 'forms.review', 'forms.self', 'incidents.coc.manage'];
+        : ['dash.view', 'forms.review', 'incidents.coc.manage'];
     for (const permission of forbidden)
       await assert.rejects(requirePerm(req, permission), { status: 403 });
 
@@ -189,6 +192,84 @@ for (const role of ['HR', 'ADMIN']) {
     }
   });
 }
+
+test('archived accounts lose existing sessions while only setup ADMIN may have no employee', async (t) => {
+  const { account, req } = fixture(t, 'ADMIN', '');
+  account.archived = true;
+  assert.equal(await getCurrentUser(req), null);
+
+  account.is_setup_admin = 1;
+  account.noEmployee = true;
+  assert.equal((await getCurrentUser(req)).role, 'ADMIN');
+
+  account.noEmployee = false;
+  account.archived = true;
+  assert.equal(await getCurrentUser(req), null);
+
+  account.is_setup_admin = 0;
+  account.noEmployee = true;
+  assert.equal(await getCurrentUser(req), null);
+});
+
+test('login route rejects an archived setup ADMIN but permits setup ADMIN with no employee', async (t) => {
+  const originalInitialize = database.initializeDatabase;
+  const originalExecute = database.pool.execute;
+  const originalSecret = process.env.SESSION_SECRET;
+  const state = { account: null, employee: null };
+  database.initializeDatabase = () => new Promise(() => {});
+  database.pool.execute = async (sql) => {
+    if (sql.includes('FROM user_roles')) return [[state.account]];
+    if (sql.includes('FROM employees'))
+      return [state.employee ? [state.employee] : []];
+    throw new Error('Unexpected login query: ' + sql);
+  };
+  process.env.SESSION_SECRET = 'authorization-route-test-secret-123456';
+  t.after(() => {
+    database.initializeDatabase = originalInitialize;
+    database.pool.execute = originalExecute;
+    if (originalSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = originalSecret;
+  });
+
+  const { app } = require('../server/server');
+  const login = app._router.stack
+    .find((layer) => layer.route?.path === '/api/login')
+    .route.stack[0].handle;
+  const account = {
+    email: 'setup-admin@example.invalid',
+    full_name: 'Setup Admin',
+    role: 'ADMIN',
+    active: 1,
+    password_hash: hashPassword('correct horse battery staple'),
+    is_setup_admin: 1,
+    extra_perms: '',
+    is_hr_head: 0
+  };
+  const callLogin = async () => {
+    const req = {
+      body: { email: account.email, password: 'correct horse battery staple' },
+      session: { regenerate: (callback) => callback() }
+    };
+    let status = 200;
+    let body;
+    const res = {
+      status(code) { status = code; return this; },
+      json(value) { body = value; return value; }
+    };
+    await login(req, res, (error) => { throw error; });
+    return { status, body };
+  };
+
+  state.account = account;
+  state.employee = { record_id: 'EMP-ARCHIVED', record_status: 'Archived' };
+  assert.equal((await callLogin()).status, 403);
+
+  state.employee = null;
+  const setupLogin = await callLogin();
+  assert.equal(setupLogin.status, 200);
+  assert.equal(setupLogin.body.role, 'ADMIN');
+  assert.equal(setupLogin.body.employee_id, null);
+});
 
 test('non-privileged extras survive while retired permissions remain ignored', async (t) => {
   const { req } = fixture(

@@ -36,11 +36,44 @@
         : 'Head';
   }
 
-  function formatFormStatus(status, reviewStage, submitterRole) {
+  function workflowData(form = {}) {
+    const value = form.form_data || form;
+    if (typeof value !== 'string') return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+
+  function workflowPolicy(form = {}) {
+    const data = workflowData(form);
+    return data?._workflow?.policy || '';
+  }
+
+  function workflowSubmitterRole(form = {}) {
+    const data = workflowData(form);
+    return data?._workflow?.submitterRole || form.submitter_role || '';
+  }
+
+  function usesAssignedReviewStage(form, template) {
+    return Boolean(
+      form.review_stage === 'HEAD' &&
+        (['ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE'].includes(workflowPolicy(form)) ||
+          template?.headReviewRequired !== false)
+    );
+  }
+
+  function formatFormStatus(status, reviewStage, submitterRole, policy = '') {
     const normalized = String(status || 'PENDING')
       .trim()
       .toUpperCase();
     if (normalized === 'PENDING') {
+      if (policy === 'HR_HEAD_EXECUTIVE') return 'Pending Executive Approval';
+      if (policy === 'ADMIN_ASSIGNED' && reviewStage === 'HEAD')
+        return 'Pending Reports To Signature';
+      if (['ADMIN_ASSIGNED', 'ADMIN_DIRECT'].includes(policy))
+        return 'Pending HR Approval';
       if (submitterRole === 'HR') return 'Pending HR Approval';
       return String(reviewStage || '').toUpperCase() === 'HEAD'
         ? `Pending ${reviewerLabel(submitterRole)} Signature`
@@ -66,46 +99,110 @@
 
   function canEditForm(role, form) {
     return (
-      ['USER', 'OFFICER', 'HEAD', 'HR'].includes(role) &&
+      ['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN'].includes(role) &&
       form.status === 'PENDING' &&
       !Number(form.task_taken || 0) &&
-      form.review_stage === 'HEAD' &&
+      (usesAssignedReviewStage(form, { headReviewRequired: true }) ||
+        (form.review_stage === 'HEAD' && workflowPolicy(form) === '')) &&
       Boolean(form.head_reviewer_email)
     );
   }
 
   function canReviewHeadStage(reviewer, form) {
-    if (reviewer.active === 0 || form.review_stage !== 'HEAD' ||
-        form.template_key === 'nexus-accountability' ||
-        String(form.user_email || '').toLowerCase() === String(reviewer.email || '').toLowerCase())
+    const policy = workflowPolicy(form);
+    if (
+      reviewer.active === 0 ||
+      form.review_stage !== 'HEAD' ||
+      (form.template_key === 'nexus-accountability' && !policy) ||
+      String(form.user_email || '').toLowerCase() ===
+        String(reviewer.email || '').toLowerCase()
+    )
       return false;
-    return (form.submitter_role === 'HR' && reviewer.role === 'HR' && Boolean(reviewer.is_hr_head)) ||
-      (isAssignedReviewer(form, reviewer.email) && assignedReviewerRoles(form.submitter_role).includes(reviewer.role));
+    if (policy === 'ADMIN_ASSIGNED')
+      return (
+        isAssignedReviewer(form, reviewer.email) && reviewer.role === 'ADMIN'
+      );
+    if (policy === 'HR_HEAD_EXECUTIVE')
+      return (
+        isAssignedReviewer(form, reviewer.email) &&
+        ['HR', 'ADMIN'].includes(reviewer.role)
+      );
+    const submitterRole = workflowSubmitterRole(form);
+    return (
+      (submitterRole === 'HR' &&
+        reviewer.role === 'HR' &&
+        Boolean(reviewer.is_hr_head)) ||
+      (isAssignedReviewer(form, reviewer.email) &&
+        assignedReviewerRoles(submitterRole).includes(reviewer.role))
+    );
   }
 
-  function approvalSignatureRequired(template, isHead, submitterRole, reviewerRole) {
+  function approvalSignatureRequired(
+    template,
+    isHead,
+    submitterRole,
+    reviewerRole,
+    policy = ''
+  ) {
+    if (
+      ['ADMIN_ASSIGNED', 'ADMIN_DIRECT', 'HR_HEAD_EXECUTIVE'].includes(policy)
+    )
+      return true;
     if (submitterRole === 'HR') return reviewerRole === 'HR';
-    return !template || (isHead ? template.headSignatureRequired !== false : template.hrSignatureRequired !== false);
+    return (
+      !template ||
+      (isHead
+        ? template.headSignatureRequired !== false
+        : template.hrSignatureRequired !== false)
+    );
   }
 
   function signatureFields(data, metadata, template) {
     const fields = [['Employee Signature', data.signature]];
+    const policy = metadata.workflowPolicy || workflowPolicy(data);
+    if (policy === 'HR_HEAD_EXECUTIVE') {
+      fields.push(['Executive Approval', metadata.headSignature]);
+      return fields;
+    }
+    if (policy === 'ADMIN_DIRECT') {
+      fields.push(['HR Approval', metadata.hrSignature]);
+      return fields;
+    }
+    if (policy === 'ADMIN_ASSIGNED') {
+      fields.push(['Reports To Signature', metadata.headSignature]);
+      fields.push(['HR Approval', metadata.hrSignature]);
+      return fields;
+    }
     if (metadata.submitterRole === 'HR') {
-      const historicalApproval = metadata.status === 'APPROVED' &&
-        metadata.reviewedByRole === 'HR' && metadata.headSignedBy &&
-        String(metadata.headSignedBy).toLowerCase() === String(metadata.reviewedBy || '').toLowerCase();
-      fields.push(['HR Approval', metadata.hrSignature || (historicalApproval ? metadata.headSignature : null)]);
+      const historicalApproval =
+        metadata.status === 'APPROVED' &&
+        metadata.reviewedByRole === 'HR' &&
+        metadata.headSignedBy &&
+        String(metadata.headSignedBy).toLowerCase() ===
+          String(metadata.reviewedBy || '').toLowerCase();
+      fields.push([
+        'HR Approval',
+        metadata.hrSignature ||
+          (historicalApproval ? metadata.headSignature : null)
+      ]);
       return fields;
     }
     if (template.headSignatureRequired !== false)
-      fields.push([`${reviewerLabel(metadata.submitterRole)} Signature`, metadata.headSignature]);
-    if (template.hrSignatureRequired !== false) fields.push(['HR Approval', metadata.hrSignature]);
+      fields.push([
+        `${reviewerLabel(metadata.submitterRole)} Signature`,
+        metadata.headSignature
+      ]);
+    if (template.hrSignatureRequired !== false)
+      fields.push(['HR Approval', metadata.hrSignature]);
     return fields;
   }
 
   return {
     assignedReviewerRole,
     assignedReviewerRoles,
+    workflowPolicy,
+    workflowSubmitterRole,
+    usesAssignedReviewStage,
     canReviewHeadStage,
     approvalSignatureRequired,
     signatureFields,

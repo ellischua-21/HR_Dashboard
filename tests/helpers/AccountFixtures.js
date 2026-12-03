@@ -7,7 +7,8 @@ function accountIdentityMock(getAccount) {
     const account = getAccount();
     assert.deepEqual(values, [account.email]);
     if (/\bFROM user_roles\b/.test(sql)) return [[account]];
-    if (/\bFROM employees\b/.test(sql))
+    if (/\bFROM employees\b/.test(sql)) {
+      if (account.noEmployee) return [[]];
       return [
         [
           {
@@ -16,10 +17,11 @@ function accountIdentityMock(getAccount) {
             personal_email: account.email,
             emp_no: 'TEST-001',
             status: 'Regular',
-            record_status: 'Active'
+            record_status: account.archived ? 'Archived' : 'Active'
           }
         ]
       ];
+    }
     throw new Error('Unexpected authentication query: ' + sql);
   };
 }

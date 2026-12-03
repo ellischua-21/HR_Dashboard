@@ -8,7 +8,9 @@ let importVersion = 0;
 let validatedImport = null;
 let registrationReviewerSearch = null;
 let registrationSecondarySearch = null;
-window.addEventListener('employee-options-changed', () => { META = null; });
+window.addEventListener('employee-options-changed', () => {
+  META = null;
+});
 const TABLES = {
   siblings: {
     title: 'Siblings',
@@ -238,7 +240,11 @@ function renderEmployeeDetails(details, report, row) {
   return values;
 }
 
-async function showEmployeeDetails(report, row, { manage = false } = {}) {
+async function showEmployeeDetails(
+  report,
+  row,
+  { manage = false, archived = false } = {}
+) {
   await ensureMeta();
   const values = renderEmployeeDetails(
     $('report-employee-details'),
@@ -248,7 +254,8 @@ async function showEmployeeDetails(report, row, { manage = false } = {}) {
   $('report-employee-title').textContent = values.name || 'Employee Details';
   $('p_edit').hidden = !manage || !can('emp.write');
   $('p_print').hidden = !manage;
-  $('p_archive').hidden = !manage || !can('emp.archive');
+  $('p_archive').hidden = !manage || archived || !can('emp.archive');
+  $('p_restore').hidden = !archived || !can('emp.archive');
   $('report-employee-dialog').showModal();
 }
 
@@ -267,26 +274,26 @@ function employeeDetailsRecord(employee) {
 let employeeAccountStatusObserver;
 function renderEmployeeAccountStatus(rows) {
   employeeAccountStatusObserver?.disconnect();
-  const strip = $("e_account_status");
+  const strip = $('e_account_status');
   const heading = el(
-    "div",
-    "Account\nStatus",
-    "employee-account-status-heading",
+    'div',
+    'Account\nStatus',
+    'employee-account-status-heading'
   );
-  heading.setAttribute("aria-hidden", "true");
+  heading.setAttribute('aria-hidden', 'true');
   strip.replaceChildren(heading);
   rows.forEach((row) => {
-    const label = Number(row.account_active) ? "Active" : "Inactive";
-    const cell = el("div", label, "employee-account-status-row");
+    const label = Number(row.account_active) ? 'Active' : 'Inactive';
+    const cell = el('div', label, 'employee-account-status-row');
     cell.dataset.accountStatus = label.toLowerCase();
-    cell.setAttribute("role", "listitem");
+    cell.setAttribute('role', 'listitem');
     cell.setAttribute(
-      "aria-label",
-      `${row.name || row.emp_no || "Employee"}: ${label} account`,
+      'aria-label',
+      `${row.name || row.emp_no || 'Employee'}: ${label} account`
     );
     strip.appendChild(cell);
   });
-  const tableRows = [$("e_head").children[0], ...$("e_body").children];
+  const tableRows = [$('e_head').children[0], ...$('e_body').children];
   const cells = [...strip.children];
   const align = () => {
     const heights = tableRows.map((row) => row.getBoundingClientRect().height);
@@ -317,9 +324,15 @@ VIEWS.employees = guard(async () => {
       o.value = i ? v : '';
       s.appendChild(o);
     });
-    s.value = Array.from(s.options).some(option => option.value === selected) ? selected : '';
+    s.value = Array.from(s.options).some((option) => option.value === selected)
+      ? selected
+      : '';
   });
   await list;
+});
+VIEWS['employee-archive'] = guard(async () => {
+  await ensureMeta();
+  await loadArchivedEmployees();
 });
 const empFilters = () => {
   const f = {};
@@ -396,6 +409,47 @@ async function loadEmployees() {
   renderEmployeeAccountStatus(r.rows);
   $('e_info').textContent = r.total + ' employee(s)';
 }
+async function loadArchivedEmployees() {
+  const result = await api('listEmployees', {
+    archive: true,
+    search: $('ea_search').value,
+    allRows: true,
+    sortKey: EQ.sortKey,
+    sortDir: EQ.sortDir
+  });
+  const body = $('ea_body');
+  body.replaceChildren();
+  if (!result.rows.length) {
+    const row = el('tr');
+    const cell = el('td', 'No archived employees match.');
+    cell.colSpan = 5;
+    row.appendChild(cell);
+    body.appendChild(row);
+  }
+  result.rows.forEach((employee) => {
+    const row = el('tr');
+    [
+      employee.emp_no,
+      employee.name,
+      employee.company,
+      employee.department
+    ].forEach((value) => row.appendChild(el('td', value || '')));
+    const actions = el('td');
+    const view = el('button', 'View', 'ghost');
+    view.type = 'button';
+    view.onclick = guard(async () => showArchivedProfile(employee.record_id));
+    actions.appendChild(view);
+    if (can('emp.archive')) {
+      const restore = el('button', 'Restore', 'ghost');
+      restore.type = 'button';
+      restore.onclick = guard(async () => restoreArchivedEmployee(employee));
+      actions.appendChild(restore);
+    }
+    row.appendChild(actions);
+    body.appendChild(row);
+  });
+  $('ea_info').textContent = `${result.total} archived employee(s)`;
+}
 $('e_go').onclick = guard(async () => {
   await loadEmployees();
 });
@@ -413,6 +467,10 @@ $('e_export').onclick = guard(async () => {
   const r = await api('exportReportCsv', 'master', empFilters());
   download(r.filename, r.csv);
 });
+$('ea_go').onclick = guard(async () => loadArchivedEmployees());
+$('ea_search').onkeydown = (event) => {
+  if (event.key === 'Enter') $('ea_go').onclick();
+};
 
 /* ---------- Profile ---------- */
 async function showProfile(id) {
@@ -420,6 +478,12 @@ async function showProfile(id) {
   await ensureMeta();
   const { report, row } = employeeDetailsRecord(CUR);
   await showEmployeeDetails(report, row, { manage: true });
+}
+async function showArchivedProfile(id) {
+  CUR = await api('getEmployee', id);
+  await ensureMeta();
+  const { report, row } = employeeDetailsRecord(CUR);
+  await showEmployeeDetails(report, row, { archived: true });
 }
 $('report-employee-close').onclick = () => $('report-employee-dialog').close();
 $('p_print').onclick = () => window.print();
@@ -431,7 +495,9 @@ $('p_edit').onclick = () => {
 $('p_archive').onclick = guard(async () => {
   if (
     !(await window.appConfirm(
-      'Archive ' + CUR.name + '? The record is kept but hidden from lists.',
+      'Archive ' +
+        CUR.name +
+        '? The record is kept but hidden from lists. Its linked account will lose site access.',
       { title: 'Archive employee', confirmText: 'Archive', danger: true }
     ))
   )
@@ -440,6 +506,22 @@ $('p_archive').onclick = guard(async () => {
   $('report-employee-dialog').close();
   await loadEmployees();
 });
+$('p_restore').onclick = guard(async () => {
+  if (await restoreArchivedEmployee(CUR)) $('report-employee-dialog').close();
+});
+async function restoreArchivedEmployee(employee) {
+  if (
+    !(await window.appConfirm(
+      `Restore ${employee.name}? An active linked account will regain site access.`,
+      { title: 'Restore employee', confirmText: 'Restore' }
+    ))
+  )
+    return false;
+  await api('restoreEmployee', employee.record_id);
+  await loadArchivedEmployees();
+  AppFeedback.success('Employee restored.');
+  return true;
+}
 
 /* ---------- Registration / update form ---------- */
 VIEWS.register = guard(async () => {
@@ -450,14 +532,27 @@ VIEWS.register = guard(async () => {
       suggestions: $('r_secondary_head_results'),
       minLength: 1,
       delay: 0,
-      search: (query) => HEAD_OPTIONS.filter(head =>
-        FormStatus.assignedReviewerRoles($('r_account_role').value).includes(head.role) &&
-        head.email.toLowerCase() !== $('ff_personal_email').value.trim().toLowerCase() &&
-        `${head.full_name} ${head.email}`.toLowerCase().includes(query.toLowerCase())
-      ).slice(0, 8).map(head => ({ ...head, name: head.full_name || head.email })),
-      details: head => [head.email],
-      onClear: () => { $('r_secondary_head').value = ''; },
-      onSelect: head => { $('r_secondary_head').value = head.email; }
+      search: (query) =>
+        HEAD_OPTIONS.filter(
+          (head) =>
+            FormStatus.assignedReviewerRoles(
+              $('r_account_role').value
+            ).includes(head.role) &&
+            head.email.toLowerCase() !==
+              $('ff_personal_email').value.trim().toLowerCase() &&
+            `${head.full_name} ${head.email}`
+              .toLowerCase()
+              .includes(query.toLowerCase())
+        )
+          .slice(0, 8)
+          .map((head) => ({ ...head, name: head.full_name || head.email })),
+      details: (head) => [head.email],
+      onClear: () => {
+        $('r_secondary_head').value = '';
+      },
+      onSelect: (head) => {
+        $('r_secondary_head').value = head.email;
+      }
     });
   }
   registrationSecondarySearch.reset();
@@ -478,7 +573,9 @@ VIEWS.register = guard(async () => {
   $('r_account_password_confirm').disabled = false;
   $('r_account_password').value = '';
   $('r_account_password_confirm').value = '';
-  $('r_account_role').querySelectorAll('[data-existing-admin]').forEach(option => option.remove());
+  $('r_account_role')
+    .querySelectorAll('[data-existing-admin]')
+    .forEach((option) => option.remove());
   if (session?.role === 'ADMIN' || rec?.accountAccess?.role === 'ADMIN') {
     const adminOption = el('option', 'ADMIN');
     adminOption.value = 'ADMIN';
@@ -583,8 +680,11 @@ VIEWS.register = guard(async () => {
           search: (query) =>
             HEAD_OPTIONS.filter(
               (head) =>
-                FormStatus.assignedReviewerRoles($('r_account_role').value).includes(head.role) &&
-                head.email.toLowerCase() !== $('ff_personal_email').value.trim().toLowerCase() &&
+                FormStatus.assignedReviewerRoles(
+                  $('r_account_role').value
+                ).includes(head.role) &&
+                head.email.toLowerCase() !==
+                  $('ff_personal_email').value.trim().toLowerCase() &&
                 `${head.full_name} ${head.email}`
                   .toLowerCase()
                   .includes(query.toLowerCase())
@@ -619,12 +719,18 @@ VIEWS.register = guard(async () => {
   updateRegistrationRoleHelp();
   if (rec?.accountAccess) {
     const account = rec.accountAccess;
-    const first = HEAD_OPTIONS.find(head => head.email === account.assignedHeadEmail);
+    const first = HEAD_OPTIONS.find(
+      (head) => head.email === account.assignedHeadEmail
+    );
     $('ff_assigned_head_email').value = account.assignedHeadEmail || '';
-    $('ff_reports_to').value = first?.full_name || account.assignedHeadEmail || rec.reports_to || '';
+    $('ff_reports_to').value =
+      first?.full_name || account.assignedHeadEmail || rec.reports_to || '';
     $('r_secondary_head').value = account.secondaryHeadEmail || '';
-    const second = HEAD_OPTIONS.find(head => head.email === account.secondaryHeadEmail);
-    $('r_secondary_head_search').value = second?.full_name || account.secondaryHeadEmail || '';
+    const second = HEAD_OPTIONS.find(
+      (head) => head.email === account.secondaryHeadEmail
+    );
+    $('r_secondary_head_search').value =
+      second?.full_name || account.secondaryHeadEmail || '';
   } else if (rec) $('ff_reports_to').value = rec.reports_to || '';
   updateRegistrationAccountAccess();
   const churchChoice = $('ff_church_has');
@@ -679,12 +785,14 @@ function updateRegistrationAccountAccess() {
   $('r_account_role').dataset.requiredIndicator = String(hasEmail);
   for (const id of ['r_account_password', 'r_account_password_confirm'])
     $(id).required = hasEmail && !CUR?.record_id;
-  const supportsReviewers = FormStatus.assignedReviewerRoles($('r_account_role').value).length > 0;
+  const supportsReviewers =
+    FormStatus.assignedReviewerRoles($('r_account_role').value).length > 0;
   $('r_secondary_head').disabled = !supportsReviewers;
   $('r_secondary_head_search').disabled = !supportsReviewers;
   $('ff_reports_to').disabled = hasEmail && !supportsReviewers;
   $('ff_reports_to').dataset.requiredIndicator = String(
-    hasEmail && Boolean(FormStatus.assignedReviewerRole($('r_account_role').value))
+    hasEmail &&
+      Boolean(FormStatus.assignedReviewerRole($('r_account_role').value))
   );
 }
 function updateRegistrationRoleHelp() {
@@ -705,14 +813,14 @@ function updateRegistrationRoleHelp() {
     role === 'OFFICER'
       ? 'Assign one or two Officers, Heads, or Admins. Either may approve before HR review.'
       : role === 'USER'
-      ? 'Assign one or two Officers, Heads, or Admins. Either may approve before HR review.'
-      : role === 'HEAD'
-        ? 'Assign one or two Heads or Admins. Either may approve before HR review.'
-        : role === 'ADMIN'
-          ? 'Optionally assign another Admin as Head, with a second Admin if needed.'
-          : role === 'HR'
-            ? 'Optionally assign another HR or Admin as Head, with a second reviewer if needed.'
-        : 'This role does not need an assigned reviewer.';
+        ? 'Assign one or two Officers, Heads, or Admins. Either may approve before HR review.'
+        : role === 'HEAD'
+          ? 'Assign one or two Heads or Admins. Either may approve before HR review.'
+          : role === 'ADMIN'
+            ? 'Optionally assign another Admin as Head, with a second Admin if needed.'
+            : role === 'HR'
+              ? 'Optionally assign another HR or Admin as Head, with a second reviewer if needed.'
+              : 'This role does not need an assigned reviewer.';
 }
 const formData = () => {
   const d = {};
@@ -728,20 +836,38 @@ const formData = () => {
     const account = {
       role: $('r_account_role').value,
       password: $('r_account_password').value,
-      assignedHeadEmail: FormStatus.assignedReviewerRoles($('r_account_role').value).length
-        ? $('ff_assigned_head_email').value : '',
-      secondaryHeadEmail: $('r_secondary_head').disabled ? '' : $('r_secondary_head').value
+      assignedHeadEmail: FormStatus.assignedReviewerRoles(
+        $('r_account_role').value
+      ).length
+        ? $('ff_assigned_head_email').value
+        : '',
+      secondaryHeadEmail: $('r_secondary_head').disabled
+        ? ''
+        : $('r_secondary_head').value
     };
     const previous = CUR?.accountAccess;
-    const requestNew = !CUR?.record_id || account.password || account.assignedHeadEmail ||
-      account.secondaryHeadEmail || account.role !== 'USER';
-    if ((!previous && requestNew) || (previous && (account.password || account.role !== previous.role ||
-        account.assignedHeadEmail !== (previous.assignedHeadEmail || '') ||
-        account.secondaryHeadEmail !== (previous.secondaryHeadEmail || ''))))
+    const requestNew =
+      !CUR?.record_id ||
+      account.password ||
+      account.assignedHeadEmail ||
+      account.secondaryHeadEmail ||
+      account.role !== 'USER';
+    if (
+      (!previous && requestNew) ||
+      (previous &&
+        (account.password ||
+          account.role !== previous.role ||
+          account.assignedHeadEmail !== (previous.assignedHeadEmail || '') ||
+          account.secondaryHeadEmail !== (previous.secondaryHeadEmail || '')))
+    )
       d.accountAccess = account;
     if (account.secondaryHeadEmail) {
-      const second = HEAD_OPTIONS.find(head => head.email === account.secondaryHeadEmail);
-      d.reports_to = [d.reports_to, second?.full_name || second?.email].filter(Boolean).join(' / ');
+      const second = HEAD_OPTIONS.find(
+        (head) => head.email === account.secondaryHeadEmail
+      );
+      d.reports_to = [d.reports_to, second?.full_name || second?.email]
+        .filter(Boolean)
+        .join(' / ');
     }
   }
   return d;
@@ -752,21 +878,26 @@ $('r_preview').onclick = () => {
       .filter((f) => f.required && !d[f.key])
       .map((f) => f.label);
   if (d.accountAccess) {
-    if (d.accountAccess.secondaryHeadEmail && !d.accountAccess.assignedHeadEmail)
+    if (
+      d.accountAccess.secondaryHeadEmail &&
+      !d.accountAccess.assignedHeadEmail
+    )
       miss.push('Primary Reports To reviewer before a second reviewer');
-    if (d.accountAccess.secondaryHeadEmail && d.accountAccess.secondaryHeadEmail === d.accountAccess.assignedHeadEmail)
+    if (
+      d.accountAccess.secondaryHeadEmail &&
+      d.accountAccess.secondaryHeadEmail === d.accountAccess.assignedHeadEmail
+    )
       miss.push('Two different reviewers');
     if (
       FormStatus.assignedReviewerRole(d.accountAccess.role) &&
       !d.accountAccess.assignedHeadEmail
     )
-      miss.push(
-        'Assigned ' + FormStatus.reviewerLabel(d.accountAccess.role)
-      );
-    if ((d.accountAccess.password || !CUR?.accountAccess) && (
-      d.accountAccess.password.length < 12 ||
-      d.accountAccess.password.length > 128
-    ))
+      miss.push('Assigned ' + FormStatus.reviewerLabel(d.accountAccess.role));
+    if (
+      (d.accountAccess.password || !CUR?.accountAccess) &&
+      (d.accountAccess.password.length < 12 ||
+        d.accountAccess.password.length > 128)
+    )
       miss.push('Password (12–128 characters)');
     if (d.accountAccess.password !== $('r_account_password_confirm').value)
       miss.push('Matching password confirmation');
@@ -799,9 +930,28 @@ $('r_preview').onclick = () => {
     dl.appendChild(el('dt', 'Account role'));
     dl.appendChild(el('dd', d.accountAccess.role));
     dl.appendChild(el('dt', 'Assigned Head'));
-    dl.appendChild(el('dd', [d.accountAccess.assignedHeadEmail, d.accountAccess.secondaryHeadEmail].filter(Boolean).map(email => HEAD_OPTIONS.find(head => head.email === email)?.full_name || email).join(' / ') || 'None'));
+    dl.appendChild(
+      el(
+        'dd',
+        [d.accountAccess.assignedHeadEmail, d.accountAccess.secondaryHeadEmail]
+          .filter(Boolean)
+          .map(
+            (email) =>
+              HEAD_OPTIONS.find((head) => head.email === email)?.full_name ||
+              email
+          )
+          .join(' / ') || 'None'
+      )
+    );
     dl.appendChild(el('dt', 'Account approval'));
-    dl.appendChild(el('dd', session.role === 'ADMIN' ? 'Applied immediately on save' : 'Pending ADMIN approval'));
+    dl.appendChild(
+      el(
+        'dd',
+        session.role === 'ADMIN'
+          ? 'Applied immediately on save'
+          : 'Pending ADMIN approval'
+      )
+    );
   }
   $('pv_body').innerHTML = '';
   $('pv_body').appendChild(dl);
@@ -817,12 +967,17 @@ $('pv_save').onclick = guard(async () => {
   $('preview').close();
   showErr('');
   AppFeedback.success(
-    r.accountAccessApplied ? 'Saved. Account access applied immediately.' :
-      r.accountRequestSubmitted ? 'Saved. Account request sent for ADMIN approval.' : 'Saved successfully.'
+    r.accountAccessApplied
+      ? 'Saved. Account access applied immediately.'
+      : r.accountRequestSubmitted
+        ? 'Saved. Account request sent for ADMIN approval.'
+        : 'Saved successfully.'
   );
   if (CUR?.record_id) go(NAV.find((n) => n[0] === 'employees'));
   else await VIEWS.register();
-  window.refreshAccountRequestsBadge?.().catch((error) => showErr(error.message || String(error)));
+  window
+    .refreshAccountRequestsBadge?.()
+    .catch((error) => showErr(error.message || String(error)));
 });
 $('r_cancel').onclick = () => go(NAV.find((n) => n[0] === 'employees'));
 
@@ -838,9 +993,7 @@ $('i_tpl').onclick = guard(async () => {
   META = await api('getFormMeta');
   download(
     'employee_import_template.csv',
-    META.reportFields
-      .map((f) => '"' + f.label + '"')
-      .join(',') + '\n'
+    META.reportFields.map((f) => '"' + f.label + '"').join(',') + '\n'
   );
 });
 function resetImportSelection() {
@@ -914,8 +1067,7 @@ $('i_file').onchange = guard(async (e) => {
     s.appendChild(sk);
     META.reportFields.forEach((f) => {
       const writable =
-        META.fields.some((field) => field.key === f.key) &&
-        f.type !== 'json';
+        META.fields.some((field) => field.key === f.key) && f.type !== 'json';
       const suffix = writable
         ? ''
         : f.type === 'json'

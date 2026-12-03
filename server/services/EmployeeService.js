@@ -11,10 +11,15 @@ const { httpError } = require('../utils/HttpError');
 const { logAudit } = require('./AuditService');
 const { sanitize, validateEmployee } = require('../utils/Validation');
 const { withCalc, normalizeEmployee } = require('./DashboardService');
-const { createEmployeeAccountRequest, getEmployeeAccountAccess } = require('./AccountService');
+const {
+  createEmployeeAccountRequest,
+  getEmployeeAccountAccess
+} = require('./AccountService');
 const { cleanEmployee, dbValue } = require('../utils/EmployeeData');
 const { manilaDate } = require('../../shared/DateUtils');
-const { acquireEmployeeIdentityLock } = require('../utils/EmployeeIdentityLock');
+const {
+  acquireEmployeeIdentityLock
+} = require('../utils/EmployeeIdentityLock');
 const { validateEmailChange } = require('./EmployeeEmailService');
 
 const EMPLOYEE_LIST_FIELDS = EMP_FIELDS.filter(
@@ -23,6 +28,8 @@ const EMPLOYEE_LIST_FIELDS = EMP_FIELDS.filter(
 
 async function listEmployees(req, params = {}) {
   await requireEmployeeAccess(req, 'emp.read');
+  if (params.archive !== undefined && typeof params.archive !== 'boolean')
+    throw httpError('Choose a valid employee list.', 400);
   const {
     page,
     pageSize: size,
@@ -32,7 +39,11 @@ async function listEmployees(req, params = {}) {
     maxPageSize: 100,
     clampSize: true
   });
-  const conditions = ["record_status <> 'Archived'"];
+  const conditions = [
+    params.archive
+      ? "record_status = 'Archived'"
+      : "record_status <> 'Archived'"
+  ];
   const values = [];
   ['company', 'department', 'location', 'rank', 'status'].forEach((key) => {
     if (params[key]) {
@@ -95,7 +106,10 @@ async function getEmployee(req, recordId) {
     recordId,
     'Employee profile viewed'
   );
-  return { ...withCalc(employee), accountAccess: await getEmployeeAccountAccess(employee) };
+  return {
+    ...withCalc(employee),
+    accountAccess: await getEmployeeAccountAccess(employee)
+  };
 }
 
 async function getFormOptions(req) {
@@ -135,7 +149,13 @@ async function getMyEmployeeProfile(req) {
     fields: fields
       .filter(([key]) => key !== 'name')
       .map(([key, label, type]) => ({ key, label, type })),
-    directManager: managers.map(manager => manager.name).filter(Boolean).join(' / ') || profile.reports_to || ''
+    directManager:
+      managers
+        .map((manager) => manager.name)
+        .filter(Boolean)
+        .join(' / ') ||
+      profile.reports_to ||
+      ''
   };
 }
 
@@ -177,9 +197,7 @@ async function saveEmployee(req, data = {}) {
   if (!data.record_id && clean.personal_email && !data.accountAccess) {
     return {
       ok: false,
-      errors: [
-        'Complete the account access section for this employee.'
-      ]
+      errors: ['Complete the account access section for this employee.']
     };
   }
 
@@ -335,19 +353,50 @@ async function saveEmployee(req, data = {}) {
 
 async function archiveEmployee(req, recordId) {
   const user = await requireEmployeeAccess(req, 'emp.archive');
+  if (
+    typeof recordId !== 'string' ||
+    !/^EMP-[A-Za-z0-9-]{1,16}$/.test(recordId.trim())
+  )
+    throw httpError('Choose a valid employee record.', 400);
+  recordId = recordId.trim();
   const connection = await pool.getConnection();
   let unlock;
   try {
     unlock = await acquireEmployeeIdentityLock(connection);
     await connection.beginTransaction();
     const [rows] = await connection.execute(
-      'SELECT record_id FROM employees WHERE record_id = ? FOR UPDATE',
+      'SELECT record_id, personal_email, record_status FROM employees WHERE record_id = ? FOR UPDATE',
       [recordId]
     );
-    if (!rows.length) throw new Error('Employee not found.');
+    if (!rows.length) throw httpError('Employee not found.', 404);
+    if (rows[0].record_status === 'Archived') {
+      await connection.commit();
+      return { ok: true, archived: true };
+    }
+    const [[account]] = await connection.execute(
+      'SELECT role, active FROM user_roles WHERE email = LOWER(TRIM(?)) LIMIT 1 FOR UPDATE',
+      [rows[0].personal_email || '']
+    );
+    if (account?.role === 'ADMIN' && account.active) {
+      const [[admins]] = await connection.execute(
+        `SELECT COUNT(*) AS total FROM user_roles a WHERE a.role = 'ADMIN' AND a.active = 1
+          AND ((a.is_setup_admin = 1 AND NOT EXISTS (SELECT 1 FROM employees any_record
+            WHERE LOWER(TRIM(any_record.personal_email)) = LOWER(TRIM(a.email))))
+            OR ((SELECT COUNT(*) FROM employees linked_record
+              WHERE LOWER(TRIM(linked_record.personal_email)) = LOWER(TRIM(a.email))) = 1
+              AND EXISTS (SELECT 1 FROM employees active_record
+                WHERE LOWER(TRIM(active_record.personal_email)) = LOWER(TRIM(a.email))
+                  AND COALESCE(active_record.record_status, 'Active') <> 'Archived')))`
+      );
+      if (Number(admins.total) <= 1)
+        throw httpError(
+          'This is the last administrator who can access the site. Restore or activate another administrator first.',
+          409
+        );
+    }
     await connection.execute(
-      'UPDATE employees SET record_status = ? WHERE record_id = ?',
-      ['Archived', recordId]
+      'UPDATE employees SET record_status = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',
+      ['Archived', user.email, recordId]
     );
     await logAudit(
       user.email,
@@ -367,6 +416,74 @@ async function archiveEmployee(req, recordId) {
   }
 }
 
+async function restoreEmployee(req, recordId) {
+  const user = await requireEmployeeAccess(req, 'emp.archive');
+  if (
+    typeof recordId !== 'string' ||
+    !/^EMP-[A-Za-z0-9-]{1,16}$/.test(recordId.trim())
+  )
+    throw httpError('Choose a valid employee record.', 400);
+  recordId = recordId.trim();
+  const connection = await pool.getConnection();
+  let unlock;
+  try {
+    unlock = await acquireEmployeeIdentityLock(connection);
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      'SELECT record_id, personal_email, emp_no, record_status FROM employees WHERE record_id = ? FOR UPDATE',
+      [recordId]
+    );
+    if (!rows.length) throw httpError('Employee not found.', 404);
+    const employee = rows[0];
+    if (employee.record_status !== 'Archived') {
+      await connection.commit();
+      return { ok: true, archived: false };
+    }
+    if (employee.personal_email) {
+      const [duplicates] = await connection.execute(
+        `SELECT record_id FROM employees WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?))
+          AND record_id <> ? LIMIT 1`,
+        [employee.personal_email, recordId]
+      );
+      if (duplicates.length)
+        throw httpError(
+          'Another employee record uses this Primary Email. Resolve the duplicate before restoring.',
+          409
+        );
+    }
+    if (employee.emp_no) {
+      const [duplicates] = await connection.execute(
+        'SELECT record_id FROM employees WHERE emp_no = ? AND record_id <> ? LIMIT 1',
+        [employee.emp_no, recordId]
+      );
+      if (duplicates.length)
+        throw httpError(
+          'Another employee record uses this Employee Number. Resolve the duplicate before restoring.',
+          409
+        );
+    }
+    await connection.execute(
+      'UPDATE employees SET record_status = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',
+      ['Active', user.email, recordId]
+    );
+    await logAudit(
+      user.email,
+      'RESTORE',
+      recordId,
+      'Employee record restored',
+      connection
+    );
+    await connection.commit();
+    return { ok: true, archived: false };
+  } catch (error) {
+    if (unlock) await connection.rollback();
+    throw error;
+  } finally {
+    await unlock?.();
+    connection.release();
+  }
+}
+
 module.exports = {
   listEmployees,
   getEmployee,
@@ -375,6 +492,7 @@ module.exports = {
   getFormMeta,
   saveEmployee,
   archiveEmployee,
+  restoreEmployee,
   cleanEmployee,
   dbValue
 };

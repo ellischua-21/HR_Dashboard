@@ -120,9 +120,17 @@ async function initializeTaskSchema(pool) {
   await pool.execute(
     `INSERT IGNORE INTO hr_tasks
     (resource_type, resource_id, phase, stage, updated_ms)
-    SELECT 'FORM', f.id, IF(f.review_stage = 'HEAD' AND f.template_key <> 'nexus-accountability', 'HEAD', 'HR'), f.review_stage, ?
+    SELECT 'FORM', f.id, IF(f.review_stage = 'HEAD' AND (f.template_key <> 'nexus-accountability' OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR'), f.review_stage, ?
     FROM user_forms f JOIN user_roles u ON u.email = f.user_email
-    WHERE f.status = 'PENDING' AND (f.review_stage = 'HR' OR f.template_key = 'nexus-accountability' OR u.role = 'HR')`,
+    WHERE f.status = 'PENDING' AND (f.review_stage = 'HR'
+      OR (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
+        AND (f.template_key = 'nexus-accountability' OR u.role = 'HR'))
+      OR (JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) = 'HR_HEAD_EXECUTIVE'
+        AND EXISTS (SELECT 1 FROM user_roles reviewer WHERE reviewer.role = 'HR' AND reviewer.active = 1
+          AND reviewer.email IN (f.head_reviewer_email, f.secondary_head_reviewer_email)
+          AND NOT EXISTS (SELECT 1 FROM employees e
+            WHERE LOWER(TRIM(e.personal_email)) = LOWER(TRIM(reviewer.email))
+              AND COALESCE(e.record_status, 'Active') = 'Archived'))))`,
     [now]
   );
   await pool.execute(

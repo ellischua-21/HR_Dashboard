@@ -88,6 +88,7 @@ const NAV = [
   ['dashboard', 'Dashboard', 'dash.view'],
   ['inbox', 'Inbox', 'inbox.read'],
   ['employees', 'Employee Master List', 'emp.read'],
+  ['employee-archive', 'Employee Archive', 'emp.read'],
   ['register', 'Employee Registration', 'emp.write'],
   ['attendance', 'Attendance', 'emp.read'],
   ['executive', 'Executive Summary', 'exec.view'],
@@ -183,9 +184,7 @@ async function init() {
     hideLogin();
     $('uemail').textContent = session.email;
     $('urole').textContent = session.role.replaceAll('_', ' ').toUpperCase();
-    const isFormSubmitter = ['USER', 'OFFICER', 'HEAD'].includes(
-      session.role
-    );
+    const isFormSubmitter = ['USER', 'OFFICER', 'HEAD'].includes(session.role);
     const isHead = ['OFFICER', 'HEAD'].includes(session.role);
     const navItems = isFormSubmitter
       ? USER_NAV.filter(
@@ -291,7 +290,7 @@ async function init() {
       n[0] === 'leave-requests' ? canViewForms : session.perms.includes(n[2])
     ).map((item) =>
       session.role === 'ADMIN' && item[0] === 'leave-requests'
-        ? [item[0], 'View Forms', 'forms.view']
+        ? [item[0], 'Review Requests', 'forms.view']
         : item
     );
     const visibleNavItems = navItems.filter((n) =>
@@ -306,6 +305,7 @@ async function init() {
 
       const groupedItems = new Set([
         'employees',
+        'employee-archive',
         'register',
         'attendance',
         'executive',
@@ -321,7 +321,7 @@ async function init() {
         visibleNavItems.filter((n) => ids.includes(n[0]));
       addNavGroup(
         'Employees',
-        groupItems(['employees', 'register', 'attendance'])
+        groupItems(['employees', 'employee-archive', 'register', 'attendance'])
       );
       addNavGroup(
         'Reports',
@@ -637,10 +637,7 @@ function setSubmittedFormsCount(count, scope = 'HR') {
   badge.hidden = pending === 0;
   updateFormsNotificationDot();
   const link = badge.parentElement;
-  link.setAttribute(
-    'aria-label',
-    `${session.role === 'ADMIN' ? 'View Forms' : 'Review Requests'}, ${pending} pending`
-  );
+  link.setAttribute('aria-label', `Review Requests, ${pending} pending`);
   link.title = `${pending} pending form${pending === 1 ? '' : 's'}`;
 }
 

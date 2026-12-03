@@ -2,8 +2,13 @@ const { pool, getLists } = require('../db/database');
 const { httpError } = require('../utils/HttpError');
 const { ACCOUNT_ROLE_MAP } = require('../config/Permissions');
 const { requirePerm } = require('../middleware/Auth');
-const { acquireEmployeeIdentityLock } = require('../utils/EmployeeIdentityLock');
-const { hasDuplicateEmployeeEmail, DUPLICATE_EMAIL } = require('./EmployeeEmailService');
+const {
+  acquireEmployeeIdentityLock
+} = require('../utils/EmployeeIdentityLock');
+const {
+  hasDuplicateEmployeeEmail,
+  DUPLICATE_EMAIL
+} = require('./EmployeeEmailService');
 const { logAudit } = require('./AuditService');
 const { hashPassword, verifyPassword } = require('../utils/Password');
 const { sanitize } = require('../utils/Validation');
@@ -29,6 +34,7 @@ async function reassignOrRejectPendingHrForms(
        SET f.head_reviewer_email = ?
        WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
          AND f.template_key <> 'nexus-accountability'
+         AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
          AND f.head_reviewer_email = ? AND submitter.role = 'HR'
          AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,
       [newHeadEmail, oldHeadEmail]
@@ -38,6 +44,7 @@ async function reassignOrRejectPendingHrForms(
       `UPDATE user_forms SET review_stage = 'HR', head_reviewer_email = NULL
        WHERE status = 'PENDING' AND review_stage = 'HEAD'
          AND template_key <> 'nexus-accountability'
+         AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(form_data, '$._workflow.policy')), '') = ''
          AND user_email = ? AND head_reviewer_email = ?`,
       [newHeadEmail, newHeadEmail]
     );
@@ -49,6 +56,7 @@ async function reassignOrRejectPendingHrForms(
      INNER JOIN user_roles submitter ON submitter.email = f.user_email
      WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
        AND f.template_key <> 'nexus-accountability'
+       AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
        AND f.head_reviewer_email = ? AND submitter.role = 'HR'
          AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,
     [oldHeadEmail]
@@ -76,7 +84,7 @@ function validateHeadAssignment(
   }
   if (!assignedEmail && assignedReviewerRole(accountRole)) {
     return {
-      error: `Assign a reviewer (${assignedReviewerRoles(accountRole).join(", ")}) to this ${accountRole} account.`
+      error: `Assign a reviewer (${assignedReviewerRoles(accountRole).join(', ')}) to this ${accountRole} account.`
     };
   }
   if (ownerEmail === assignedEmail)
@@ -182,7 +190,7 @@ async function createEmployeeAccountRequest(
   }
   if (assignedReviewerRole(role) && !assignedHeadEmail) {
     throw httpError(
-      `Select a Reports To reviewer (${assignedReviewerRoles(role).join(", ")}) for this ${role} account.`,
+      `Select a Reports To reviewer (${assignedReviewerRoles(role).join(', ')}) for this ${role} account.`,
       400
     );
   }
@@ -190,13 +198,13 @@ async function createEmployeeAccountRequest(
     !assignedReviewerRoles(role).length &&
     (assignedHeadEmail || secondaryHeadEmail)
   ) {
-    throw httpError(
-      'This account role cannot be assigned a reviewer.',
-      400
-    );
+    throw httpError('This account role cannot be assigned a reviewer.', 400);
   }
   if (secondaryHeadEmail && !assignedHeadEmail)
-    throw httpError('Choose a primary Reports To reviewer before a second reviewer.', 400);
+    throw httpError(
+      'Choose a primary Reports To reviewer before a second reviewer.',
+      400
+    );
   if (secondaryHeadEmail && secondaryHeadEmail === assignedHeadEmail)
     throw httpError('Choose two different reviewers.', 400);
   const reviewerRoles = assignedReviewerRoles(role);
@@ -208,12 +216,7 @@ async function createEmployeeAccountRequest(
       `SELECT email FROM user_roles WHERE email = ? AND role IN (${reviewerPlaceholders}) AND active = 1
        UNION
        SELECT email FROM account_requests WHERE email = ? AND assigned_role IN (${reviewerPlaceholders})`,
-      [
-        headEmail,
-        ...reviewerRoles,
-        headEmail,
-        ...reviewerRoles
-      ]
+      [headEmail, ...reviewerRoles, headEmail, ...reviewerRoles]
     );
     if (!headRows.length || headEmail === email) {
       throw httpError(
@@ -338,7 +341,9 @@ async function addEmployeeLookupValue(req, listName, value) {
 
 async function getAccountRequestCount(req) {
   await requirePerm(req, 'admin.manage');
-  const [[row]] = await pool.query('SELECT COUNT(*) AS total FROM account_requests');
+  const [[row]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM account_requests'
+  );
   return Number(row.total);
 }
 
@@ -476,18 +481,33 @@ async function saveAccountChanges(req, changes) {
         accounts
       );
       if (assignment.error) throw httpError(assignment.error, 400);
-      const secondaryHeadEmail = Object.prototype.hasOwnProperty.call(item, 'secondaryHeadEmail')
+      const secondaryHeadEmail = Object.prototype.hasOwnProperty.call(
+        item,
+        'secondaryHeadEmail'
+      )
         ? sanitize(item.secondaryHeadEmail).toLowerCase()
         : owner.secondary_head_email || '';
       if (secondaryHeadEmail) {
         if (!assignment.headEmail)
-          throw httpError('Choose a primary Reports To reviewer before a second reviewer.', 400);
+          throw httpError(
+            'Choose a primary Reports To reviewer before a second reviewer.',
+            400
+          );
         if (secondaryHeadEmail === assignment.headEmail)
           throw httpError('Choose two different reviewers.', 400);
-        const secondary = validateHeadAssignment(email, owner.role, secondaryHeadEmail, accounts);
+        const secondary = validateHeadAssignment(
+          email,
+          owner.role,
+          secondaryHeadEmail,
+          accounts
+        );
         if (secondary.error) throw httpError(secondary.error, 400);
       }
-      normalizedAssignments.push({ email, headEmail: assignment.headEmail, secondaryHeadEmail: secondaryHeadEmail || null });
+      normalizedAssignments.push({
+        email,
+        headEmail: assignment.headEmail,
+        secondaryHeadEmail: secondaryHeadEmail || null
+      });
     }
 
     let targetHrHead = null;
@@ -562,8 +582,16 @@ async function saveAccountChanges(req, changes) {
       );
     }
 
-    if (input.incidentConfiguration) await require('./incident-management/WorkflowConfiguration').save(req, input.incidentConfiguration, connection);
-    await require('./TaskService').releaseChangedHeadTasks(connection, admin.email);
+    if (input.incidentConfiguration)
+      await require('./incident-management/WorkflowConfiguration').save(
+        req,
+        input.incidentConfiguration,
+        connection
+      );
+    await require('./TaskService').releaseChangedHeadTasks(
+      connection,
+      admin.email
+    );
     await connection.commit();
     return {
       ok: true,
@@ -589,10 +617,23 @@ async function applyAccountRequest(admin, requestId, connection) {
   }
 
   const accountRequest = requests[0];
-  const employee = await getAccountEmployee(accountRequest.email, connection, true);
+  const employee = await getAccountEmployee(
+    accountRequest.email,
+    connection,
+    true
+  );
   if (!employee)
-    throw httpError('A unique employee record must exist before this account can be approved.', 409);
-  if (await hasDuplicateEmployeeEmail(connection, employee.personal_email, employee.record_id))
+    throw httpError(
+      'A unique employee record must exist before this account can be approved.',
+      409
+    );
+  if (
+    await hasDuplicateEmployeeEmail(
+      connection,
+      employee.personal_email,
+      employee.record_id
+    )
+  )
     throw httpError(DUPLICATE_EMAIL, 409);
   const role = Object.prototype.hasOwnProperty.call(
     ACCOUNT_ROLE_MAP,
@@ -603,7 +644,10 @@ async function applyAccountRequest(admin, requestId, connection) {
   const [accounts] = await connection.query(
     'SELECT email, role, active, is_hr_head FROM user_roles FOR UPDATE'
   );
-  const existingAccount = accounts.find(account => account.email.toLowerCase() === accountRequest.email.toLowerCase());
+  const existingAccount = accounts.find(
+    (account) =>
+      account.email.toLowerCase() === accountRequest.email.toLowerCase()
+  );
   if (!['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN'].includes(role)) {
     throw httpError(
       'This request has no valid assigned role; reject it and recreate it from Employee Registration.',
@@ -611,11 +655,21 @@ async function applyAccountRequest(admin, requestId, connection) {
     );
   }
   if (existingAccount && existingAccount.role !== role) {
-    if (existingAccount.role === 'ADMIN' && existingAccount.active &&
-        accounts.filter(account => account.role === 'ADMIN' && account.active).length <= 1)
-      throw httpError('The last active ADMIN cannot be changed to another role.', 409);
+    if (
+      existingAccount.role === 'ADMIN' &&
+      existingAccount.active &&
+      accounts.filter((account) => account.role === 'ADMIN' && account.active)
+        .length <= 1
+    )
+      throw httpError(
+        'The last active ADMIN cannot be changed to another role.',
+        409
+      );
     if (existingAccount.is_hr_head)
-      throw httpError('Designate another Head HR before changing this account role.', 409);
+      throw httpError(
+        'Designate another Head HR before changing this account role.',
+        409
+      );
     const email = accountRequest.email;
     const [dependencies] = await connection.execute(
       `SELECT email FROM user_roles WHERE assigned_head_email = ? OR secondary_head_email = ?
@@ -628,12 +682,12 @@ async function applyAccountRequest(admin, requestId, connection) {
       [...Array(10).fill(email), role]
     );
     if (dependencies.length)
-      throw httpError('Resolve pending forms, reporting assignments, Management duties, or incompatible open incident reviews before changing this account role.', 409);
+      throw httpError(
+        'Resolve pending forms, reporting assignments, Management duties, or incompatible open incident reviews before changing this account role.',
+        409
+      );
   }
-  if (
-    assignedReviewerRole(role) &&
-    !accountRequest.assigned_head_email
-  ) {
+  if (assignedReviewerRole(role) && !accountRequest.assigned_head_email) {
     throw httpError(
       `This ${role} request has no assigned reviewer. Reject it and recreate it from Employee Registration.`,
       400
@@ -648,20 +702,30 @@ async function applyAccountRequest(admin, requestId, connection) {
       400
     );
   }
-  if (accountRequest.secondary_head_email && !accountRequest.assigned_head_email)
-    throw httpError('Choose a primary Reports To reviewer before a second reviewer.', 400);
-  if (accountRequest.secondary_head_email && accountRequest.secondary_head_email === accountRequest.assigned_head_email)
+  if (
+    accountRequest.secondary_head_email &&
+    !accountRequest.assigned_head_email
+  )
+    throw httpError(
+      'Choose a primary Reports To reviewer before a second reviewer.',
+      400
+    );
+  if (
+    accountRequest.secondary_head_email &&
+    accountRequest.secondary_head_email === accountRequest.assigned_head_email
+  )
     throw httpError('Choose two different reviewers.', 400);
   const reviewerRoles = assignedReviewerRoles(role);
   const reviewerPlaceholders = reviewerRoles.map(() => '?').join(', ');
-  for (const headEmail of [accountRequest.assigned_head_email, accountRequest.secondary_head_email].filter(Boolean)) {
-    if (headEmail === accountRequest.email) throw httpError('An account cannot be assigned to itself.', 400);
+  for (const headEmail of [
+    accountRequest.assigned_head_email,
+    accountRequest.secondary_head_email
+  ].filter(Boolean)) {
+    if (headEmail === accountRequest.email)
+      throw httpError('An account cannot be assigned to itself.', 400);
     const [heads] = await connection.execute(
       `SELECT email FROM user_roles WHERE email = ? AND role IN (${reviewerPlaceholders}) AND active = 1`,
-      [
-        headEmail,
-        ...reviewerRoles
-      ]
+      [headEmail, ...reviewerRoles]
     );
     if (!heads.length) {
       throw httpError(
@@ -691,8 +755,12 @@ async function applyAccountRequest(admin, requestId, connection) {
       'SELECT department FROM incident_department_reviewers WHERE reviewer_email = ? FOR UPDATE',
       [accountRequest.email]
     );
-    const removed = assignments.filter(({ department }) =>
-      !canAssignDepartmentHead({ role, is_hr_head: existingAccount.is_hr_head }, department)
+    const removed = assignments.filter(
+      ({ department }) =>
+        !canAssignDepartmentHead(
+          { role, is_hr_head: existingAccount.is_hr_head },
+          department
+        )
     );
     for (const { department } of removed)
       await connection.execute(
@@ -700,7 +768,9 @@ async function applyAccountRequest(admin, requestId, connection) {
         [accountRequest.email, department]
       );
     if (removed.length) {
-      await connection.execute('UPDATE hr_task_revision SET revision = revision + 1 WHERE id = 1');
+      await connection.execute(
+        'UPDATE hr_task_revision SET revision = revision + 1 WHERE id = 1'
+      );
       await logAudit(
         admin.email,
         'INCIDENT_REVIEWER_ASSIGNMENTS_CLEARED',

@@ -1,8 +1,21 @@
 window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
   const context = canvas.getContext('2d');
   let hasSignature = false;
+  let locked = false;
   let drawing = false;
   let interaction = 0;
+  let onChange = () => {};
+
+  const notify = () => onChange({ hasSignature, locked });
+
+  function accept() {
+    if (!hasSignature || locked) return false;
+    drawing = false;
+    locked = true;
+    interaction++;
+    notify();
+    return true;
+  }
 
   function clearSurface() {
     const bounds = canvas.getBoundingClientRect();
@@ -21,7 +34,10 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
 
   function clear() {
     interaction++;
+    drawing = false;
+    locked = false;
     clearSurface();
+    notify();
   }
 
   function position(event) {
@@ -30,6 +46,7 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
   }
 
   canvas.addEventListener('pointerdown', (event) => {
+    if (locked) return;
     event.preventDefault();
     interaction++;
     drawing = true;
@@ -42,35 +59,63 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
     context.beginPath();
     context.moveTo(point.x, point.y);
     hasSignature = true;
+    notify();
   });
   canvas.addEventListener('pointermove', (event) => {
-    if (!drawing) return;
+    if (!drawing || locked) return;
     const point = position(event);
     context.lineTo(point.x, point.y);
     context.stroke();
     hasSignature = true;
+    notify();
   });
   const stopDrawing = () => {
     drawing = false;
+    notify();
   };
   canvas.addEventListener('pointerup', stopDrawing);
   canvas.addEventListener('pointercancel', stopDrawing);
   clearButton.addEventListener('click', clear);
+  if (canvas.parentElement && typeof document !== 'undefined') {
+    const acceptButton = document.createElement('button');
+    acceptButton.type = 'button';
+    acceptButton.className = 'ghost';
+    acceptButton.textContent = 'Use signature';
+    const status = document.createElement('span');
+    status.className = 'note';
+    status.setAttribute('aria-live', 'polite');
+    canvas.parentElement.insertBefore(acceptButton, clearButton);
+    canvas.parentElement.appendChild(status);
+    acceptButton.addEventListener('click', accept);
+    onChange = (state) => {
+      acceptButton.disabled = !state.hasSignature || state.locked;
+      status.textContent = state.locked
+        ? 'Clear to change signature.'
+        : 'Draw your signature, then select Use signature.';
+    };
+  }
   clear();
 
   return {
     clear,
+    accept,
+    isLocked: () => locked,
+    onChange: (callback) => {
+      onChange = callback || (() => {});
+      notify();
+    },
     hasSignature: () => hasSignature,
     interactionVersion: () => interaction,
     loadImage: (source, expectedVersion = interaction) => {
-      if (expectedVersion !== interaction) return Promise.resolve(false);
+      if (locked || expectedVersion !== interaction)
+        return Promise.resolve(false);
       const version = interaction;
       const bounds = canvas.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return Promise.resolve(false);
       return new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => {
-          if (version !== interaction) return resolve(false);
+          if (locked || version !== interaction) return resolve(false);
           clearSurface();
           const scale = Math.min(
             bounds.width / image.naturalWidth,
@@ -86,6 +131,9 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
             height
           );
           hasSignature = true;
+          locked = true;
+          interaction++;
+          notify();
           resolve(true);
         };
         image.onerror = () =>
@@ -95,6 +143,7 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
     },
     toDataURL: () => {
       if (!hasSignature) return '';
+      accept();
       const { data, width, height } = context.getImageData(
         0,
         0,

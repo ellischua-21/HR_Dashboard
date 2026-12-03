@@ -1,7 +1,13 @@
 const { pool } = require('../db/database');
 const { requirePerm } = require('../middleware/Auth');
 const { httpError } = require('../utils/HttpError');
-const { canReviewHeadStage } = require('../../shared/FormStatus');
+const {
+  canReviewHeadStage,
+  workflowPolicy,
+  workflowSubmitterRole,
+  usesAssignedReviewStage
+} = require('../../shared/FormStatus');
+const FORM_TEMPLATES = require('../../shared/FormTemplates');
 const WorkTime = require('../../shared/WorkTime');
 
 const reviewers = new Set(['HR']);
@@ -28,11 +34,24 @@ async function source(db, type, id, lock = false) {
   const row = rows[0];
   if (!row) throw httpError('Review task not found.', 404);
   if (type === 'FORM') {
-    const phase =
-      row.review_stage === 'HEAD' && row.template_key !== 'nexus-accountability'
-        ? 'HEAD'
-        : 'HR';
-    if (phase === 'HEAD' && row.submitter_role !== 'HR') return null;
+    const policy = workflowPolicy(row);
+    const template = FORM_TEMPLATES.find(
+      (item) => item.key === row.template_key
+    );
+    const phase = usesAssignedReviewStage(row, template) ? 'HEAD' : 'HR';
+    if (phase === 'HEAD' && workflowSubmitterRole(row) !== 'HR') return null;
+    if (phase === 'HEAD' && policy === 'HR_HEAD_EXECUTIVE') {
+      const [[eligible]] = await db.execute(
+        `SELECT COUNT(*) AS total FROM user_roles reviewer
+         WHERE reviewer.role = 'HR' AND reviewer.active = 1
+           AND reviewer.email IN (?, ?)
+           AND NOT EXISTS (SELECT 1 FROM employees e
+             WHERE LOWER(TRIM(e.personal_email)) = LOWER(TRIM(reviewer.email))
+               AND COALESCE(e.record_status, 'Active') = 'Archived')`,
+        [row.head_reviewer_email, row.secondary_head_reviewer_email]
+      );
+      if (!Number(eligible.total)) return null;
+    }
     const canTake = (user) =>
       reviewers.has(user.role) &&
       row.user_email.toLowerCase() !== user.email.toLowerCase() &&
@@ -45,8 +64,11 @@ async function source(db, type, id, lock = false) {
       done: row.status !== 'PENDING',
       waiting: '',
       canTake,
-      canAssign: (user) => canTake(user) ||
-        (phase === 'HEAD' && !row.head_signature && user.role === 'HR' &&
+      canAssign: (user) =>
+        canTake(user) ||
+        (phase === 'HEAD' &&
+          !row.head_signature &&
+          user.role === 'HR' &&
           canReviewHeadStage(user, {
             ...row,
             head_reviewer_email: row.current_head_email,
@@ -298,8 +320,7 @@ async function attachForms(forms, user) {
           !row.owner_email &&
           form.status === 'PENDING' &&
           form.user_email !== user.email &&
-          (row.phase === 'HR' ||
-            canReviewHeadStage(user, form)),
+          (row.phase === 'HR' || canReviewHeadStage(user, form)),
         activeMs: Number(row.owner_ms),
         runStartedMs:
           row.run_started_ms == null ? null : Number(row.run_started_ms),
@@ -361,7 +382,9 @@ async function changeOwner(
         'This task has already been taken. Refresh to see its owner.',
         409
       );
-    const eligible = reassign ? current.canAssign || current.canTake : current.canTake;
+    const eligible = reassign
+      ? current.canAssign || current.canTake
+      : current.canTake;
     if (!owner || !eligible(owner))
       throw httpError(
         'Choose an authorized, active reviewer for this task.',
@@ -373,10 +396,19 @@ async function changeOwner(
     if (reassign && type === 'FORM' && !current.canTake(owner)) {
       await db.execute(
         'UPDATE user_forms SET head_reviewer_email = ?, secondary_head_reviewer_email = ? WHERE id = ?',
-        [current.currentHeadEmail || null, current.currentSecondaryHeadEmail || null, id]
+        [
+          current.currentHeadEmail || null,
+          current.currentSecondaryHeadEmail || null,
+          id
+        ]
       );
-      await require('./AuditService').logAudit(user.email, 'FORM_REVIEWERS_UPDATED', String(id),
-        'Updated pending HR form reviewers to the employee reporting assignments during task reassignment.', db);
+      await require('./AuditService').logAudit(
+        user.email,
+        'FORM_REVIEWERS_UPDATED',
+        String(id),
+        'Updated pending HR form reviewers to the employee reporting assignments during task reassignment.',
+        db
+      );
     }
     const now = Date.now(),
       credit = elapsed(task, now),
@@ -482,6 +514,9 @@ async function releaseChangedHeadTasks(db, actor) {
       AND (f.review_stage = 'HR' OR (t.owner_email IS NOT NULL AND NOT COALESCE((
         owner.active = 1 AND owner.role = 'HR' AND applicant.role = 'HR'
         AND LOWER(owner.email) <> LOWER(f.user_email)
+        AND (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') <> 'HR_HEAD_EXECUTIVE'
+          OR LOWER(owner.email) = LOWER(COALESCE(f.head_reviewer_email, ''))
+          OR LOWER(owner.email) = LOWER(COALESCE(f.secondary_head_reviewer_email, '')))
         AND (owner.is_hr_head = 1 OR LOWER(owner.email) = LOWER(COALESCE(f.head_reviewer_email, ''))
           OR LOWER(owner.email) = LOWER(COALESCE(f.secondary_head_reviewer_email, '')))), 0))) FOR UPDATE`);
   for (const task of rows) {

@@ -1,7 +1,8 @@
 const Tasks = require('./TaskService');
 const { pool } = require('../db/database');
 const { requirePerm, getCurrentUser } = require('../middleware/Auth');
-const requireFormView = (req, user) => requirePerm(req, user?.role === 'ADMIN' ? 'forms.view' : 'forms.review');
+const requireFormView = (req, user) =>
+  requirePerm(req, user?.role === 'ADMIN' ? 'forms.view' : 'forms.review');
 const { logAudit } = require('./AuditService');
 const { sanitize, isValidDate } = require('../utils/Validation');
 const FORM_TEMPLATES = require('../../shared/FormTemplates');
@@ -11,12 +12,17 @@ const {
   assignedReviewerRole,
   assignedReviewerRoles,
   canReviewHeadStage,
-  approvalSignatureRequired
+  approvalSignatureRequired,
+  workflowPolicy,
+  usesAssignedReviewStage
 } = require('../../shared/FormStatus');
 const { httpError } = require('../utils/HttpError');
 const { buildReviewScope } = require('./FormReviewScope');
 const LeaveService = require('./LeaveService');
-const { getAccountEmployee } = require('../utils/EmployeeIdentity');
+const {
+  getAccountEmployee,
+  isArchivedEmployee
+} = require('../utils/EmployeeIdentity');
 
 const { manilaDate } = require('../../shared/DateUtils');
 const currentSerialYear = (date = new Date()) =>
@@ -126,7 +132,8 @@ function validateUserForm(templateKey, data = {}) {
     const value = sanitize(raw);
     if (field.explanation && !hasSufficientExplanation(value))
       errors.push('Insufficient explanation.');
-    else if (field.required && !value) errors.push(`${field.label} is required.`);
+    else if (field.required && !value)
+      errors.push(`${field.label} is required.`);
     if (raw.length > (field.maxLength || 191))
       errors.push(`${field.label} is too long.`);
     if (field.type === 'date' && value && !isValidDate(value))
@@ -269,7 +276,11 @@ function validateUserForm(templateKey, data = {}) {
 
 async function getApplicantIdentity(user, connection = pool) {
   const employee = await getAccountEmployee(user.email, connection);
-  if (!employee) throw httpError('A unique employee record must be linked to this account. Contact HR.', 403);
+  if (!employee)
+    throw httpError(
+      'A unique employee record must be linked to this account. Contact HR.',
+      403
+    );
   return {
     name: employee?.name || user.full_name || user.email,
     employeeNo: employee?.emp_no || '',
@@ -281,6 +292,7 @@ async function getApplicantIdentity(user, connection = pool) {
 function applyApplicantIdentity(data, identity) {
   const result = { ...data };
   delete result.hrApprovalNoticeTo;
+  delete result._workflow;
   for (const field of ['name', 'employeeNo', 'position', 'department']) {
     result[field] = sanitize(identity[field]);
   }
@@ -322,18 +334,34 @@ async function searchFormEmployees(req, query) {
   return rows;
 }
 
-function validateApprovalSignature(isHead, decision, signature, templateKey, submitterRole, reviewerRole) {
+function validateApprovalSignature(
+  isHead,
+  decision,
+  signature,
+  templateKey,
+  submitterRole,
+  reviewerRole,
+  policy = ''
+) {
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
-  const signatureRequired = approvalSignatureRequired(template, isHead, submitterRole, reviewerRole);
+  const signatureRequired = approvalSignatureRequired(
+    template,
+    isHead,
+    submitterRole,
+    reviewerRole,
+    policy
+  );
   if (
     decision === 'APPROVED' &&
     signatureRequired &&
     !validSignature(signature)
   ) {
     throw httpError(
-      isHead
-        ? 'Add your signature before forwarding this form.'
-        : 'Add your signature before approving this form.',
+      policy === 'HR_HEAD_EXECUTIVE'
+        ? 'Add your signature before giving Executive Approval.'
+        : isHead
+          ? 'Add your signature before forwarding this form.'
+          : 'Add your signature before approving this form.',
       400
     );
   }
@@ -357,16 +385,19 @@ function formatSerialNumber(template, year, sequence) {
 
 function parseForm(row) {
   const template = FORM_TEMPLATES.find((item) => item.key === row.template_key);
+  const formData =
+    typeof row.form_data === 'string'
+      ? JSON.parse(row.form_data)
+      : row.form_data;
+  const form = { ...row, form_data: formData };
   return {
-    ...row,
-    review_stage:
-      template && template.headReviewRequired === false
+    ...form,
+    submitter_role: formData?._workflow?.submitterRole || row.submitter_role,
+    review_stage: usesAssignedReviewStage(form, template)
+      ? row.review_stage
+      : template && template.headReviewRequired === false
         ? 'HR'
-        : row.review_stage,
-    form_data:
-      typeof row.form_data === 'string'
-        ? JSON.parse(row.form_data)
-        : row.form_data
+        : row.review_stage
   };
 }
 
@@ -380,12 +411,11 @@ async function getAssignedFormReviewer(email) {
             CASE WHEN owner.role = 'HR' AND owner.is_hr_head = 0 AND NULLIF(TRIM(owner.assigned_head_email), '') IS NULL THEN hr_head.active ELSE h.active END AS active
      FROM user_roles owner
      LEFT JOIN user_roles h ON h.email = owner.assigned_head_email
-     LEFT JOIN user_roles h2 ON h2.email = owner.secondary_head_email AND owner.role IN ('USER', 'OFFICER', 'HEAD', 'HR')
+     LEFT JOIN user_roles h2 ON h2.email = owner.secondary_head_email AND owner.role IN ('USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN')
      LEFT JOIN user_roles hr_head ON hr_head.role = 'HR' AND hr_head.is_hr_head = 1 AND hr_head.active = 1
      WHERE owner.email = ? AND owner.active = 1 LIMIT 1`,
     [email]
   );
-  if (head?.owner_role === 'HR' && head.owner_is_hr_head) return null;
   return head && head.email
     ? {
         email: head.email,
@@ -416,10 +446,14 @@ async function getAssignedFormReviewer(email) {
 async function listMyForms(req) {
   const user = await requirePerm(req, 'forms.self');
   const employee = await getAccountEmployee(user.email);
-  const employeeProfile = employee ? {
-    name: employee.name, position: employee.position,
-    department: employee.department, emp_no: employee.emp_no
-  } : null;
+  const employeeProfile = employee
+    ? {
+        name: employee.name,
+        position: employee.position,
+        department: employee.department,
+        emp_no: employee.emp_no
+      }
+    : null;
   const [[summary]] = await pool.execute(
     `SELECT COUNT(*) AS total,
             COALESCE(SUM(status = 'PENDING'), 0) AS pending,
@@ -432,7 +466,7 @@ async function listMyForms(req) {
     `SELECT f.id, f.control_no, f.template_key, f.form_data, f.status, f.review_stage,
             f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature,
             f.submitted_at, f.reviewed_by, f.reviewed_at, f.review_notes, f.head_reviewer_email, f.secondary_head_reviewer_email,
-            EXISTS (SELECT 1 FROM hr_tasks task WHERE task.resource_type = 'FORM' AND task.resource_id = f.id AND task.owner_email IS NOT NULL) AS task_taken,
+            EXISTS (SELECT 1 FROM hr_tasks task WHERE task.resource_type = 'FORM' AND task.resource_id = f.id AND task.phase = IF(f.review_stage = 'HEAD' AND (f.template_key <> 'nexus-accountability' OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR') AND task.owner_email IS NOT NULL) AS task_taken,
             COALESCE(NULLIF(reviewer.full_name, ''), 'HR/Admin') AS reviewed_by_name,
             reviewer.role AS reviewed_by_role,
             CASE WHEN f.status = 'PENDING' THEN DATEDIFF(CURRENT_DATE(), DATE(f.submitted_at)) ELSE NULL END AS days_pending
@@ -443,10 +477,10 @@ async function listMyForms(req) {
   );
   const assignedHead = await getAssignedFormReviewer(user.email);
   return {
-    forms: rows.map((row) => ({
-      ...parseForm(row),
-      submitter_role: user.role
-    })),
+    forms: rows.map((row) => {
+      const form = parseForm(row);
+      return { ...form, submitter_role: form.submitter_role || user.role };
+    }),
     employeeProfile: employeeProfile || null,
     assignedHead,
     summary: {
@@ -469,8 +503,8 @@ async function getSubmissionHeads(email, role) {
     [email]
   );
   if (!rows.length) throw httpError('Your account is not active.', 401);
-  if (role === 'HR' && rows[0].is_hr_head) return [];
-  if (role === 'HR' && !rows[0].assigned_head_email) {
+  const headIsRequired = role === 'HR' && rows[0].is_hr_head;
+  if (role === 'HR' && !rows[0].is_hr_head && !rows[0].assigned_head_email) {
     const [heads] = await pool.query(
       "SELECT email FROM user_roles WHERE role = 'HR' AND active = 1 AND is_hr_head = 1 LIMIT 1"
     );
@@ -483,9 +517,9 @@ async function getSubmissionHeads(email, role) {
   }
   const assignedHead = rows[0].assigned_head_email;
   if (!assignedHead) {
-    if (assignedReviewerRole(role))
+    if (assignedReviewerRole(role) || headIsRequired)
       throw httpError(
-        `An Admin must assign a reviewer (${assignedReviewerRoles(role).join(", ")}) before you can submit forms.`,
+        `An Admin must assign an active Reports To reviewer (${assignedReviewerRoles(role).join(', ')}) before you can submit forms.`,
         409
       );
     return [];
@@ -509,30 +543,55 @@ async function getSubmissionHeads(email, role) {
         .filter(
           (head) =>
             head.email &&
-            head.email !== email &&
+            head.email.toLowerCase() !== email.toLowerCase() &&
             allowedRoles.includes(head.role) &&
             head.active
         )
         .map((head) => head.email)
     )
   ];
-  if (!available.length)
+  const activeAndLinked = [];
+  for (const reviewerEmail of available) {
+    if (!(await isArchivedEmployee(reviewerEmail)))
+      activeAndLinked.push(reviewerEmail);
+  }
+  if (!activeAndLinked.length && (headIsRequired || assignedHead))
     throw httpError(
       'Your assigned reviewer is inactive or has an invalid role. Contact an Admin before submitting.',
       409
     );
-  return available;
+  return activeAndLinked;
+}
+
+function submissionWorkflowPolicy(user, headEmails) {
+  if (user.role === 'ADMIN')
+    return headEmails.length ? 'ADMIN_ASSIGNED' : 'ADMIN_DIRECT';
+  if (user.role === 'HR' && user.is_hr_head) return 'HR_HEAD_EXECUTIVE';
+  return '';
+}
+
+function addWorkflowPolicy(data, policy, role) {
+  if (policy) data._workflow = { policy, submitterRole: role };
+  return data;
 }
 
 async function checkPaidLeave(email, data) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const employee = await LeaveService.employeeForEmail(connection, email, true);
+    const employee = await LeaveService.employeeForEmail(
+      connection,
+      email,
+      true
+    );
     await LeaveService.validatePaidLeave(connection, employee, email, data);
     await connection.commit();
-  } catch (error) { await connection.rollback(); throw error; }
-  finally { connection.release(); }
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function submitLeaveForm(req, data = {}) {
@@ -561,6 +620,11 @@ async function submitLeaveForm(req, data = {}) {
     signature: formData.signature
   };
 
+  addWorkflowPolicy(
+    cleanData,
+    submissionWorkflowPolicy(user, headEmails),
+    user.role
+  );
   return persistUserForm(
     user.email,
     user.role,
@@ -577,7 +641,7 @@ async function submitUserForm(req, templateKey, data = {}) {
   const normalizedData = applyApplicantIdentity(data, identity);
   if (templateKey === 'nexus-no-in-out') {
     const reviewer = await getAssignedFormReviewer(user.email);
-    normalizedData.reportsTo = reviewer?.full_name || '';
+    if (reviewer?.full_name) normalizedData.reportsTo = reviewer.full_name;
   }
   const { errors, data: cleanData } = validateUserForm(
     templateKey,
@@ -586,10 +650,18 @@ async function submitUserForm(req, templateKey, data = {}) {
   if (errors.length) throw httpError(errors.join(' '), 400);
 
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
+  const specialWorkflow =
+    ['ADMIN', 'HR'].includes(user.role) &&
+    (user.role === 'ADMIN' || user.is_hr_head);
   const headEmails =
-    template.headReviewRequired === false
+    template.headReviewRequired === false && !specialWorkflow
       ? []
       : await getSubmissionHeads(user.email, user.role);
+  addWorkflowPolicy(
+    cleanData,
+    submissionWorkflowPolicy(user, headEmails),
+    user.role
+  );
   return persistUserForm(
     user.email,
     user.role,
@@ -606,7 +678,7 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
   const normalizedData = applyApplicantIdentity(data, identity);
   if (templateKey === 'nexus-no-in-out') {
     const reviewer = await getAssignedFormReviewer(user.email);
-    normalizedData.reportsTo = reviewer?.full_name || '';
+    if (reviewer?.full_name) normalizedData.reportsTo = reviewer.full_name;
   }
 
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
@@ -650,21 +722,24 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       throw httpError('This form does not exist in your submissions.', 404);
     const existingForm = rows[0];
     if (Number(existingForm.task_taken))
-      throw httpError('This form is being reviewed and can no longer be edited.', 409);
+      throw httpError(
+        'This form is being reviewed and can no longer be edited.',
+        409
+      );
     if (existingForm.template_key !== templateKey) {
       throw httpError('The form type cannot be changed while editing.', 400);
     }
-    if (!canEditForm(user.role, existingForm)) {
+    const savedData =
+      typeof existingForm.form_data === 'string'
+        ? JSON.parse(existingForm.form_data)
+        : existingForm.form_data;
+    if (!canEditForm(user.role, { ...existingForm, form_data: savedData })) {
       throw httpError(
         'This form can no longer be edited. It must still be pending with its assigned reviewer.',
         409
       );
     }
 
-    const savedData =
-      typeof existingForm.form_data === 'string'
-        ? JSON.parse(existingForm.form_data)
-        : existingForm.form_data;
     const preservedData = preserveApplicantIdentity(
       cleanData,
       savedData,
@@ -676,6 +751,7 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       if (Object.hasOwn(savedData, 'witnessName'))
         preservedData.witnessName = savedData.witnessName;
     }
+    if (savedData?._workflow) preservedData._workflow = savedData._workflow;
 
     await connection.execute(
       'UPDATE user_forms SET form_data = ? WHERE id = ?',
@@ -787,15 +863,21 @@ async function persistUserForm(
 
 async function getFormReviewSummary(reviewer, scope = null, builtScope = null) {
   const reviewScope = builtScope || buildReviewScope(reviewer, scope);
-  const ownedFilter = reviewer.role === 'HR'
-    ? " AND NOT EXISTS (SELECT 1 FROM hr_tasks t WHERE t.resource_type = 'FORM' AND t.resource_id = f.id AND t.phase = IF(f.review_stage = 'HEAD' AND f.template_key <> 'nexus-accountability', 'HEAD', 'HR') AND t.owner_email IS NOT NULL AND LOWER(t.owner_email) <> LOWER(?))" : '';
+  const ownedFilter =
+    reviewer.role === 'HR'
+      ? " AND NOT EXISTS (SELECT 1 FROM hr_tasks t WHERE t.resource_type = 'FORM' AND t.resource_id = f.id AND t.phase = IF(f.review_stage = 'HEAD' AND (f.template_key <> 'nexus-accountability' OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR') AND t.owner_email IS NOT NULL AND LOWER(t.owner_email) <> LOWER(?))"
+      : '';
   const [[summary]] = await pool.execute(
     `SELECT COUNT(*) AS total,
             COALESCE(SUM((${reviewScope.pendingSql})${ownedFilter}), 0) AS pending,
             COALESCE(SUM(f.status = 'APPROVED'), 0) AS approved,
             COALESCE(SUM(f.status = 'REJECTED'), 0) AS rejected
      FROM user_forms f WHERE ${reviewScope.whereSql}`,
-    [...reviewScope.pendingValues, ...(ownedFilter ? [reviewer.email] : []), ...reviewScope.whereValues]
+    [
+      ...reviewScope.pendingValues,
+      ...(ownedFilter ? [reviewer.email] : []),
+      ...reviewScope.whereValues
+    ]
   );
   return {
     total: Number(summary.total),
@@ -894,7 +976,9 @@ async function getFormReviewSummaryForUser(req, scope = 'HR') {
     return getFormReviewSummary(reviewer, 'HEAD');
   }
   if (
-    !current.perms.some((permission) => ['forms.review', 'forms.view'].includes(permission)) ||
+    !current.perms.some((permission) =>
+      ['forms.review', 'forms.view'].includes(permission)
+    ) ||
     !['HR', 'ADMIN'].includes(current.role)
   ) {
     return { total: 0, pending: 0, approved: 0, rejected: 0 };
@@ -905,16 +989,26 @@ async function getFormReviewSummaryForUser(req, scope = 'HR') {
 
 async function getPerformanceForm(req, formId) {
   const user = await requirePerm(req, 'admin.manage');
-  if (user.role !== 'ADMIN') throw httpError('Only ADMIN can open performance records.', 403);
+  if (user.role !== 'ADMIN')
+    throw httpError('Only ADMIN can open performance records.', 403);
   const id = Number(formId);
-  if (!Number.isSafeInteger(id) || id < 1) throw httpError('Choose a valid form.', 400);
-  const [[row]] = await pool.execute(`SELECT f.*, applicant.role AS submitter_role,
+  if (!Number.isSafeInteger(id) || id < 1)
+    throw httpError('Choose a valid form.', 400);
+  const [[row]] = await pool.execute(
+    `SELECT f.*, applicant.role AS submitter_role,
     COALESCE(NULLIF(reviewer.full_name, ''), f.reviewed_by) AS reviewed_by_name,
     reviewer.role AS reviewed_by_role FROM user_forms f
     LEFT JOIN user_roles applicant ON applicant.email = f.user_email
-    LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by WHERE f.id = ?`, [id]);
+    LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by WHERE f.id = ?`,
+    [id]
+  );
   if (!row) throw httpError('Form not found.', 404);
-  await logAudit(user.email, 'READ', String(id), 'Viewed form from HR Performance.');
+  await logAudit(
+    user.email,
+    'READ',
+    String(id),
+    'Viewed form from HR Performance.'
+  );
   return parseForm(row);
 }
 
@@ -955,8 +1049,10 @@ async function reviewUserForm(
     const template = FORM_TEMPLATES.find(
       (item) => item.key === rows[0].template_key
     );
-    const isHead =
-      rows[0].review_stage === 'HEAD' && template?.headReviewRequired !== false;
+    const form = parseForm(rows[0]);
+    const policy = workflowPolicy(form);
+    const submitterRole = form.submitter_role || rows[0].submitter_role;
+    const isHead = usesAssignedReviewStage(form, template);
     if (isHead) {
       await requireFormView(req, reviewer);
       if (!canReviewHeadStage(reviewer, rows[0]))
@@ -980,36 +1076,77 @@ async function reviewUserForm(
       decision,
       signature,
       rows[0].template_key,
-      rows[0].submitter_role,
-      reviewer.role
+      submitterRole,
+      reviewer.role,
+      policy
     );
+    const isExecutiveFinal = policy === 'HR_HEAD_EXECUTIVE' && isHead;
     let calculatedLeaveData = null;
-    if (decision === 'APPROVED' && rows[0].template_key === 'leave-2026' &&
-        (!isHead || (rows[0].submitter_role === 'HR' && reviewer.role === 'HR'))) {
-      calculatedLeaveData = typeof rows[0].form_data === 'string'
-        ? JSON.parse(rows[0].form_data) : { ...rows[0].form_data };
-      const employee = await LeaveService.employeeForEmail(connection, rows[0].user_email, true);
-      await LeaveService.validatePaidLeave(connection, employee, rows[0].user_email, calculatedLeaveData, formId);
-      const balances = await LeaveService.getBalances(connection, employee, rows[0].user_email,
-        Number(String(calculatedLeaveData.dateFrom).slice(0, 4)));
+    if (
+      decision === 'APPROVED' &&
+      rows[0].template_key === 'leave-2026' &&
+      (!isHead ||
+        isExecutiveFinal ||
+        (submitterRole === 'HR' && reviewer.role === 'HR'))
+    ) {
+      calculatedLeaveData =
+        typeof rows[0].form_data === 'string'
+          ? JSON.parse(rows[0].form_data)
+          : { ...rows[0].form_data };
+      const employee = await LeaveService.employeeForEmail(
+        connection,
+        rows[0].user_email,
+        true
+      );
+      await LeaveService.validatePaidLeave(
+        connection,
+        employee,
+        rows[0].user_email,
+        calculatedLeaveData,
+        formId
+      );
+      const balances = await LeaveService.getBalances(
+        connection,
+        employee,
+        rows[0].user_email,
+        Number(String(calculatedLeaveData.dateFrom).slice(0, 4))
+      );
       calculatedLeaveData.slBalance = balances.SL;
       calculatedLeaveData.vlBalance = balances.VL;
     }
-    const isHrFinal = rows[0].submitter_role === 'HR' && reviewer.role === 'HR';
-    if (isHead && decision === 'APPROVED' && !isHrFinal) {
+    const isHrFinal = submitterRole === 'HR' && reviewer.role === 'HR';
+    if (isHead && decision === 'APPROVED' && !isHrFinal && !isExecutiveFinal) {
       await connection.execute(
         `UPDATE user_forms SET review_stage = 'HR', head_signature = ?, head_signed_by = ?,
            head_signed_at = CURRENT_TIMESTAMP WHERE id = ?`,
-        [rows[0].submitter_role === 'HR' ? null : signature, reviewer.email, formId]
+        [submitterRole === 'HR' ? null : signature, reviewer.email, formId]
       );
-      await logAudit(reviewer.email, 'FORM_HEAD_SIGNED', String(formId),
-        `${rows[0].control_no} forwarded to HR`, connection);
-      await Tasks.sync(connection, 'FORM', Number(formId), reviewer.email, 'FORM_REVIEWED');
+      await logAudit(
+        reviewer.email,
+        'FORM_HEAD_SIGNED',
+        String(formId),
+        `${rows[0].control_no} forwarded to HR`,
+        connection
+      );
+      await Tasks.sync(
+        connection,
+        'FORM',
+        Number(formId),
+        reviewer.email,
+        'FORM_REVIEWED'
+      );
       await connection.commit();
       return { ok: true, status: 'PENDING', reviewStage: 'HR' };
     }
-    if (!isHead && rows[0].review_stage !== 'HR' && template?.headReviewRequired !== false)
-      throw httpError('This form has not yet been forwarded by its assigned reviewer.', 409);
+    if (
+      !isHead &&
+      rows[0].review_stage !== 'HR' &&
+      template?.headReviewRequired !== false
+    )
+      throw httpError(
+        'This form has not yet been forwarded by its assigned reviewer.',
+        409
+      );
 
     let updatedFormData = calculatedLeaveData;
     if (hrFields !== null && hrFields !== undefined) {
@@ -1052,9 +1189,11 @@ async function reviewUserForm(
         }
       }
       try {
-        updatedFormData = updatedFormData || (typeof rows[0].form_data === 'string'
-          ? JSON.parse(rows[0].form_data)
-          : rows[0].form_data);
+        updatedFormData =
+          updatedFormData ||
+          (typeof rows[0].form_data === 'string'
+            ? JSON.parse(rows[0].form_data)
+            : rows[0].form_data);
       } catch (_) {
         updatedFormData = {};
       }
@@ -1070,18 +1209,42 @@ async function reviewUserForm(
       });
     }
 
-    if (decision === 'APPROVED' && isHrFinal) {
-      updatedFormData = updatedFormData || (typeof rows[0].form_data === 'string'
-        ? JSON.parse(rows[0].form_data) : { ...rows[0].form_data });
+    if (decision === 'APPROVED' && isHrFinal && !isExecutiveFinal) {
+      updatedFormData =
+        updatedFormData ||
+        (typeof rows[0].form_data === 'string'
+          ? JSON.parse(rows[0].form_data)
+          : { ...rows[0].form_data });
       // Snapshot the recipient only on successful new approvals; old forms get no synthetic notices.
       const [heads] = await connection.execute(
         "SELECT email FROM user_roles WHERE role = 'HR' AND active = 1 AND is_hr_head = 1"
       );
-      updatedFormData.hrApprovalNoticeTo = heads.map((head) => head.email.toLowerCase())
-        .filter((email) => email !== reviewer.email.toLowerCase() && email !== rows[0].user_email.toLowerCase());
+      updatedFormData.hrApprovalNoticeTo = heads
+        .map((head) => head.email.toLowerCase())
+        .filter(
+          (email) =>
+            email !== reviewer.email.toLowerCase() &&
+            email !== rows[0].user_email.toLowerCase()
+        );
     }
 
-    if (updatedFormData) {
+    if (isExecutiveFinal) {
+      await connection.execute(
+        `UPDATE user_forms SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
+           review_notes = ?, head_signature = ?, head_signed_by = ?,
+           head_signed_at = ${decision === 'APPROVED' ? 'CURRENT_TIMESTAMP' : 'NULL'},
+           hr_signature = NULL${updatedFormData ? ', form_data = ?' : ''} WHERE id = ?`,
+        [
+          decision,
+          reviewer.email,
+          reviewReason,
+          decision === 'APPROVED' ? signature : null,
+          decision === 'APPROVED' ? reviewer.email : null,
+          ...(updatedFormData ? [JSON.stringify(updatedFormData)] : []),
+          formId
+        ]
+      );
+    } else if (updatedFormData) {
       await connection.execute(
         `UPDATE user_forms SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
            review_notes = ?, hr_signature = ?, form_data = ?
@@ -1113,10 +1276,16 @@ async function reviewUserForm(
       reviewer.email,
       'FORM_REVIEWED',
       String(formId),
-      `${rows[0].control_no} marked ${decision}`,
+      `${rows[0].control_no} ${isExecutiveFinal ? 'Executive Approval ' : 'marked '}${decision}`,
       connection
     );
-    await Tasks.sync(connection, 'FORM', Number(formId), reviewer.email, 'FORM_REVIEWED');
+    await Tasks.sync(
+      connection,
+      'FORM',
+      Number(formId),
+      reviewer.email,
+      'FORM_REVIEWED'
+    );
     await connection.commit();
     return { ok: true, status: decision };
   } catch (error) {

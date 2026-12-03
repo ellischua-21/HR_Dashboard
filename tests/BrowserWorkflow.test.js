@@ -39,6 +39,94 @@ test('assigned HR approval opens the HR signature dialog and nonowners get no ap
   assert.ok(!nonowner.querySelectorAll('button').some((button) => ['Sign', 'Reject', 'Approve'].includes(button.textContent)));
 });
 
+test('all three time-record editors delete rows safely and preserve numbering and limits', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate("session = { role: 'ADMIN', email: 'admin@example.invalid', full_name: 'Admin', perms: ['forms.self'] }; employeeProfile = {}; assignedFormReviewer = null");
+  browser.context.fetch = async () => ({ ok: true, json: async () => ({ signature: null }) });
+  let confirmResult = false;
+  let confirmations = 0;
+  browser.context.window.appConfirm = async () => { confirmations++; return confirmResult; };
+
+  for (const [templateKey, fieldName] of [
+    ['time-in-out', 'timeRecords'],
+    ['nexus-no-in-out', 'timeRecords'],
+    ['nexus-accountability', 'propertyRecords']
+  ]) {
+    const template = browser.context.FORM_TEMPLATES.find((item) => item.key === templateKey);
+    browser.context.openTemplateForm(template, {
+      form_data: { [fieldName]: [{ date: '2026-12-01' }, { date: '2026-12-02' }] }
+    });
+    const editor = browser.document.querySelectorAll('.time-record-editor')
+      .find((item) => item.dataset.timeRecords === fieldName);
+    assert.ok(editor, templateKey);
+    const actions = editor.querySelector('.actions');
+    assert.deepEqual(actions.children.map((button) => button.textContent), ['Add row', 'Delete row']);
+    const rows = editor.querySelector('tbody').querySelectorAll('tr');
+    assert.equal(rows.length, 2);
+    rows[1].querySelector('input').value = 'entered value';
+    const deleteButton = actions.children[1];
+    await deleteButton.click();
+    assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 2, 'cancel preserves the populated row');
+    confirmResult = true;
+    await deleteButton.click();
+    assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 1);
+    if (templateKey === 'nexus-accountability')
+      assert.equal(editor.querySelector('.time-record-row-number').textContent, '1');
+    confirmResult = false;
+    const beforeBlankDelete = confirmations;
+    await actions.children[0].click();
+    await deleteButton.click();
+    assert.equal(confirmations, beforeBlankDelete, 'blank row deletion needs no confirmation');
+    assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 1, 'the last row remains');
+    if (templateKey === 'nexus-accountability') {
+      for (let row = 1; row < 100; row++) await actions.children[0].click();
+      assert.equal(editor.querySelector('tbody').querySelectorAll('tr').length, 100);
+      assert.equal(actions.children[0].disabled, true);
+      assert.equal(actions.children[1].disabled, false);
+    }
+    browser.document.getElementById('user-template-dialog').close();
+  }
+  assert.equal(confirmations, 6);
+});
+
+test('employee archive restore requires site confirmation before calling the API', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate("session = { role: 'HR', email: 'hr@example.invalid', perms: ['emp.read', 'emp.archive'] }");
+  let rows = [{ record_id: 'EMP-000002', emp_no: 'E-2', name: 'Archived Staff', company: 'Company A', department: 'IT' }];
+  let restoreCalls = 0;
+  let confirmation;
+  let allowRestore = false;
+  browser.context.window.appConfirm = async (message, options) => {
+    confirmation = { message, options };
+    return allowRestore;
+  };
+  browser.context.fetch = async (url) => {
+    const method = url.split('/').pop();
+    const result = method === 'getFormMeta'
+      ? { reportFields: [], lists: {} }
+      : method === 'listEmployees'
+        ? { rows, total: rows.length }
+        : method === 'restoreEmployee'
+          ? (restoreCalls++, rows = [], { ok: true })
+          : {};
+    return { ok: true, json: async () => result };
+  };
+
+  await browser.context.VIEWS['employee-archive']();
+  const restore = browser.document.getElementById('ea_body').querySelectorAll('button')[1];
+  await restore.click();
+  assert.equal(restoreCalls, 0);
+  assert.match(confirmation.message, /active linked account will regain site access/i);
+  assert.equal(confirmation.options.confirmText, 'Restore');
+
+  allowRestore = true;
+  await restore.click();
+  assert.equal(restoreCalls, 1);
+  assert.equal(browser.document.getElementById('ea_body').querySelectorAll('button').length, 0);
+});
+
 test('employee master report opens a read-only sectioned view of the displayed record', async () => {
   const browser = createBrowser();
   browser.loadDashboard();

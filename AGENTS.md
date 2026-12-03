@@ -1,5 +1,12 @@
 # HRIS Development Standards
 
+## Planner and implementer handoff
+
+When the user says **"instructions for next fixes:"**, follow
+[PLANNER_HANDOFF.md](PLANNER_HANDOFF.md): inspect the affected code and write the
+implementation plan without implementing it. Read that handoff when continuing
+planning or implementation from a previous chat.
+
 Applies throughout this repository. Preserve working functionality and use small,
 reviewable changes. Start with `README.md` and the documentation relevant to the
 task; do not treat older audit notes as the current workflow specification.

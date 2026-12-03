@@ -93,7 +93,7 @@ function matchesFormFilters(form, status, search, templateKey = '') {
   if (status && form.status !== status) return false;
   if (templateKey && form.template_key !== templateKey) return false;
   if (!search) return true;
-  const { signature, ...searchableFormData } = form.form_data || {};
+  const { signature, _workflow, ...searchableFormData } = form.form_data || {};
   const searchable = [
     form.control_no,
     formTemplate(form.template_key).title,
@@ -226,12 +226,16 @@ function buildLeaveSheet(data, metadata = {}) {
 
   const status = document.createElement('p');
   status.className = 'leave-sheet-status';
-  status.textContent = `Status: ${FormStatus.formatFormStatus(metadata.status, metadata.reviewStage, metadata.submitterRole)}`;
+  status.textContent = `Status: ${FormStatus.formatFormStatus(metadata.status, metadata.reviewStage, metadata.submitterRole, metadata.workflowPolicy)}`;
   sheet.appendChild(status);
 
   const signatures = document.createElement('div');
   signatures.className = 'leave-sheet-signatures';
-  const signatureFields = FormStatus.signatureFields(data, metadata, formTemplate('leave-2026'));
+  const signatureFields = FormStatus.signatureFields(
+    data,
+    metadata,
+    formTemplate('leave-2026')
+  );
   signatures.classList.toggle('two-signatures', signatureFields.length === 2);
   signatureFields.forEach(([label, signature]) => {
     const field = document.createElement('div');
@@ -360,7 +364,8 @@ async function showFormContents(form) {
     reviewedByName: form.reviewed_by_name,
     reviewedByRole: form.reviewed_by_role,
     reviewedAt: form.reviewed_at,
-    reviewNotes: form.status === 'REJECTED' ? form.review_notes : ''
+    reviewNotes: form.status === 'REJECTED' ? form.review_notes : '',
+    workflowPolicy: FormStatus.workflowPolicy(form)
   };
   content.replaceChildren(
     form.template_key === 'leave-2026'
@@ -378,7 +383,7 @@ async function loadMyForms() {
   mySubmittedForms = result.forms;
   const assignedHeadLabel = $('uf_assigned_head');
   if (result.assignedHead) {
-    assignedHeadLabel.textContent = `Your ${FormStatus.reviewerLabel(session.role)}: ${(result.assignedHead.reviewers || [result.assignedHead]).map(head => `${head.full_name || head.email}${head.active ? '' : ' - inactive'}`).join(' / ')}`;
+    assignedHeadLabel.textContent = `Your ${FormStatus.reviewerLabel(session.role)}: ${(result.assignedHead.reviewers || [result.assignedHead]).map((head) => `${head.full_name || head.email}${head.active ? '' : ' - inactive'}`).join(' / ')}`;
     assignedHeadLabel.hidden = false;
   } else if (session.role === 'HR' && session.is_hr_head) {
     assignedHeadLabel.textContent =
@@ -431,7 +436,8 @@ function renderMyForms() {
         FormStatus.formatFormStatus(
           form.status,
           form.review_stage,
-          form.submitter_role || session.role
+          form.submitter_role || session.role,
+          FormStatus.workflowPolicy(form)
         )
       )
     );
@@ -542,6 +548,24 @@ function createTimeRecordEditor(field, formData) {
   });
   thead.appendChild(header);
   const tbody = document.createElement('tbody');
+  let addButton;
+  let deleteButton;
+  const updateRows = () => {
+    Array.from(tbody.rows).forEach((row, index) => {
+      const number = row.querySelector('.time-record-row-number');
+      if (number) number.textContent = String(index + 1);
+      row
+        .querySelectorAll('[data-time-record-field]')
+        .forEach((input) =>
+          input.setAttribute(
+            'aria-label',
+            `${input.dataset.timeRecordLabel}, day record ${index + 1}`
+          )
+        );
+    });
+    if (addButton) addButton.disabled = tbody.rows.length >= 100;
+    if (deleteButton) deleteButton.disabled = tbody.rows.length <= 1;
+  };
   const addRecord = (record = {}) => {
     const row = document.createElement('tr');
     if (field.showRowNumber) {
@@ -560,6 +584,7 @@ function createTimeRecordEditor(field, formData) {
       if (column.max !== undefined) input.max = String(column.max);
       if (column.step !== undefined) input.step = String(column.step);
       input.dataset.timeRecordField = column.name;
+      input.dataset.timeRecordLabel = column.label;
       input.setAttribute(
         'aria-label',
         `${column.label}, day record ${tbody.rows.length + 1}`
@@ -568,11 +593,12 @@ function createTimeRecordEditor(field, formData) {
       row.appendChild(cell);
     });
     tbody.appendChild(row);
+    updateRows();
   };
   getTimeRecordRows(formData, field).forEach(addRecord);
   table.append(thead, tbody);
   scroll.appendChild(table);
-  const addButton = document.createElement('button');
+  addButton = document.createElement('button');
   addButton.type = 'button';
   addButton.className = 'ghost';
   addButton.textContent = 'Add row';
@@ -580,7 +606,45 @@ function createTimeRecordEditor(field, formData) {
     if (tbody.rows.length >= 100) return;
     addRecord();
   };
-  section.append(heading, scroll, addButton);
+  deleteButton = document.createElement('button');
+  deleteButton.type = 'button';
+  deleteButton.className = 'ghost';
+  deleteButton.textContent = 'Delete row';
+  deleteButton.setAttribute('aria-label', 'Delete the last row');
+  deleteButton.title = 'Deletes the last row';
+  deleteButton.onclick = async () => {
+    const row = tbody.rows[tbody.rows.length - 1];
+    if (!row || tbody.rows.length <= 1) return;
+    const populated = Array.from(
+      row.querySelectorAll('[data-time-record-field]')
+    ).some((input) => input.value.trim());
+    deleteButton.disabled = true;
+    try {
+      if (
+        populated &&
+        !(await window.appConfirm(
+          'Delete the last row and its entered values?',
+          {
+            title: 'Delete form row',
+            confirmText: 'Delete',
+            danger: true
+          }
+        ))
+      )
+        return;
+      if (row.parentElement === tbody && tbody.rows.length > 1) row.remove();
+    } finally {
+      updateRows();
+    }
+  };
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  actions.append(addButton, deleteButton);
+  const help = document.createElement('span');
+  help.className = 'note';
+  help.textContent = 'Delete removes the last row.';
+  section.append(heading, scroll, actions, help);
+  updateRows();
   return section;
 }
 
@@ -652,7 +716,10 @@ function openTemplateForm(template, existingForm = null) {
     if (field.max !== undefined) input.max = String(field.max);
     if (field.step !== undefined) input.step = String(field.step);
     if (field.name === 'reportsTo') {
-      input.value = existingForm?.form_data?.reportsTo ?? assignedFormReviewer?.full_name ?? '';
+      input.value =
+        existingForm?.form_data?.reportsTo ??
+        assignedFormReviewer?.full_name ??
+        '';
       input.readOnly = true;
     } else if (existingForm) {
       input.value =
@@ -713,17 +780,28 @@ function updateLeaveAllocation(saved = {}) {
   const target = $('leave-year-allocation');
   const first = Number(form.elements.dateFrom.value.slice(0, 4));
   const last = Number(form.elements.dateTo.value.slice(0, 4));
-  const prior = Object.fromEntries(Array.from(target.querySelectorAll('input'), (input) => [input.name, input.value]));
+  const prior = Object.fromEntries(
+    Array.from(target.querySelectorAll('input'), (input) => [
+      input.name,
+      input.value
+    ])
+  );
   target.replaceChildren();
-  const paidAllowance = form.elements.payType.value === 'WITH_PAY' &&
-    ['Sick Leave (SL)', 'Vacation Leave (VL)'].includes(form.elements.leaveType.value);
+  const paidAllowance =
+    form.elements.payType.value === 'WITH_PAY' &&
+    ['Sick Leave (SL)', 'Vacation Leave (VL)'].includes(
+      form.elements.leaveType.value
+    );
   target.hidden = !(paidAllowance && first && last && last === first + 1);
   if (target.hidden) return;
   [first, last].forEach((year) => {
     const label = document.createElement('label');
     label.textContent = `Leave Days In ${year}`;
     const input = document.createElement('input');
-    input.type = 'number'; input.min = '0'; input.step = '0.5'; input.required = true;
+    input.type = 'number';
+    input.min = '0';
+    input.step = '0.5';
+    input.required = true;
     input.name = `leaveDays${year}`;
     input.value = prior[input.name] ?? saved[year] ?? '';
     label.appendChild(input);
@@ -733,7 +811,9 @@ function updateLeaveAllocation(saved = {}) {
 
 async function refreshLeaveBalances(selectPay = false) {
   const form = $('leave-form');
-  const year = Number(form.elements.dateFrom.value.slice(0, 4)) || Number(DateUtils.manilaDate().slice(0, 4));
+  const year =
+    Number(form.elements.dateFrom.value.slice(0, 4)) ||
+    Number(DateUtils.manilaDate().slice(0, 4));
   const request = ++leaveBalanceRequest;
   $('leave-available-balances').hidden = true;
   try {
@@ -745,12 +825,21 @@ async function refreshLeaveBalances(selectPay = false) {
     $('leave-available-balances').hidden = false;
     if (selectPay) {
       const type = form.elements.leaveType.value;
-      const available = type === 'Sick Leave (SL)' ? balances.SL : type === 'Vacation Leave (VL)' ? balances.VL : null;
-      form.elements.payType.value = available === null || (balances.eligible && available > 0) ? 'WITH_PAY' : 'WITHOUT_PAY';
+      const available =
+        type === 'Sick Leave (SL)'
+          ? balances.SL
+          : type === 'Vacation Leave (VL)'
+            ? balances.VL
+            : null;
+      form.elements.payType.value =
+        available === null || (balances.eligible && available > 0)
+          ? 'WITH_PAY'
+          : 'WITHOUT_PAY';
       updateLeaveAllocation();
     }
   } catch (error) {
-    if (request === leaveBalanceRequest) showErr(error.message || String(error));
+    if (request === leaveBalanceRequest)
+      showErr(error.message || String(error));
   }
 }
 
@@ -828,7 +917,12 @@ async function submitLeaveRequest(event) {
       dateTo: values.get('dateTo'),
       days: values.get('days'),
       reason: values.get('reason'),
-      yearAllocation: Object.fromEntries(Array.from($('leave-year-allocation').querySelectorAll('input'), (input) => [input.name.replace('leaveDays', ''), input.value])),
+      yearAllocation: Object.fromEntries(
+        Array.from(
+          $('leave-year-allocation').querySelectorAll('input'),
+          (input) => [input.name.replace('leaveDays', ''), input.value]
+        )
+      ),
       payType: values.get('payType'),
       signature: leaveSignaturePad.toDataURL()
     };
@@ -871,7 +965,8 @@ async function printSavedLeaveForm(form) {
     reviewedAt: form.reviewed_at,
     reviewStage: form.review_stage,
     submitterRole: form.submitter_role || session.role,
-    reviewNotes: form.review_notes
+    reviewNotes: form.review_notes,
+    workflowPolicy: FormStatus.workflowPolicy(form)
   });
 }
 
@@ -930,12 +1025,16 @@ function buildGenericFormSheet(formData, metadata, template) {
 
   const status = document.createElement('p');
   status.className = 'leave-sheet-status';
-  status.textContent = `Status: ${FormStatus.formatFormStatus(metadata.status, metadata.reviewStage, metadata.submitterRole)}`;
+  status.textContent = `Status: ${FormStatus.formatFormStatus(metadata.status, metadata.reviewStage, metadata.submitterRole, metadata.workflowPolicy)}`;
   sheet.appendChild(status);
 
   const signatures = document.createElement('div');
   signatures.className = 'leave-sheet-signatures';
-  const signatureFields = FormStatus.signatureFields(formData, metadata, template);
+  const signatureFields = FormStatus.signatureFields(
+    formData,
+    metadata,
+    template
+  );
   signatures.classList.toggle('two-signatures', signatureFields.length === 2);
   signatureFields.forEach(([label, signature]) => {
     const field = document.createElement('div');
@@ -1034,7 +1133,8 @@ async function printSavedForm(form) {
         reviewedAt: form.reviewed_at,
         reviewStage: form.review_stage,
         submitterRole: form.submitter_role || session.role,
-        reviewNotes: form.status === 'REJECTED' ? form.review_notes : ''
+        reviewNotes: form.status === 'REJECTED' ? form.review_notes : '',
+        workflowPolicy: FormStatus.workflowPolicy(form)
       },
       template
     )
@@ -1079,7 +1179,8 @@ function reviewRow(form) {
       FormStatus.formatFormStatus(
         form.status,
         form.review_stage,
-        form.submitter_role
+        form.submitter_role,
+        FormStatus.workflowPolicy(form)
       )
     ),
     reviewReason
@@ -1092,37 +1193,52 @@ function reviewRow(form) {
   view.textContent = 'View form';
   view.onclick = () => showFormContents(form);
   actions.appendChild(view);
-  const isHead = form.review_stage === 'HEAD';
   const activeTemplate = formTemplate(form.template_key);
+  const policy = FormStatus.workflowPolicy(form);
+  const isHead = FormStatus.usesAssignedReviewStage(form, activeTemplate);
   const noReviewerSignature = !FormStatus.approvalSignatureRequired(
-    activeTemplate, isHead, form.submitter_role, session.role
+    activeTemplate,
+    isHead,
+    form.submitter_role,
+    session.role,
+    policy
   );
   const canReviewStage = isHead
     ? FormStatus.canReviewHeadStage(session, form)
-    : session.role === 'HR' &&
-      session.perms.includes('forms.review');
-  const requiresTask = session.role === 'HR' || (session.role === 'ADMIN' && !isHead);
+    : session.role === 'HR' && session.perms.includes('forms.review');
+  const requiresTask =
+    session.role === 'HR' || (session.role === 'ADMIN' && !isHead);
   if (requiresTask && form.task)
-    actions.appendChild(TaskUI.render(form.task, () => loadFormsForReview(), true));
-  const awaitingReviewer = form.status === 'PENDING' && canReviewStage &&
+    actions.appendChild(
+      TaskUI.render(form.task, () => loadFormsForReview(), true)
+    );
+  const awaitingReviewer =
+    form.status === 'PENDING' &&
+    canReviewStage &&
     (!requiresTask || form.task?.isMine);
   if (awaitingReviewer) {
     ['APPROVED', 'REJECTED'].forEach((decision) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent =
-        decision === 'APPROVED'
-          ? noReviewerSignature
-            ? 'Approve'
-            : 'Sign'
-          : 'Reject';
+        decision === 'APPROVED' && policy === 'HR_HEAD_EXECUTIVE'
+          ? 'Executive Approval'
+          : decision === 'APPROVED'
+            ? noReviewerSignature
+              ? 'Approve'
+              : 'Sign'
+            : 'Reject';
       if (decision === 'REJECTED') button.className = 'ghost';
       button.onclick = async () => {
         if (decision === 'REJECTED') {
           openFormRejection(form);
           return;
         }
-        if (isHead && !(form.submitter_role === 'HR' && session.role === 'HR')) {
+        if (
+          isHead &&
+          (policy === 'HR_HEAD_EXECUTIVE' ||
+            !(form.submitter_role === 'HR' && session.role === 'HR'))
+        ) {
           if (noReviewerSignature) {
             await approveWithoutReviewerSignature(form, button);
             return;
@@ -1171,7 +1287,11 @@ async function approveWithoutReviewerSignature(form, button) {
   try {
     const result = await api('reviewUserForm', form.id, 'APPROVED', '', '');
     await loadFormsForReview();
-    AppFeedback.success(result.status === 'PENDING' ? 'Forwarded successfully.' : 'Approved successfully.');
+    AppFeedback.success(
+      result.status === 'PENDING'
+        ? 'Forwarded successfully.'
+        : 'Approved successfully.'
+    );
   } catch (error) {
     showErr(error.message || String(error));
     button.disabled = false;
@@ -1181,7 +1301,9 @@ async function approveWithoutReviewerSignature(form, button) {
 async function setHrLeaveBalances(containerId, form) {
   const container = $(containerId);
   const visible =
-    form.template_key === 'leave-2026' && (form.review_stage === 'HR' || (form.submitter_role === 'HR' && session.role === 'HR'));
+    form.template_key === 'leave-2026' &&
+    (form.review_stage === 'HR' ||
+      (form.submitter_role === 'HR' && session.role === 'HR'));
   container.hidden = !visible;
   const data = form.form_data || {};
   container.querySelector('[name="silBalance"]').value = data.silBalance || '';
@@ -1192,11 +1314,17 @@ async function setHrLeaveBalances(containerId, form) {
     const balances = await api('getReviewLeaveBalances', form.id);
     container.querySelector('[name="vlBalance"]').value = balances.VL;
     container.querySelector('[name="slBalance"]').value = balances.SL;
-  } catch (error) { showErr(error.message || String(error)); }
+  } catch (error) {
+    showErr(error.message || String(error));
+  }
 }
 
 function getHrLeaveBalances(containerId, form) {
-  if (form.template_key !== 'leave-2026' || (form.review_stage !== 'HR' && !(form.submitter_role === 'HR' && session.role === 'HR')))
+  if (
+    form.template_key !== 'leave-2026' ||
+    (form.review_stage !== 'HR' &&
+      !(form.submitter_role === 'HR' && session.role === 'HR'))
+  )
     return null;
   const container = $(containerId);
   return {
@@ -1209,18 +1337,26 @@ let formToReject = null;
 function openHeadSignature(form) {
   formToSign = form;
   $('head-signature-control').textContent = `Serial Number ${form.control_no}`;
-  const hrHeadApproval = session.role === 'HR' && form.submitter_role === 'HR';
+  const executiveApproval =
+    FormStatus.workflowPolicy(form) === 'HR_HEAD_EXECUTIVE';
+  const hrHeadApproval =
+    session.role === 'HR' && form.submitter_role === 'HR' && !executiveApproval;
   $('head-signature-dialog').querySelector('h2').textContent = hrHeadApproval
     ? 'Sign and approve HR form'
-    : 'Sign and forward form';
-  $('head-signature-pad').previousElementSibling.textContent =
-    session.is_hr_head
-      ? 'HR Approval'
-      : session.role === 'OFFICER'
-        ? 'Officer signature'
-        : 'Head signature';
+    : executiveApproval
+      ? 'Give Executive Approval'
+      : 'Sign and forward form';
+  $('head-signature-pad').previousElementSibling.textContent = executiveApproval
+    ? 'Executive Approval'
+    : FormStatus.workflowPolicy(form) === 'ADMIN_ASSIGNED'
+      ? 'Reports To signature'
+      : session.is_hr_head
+        ? 'HR Approval'
+        : session.role === 'OFFICER'
+          ? 'Officer signature'
+          : 'Head signature';
   $('head-signature-form').querySelector('[type="submit"]').textContent =
-    'Sign';
+    executiveApproval ? 'Approve' : 'Sign';
   $('head-signature-dialog').showModal();
   loadDialogSignature(headSignaturePad, $('head-signature-dialog'));
 }
@@ -1231,7 +1367,9 @@ async function signAndForwardForm(event) {
   if (!headSignaturePad.hasSignature()) {
     showErr(
       session.role === 'HR' && formToSign.submitter_role === 'HR'
-        ? 'Add your signature before approving this HR form.'
+        ? FormStatus.workflowPolicy(formToSign) === 'HR_HEAD_EXECUTIVE'
+          ? 'Add your signature before giving Executive Approval.'
+          : 'Add your signature before approving this HR form.'
         : 'Add your signature before forwarding this form.'
     );
     return;
@@ -1239,6 +1377,8 @@ async function signAndForwardForm(event) {
   const submit = $('head-signature-form').querySelector('[type="submit"]');
   submit.disabled = true;
   try {
+    const isExecutiveApproval =
+      FormStatus.workflowPolicy(formToSign) === 'HR_HEAD_EXECUTIVE';
     const isHrHeadApproval =
       session.role === 'HR' && formToSign.submitter_role === 'HR';
     await api(
@@ -1251,7 +1391,11 @@ async function signAndForwardForm(event) {
     $('head-signature-dialog').close();
     formToSign = null;
     AppFeedback.success(
-      isHrHeadApproval ? 'Approved successfully.' : 'Forwarded successfully.'
+      isExecutiveApproval
+        ? 'Executive Approval recorded.'
+        : isHrHeadApproval
+          ? 'Approved successfully.'
+          : 'Forwarded successfully.'
     );
     await loadFormsForReview();
   } catch (error) {
@@ -1409,7 +1553,10 @@ async function submitTemplateForm(event) {
   const form = $('user-template-form');
   const submit = form.querySelector('[type="submit"]');
   const explanation = form.querySelector('[data-explanation]');
-  if (explanation && !FormValidation.hasSufficientExplanation(explanation.value)) {
+  if (
+    explanation &&
+    !FormValidation.hasSufficientExplanation(explanation.value)
+  ) {
     showErr('Insufficient explanation.');
     explanation.focus();
     return;
@@ -1583,12 +1730,12 @@ async function loadPendingAnnouncementsPopup() {
     message.textContent = !reminder.deadlineDate
       ? `${reminder.caseNumber}: acknowledge receipt of your Notice To Explain to begin the five-calendar-day response period.`
       : reminder.overdueAt
-      ? `${reminder.caseNumber}: your explanation is overdue. Please respond as soon as possible.`
-      : days > 0
-        ? `${reminder.caseNumber}: ${days} calendar day${days === 1 ? '' : 's'} remaining. Deadline: ${DateUtils.formatDate(reminder.deadlineDate)}.`
-        : reminder.dueToday
-          ? `${reminder.caseNumber}: your explanation is due today (${DateUtils.formatDate(reminder.deadlineDate)}).`
-          : `${reminder.caseNumber}: 0 calendar days remaining. Deadline: ${DateUtils.formatDate(reminder.deadlineDate)}.`;
+        ? `${reminder.caseNumber}: your explanation is overdue. Please respond as soon as possible.`
+        : days > 0
+          ? `${reminder.caseNumber}: ${days} calendar day${days === 1 ? '' : 's'} remaining. Deadline: ${DateUtils.formatDate(reminder.deadlineDate)}.`
+          : reminder.dueToday
+            ? `${reminder.caseNumber}: your explanation is due today (${DateUtils.formatDate(reminder.deadlineDate)}).`
+            : `${reminder.caseNumber}: 0 calendar days remaining. Deadline: ${DateUtils.formatDate(reminder.deadlineDate)}.`;
     const open = document.createElement('button');
     open.type = 'button';
     open.textContent = 'Open case in Track';
@@ -1636,12 +1783,16 @@ async function acknowledgePendingAnnouncements() {
 window.showPendingAnnouncements = showPendingAnnouncements;
 
 ['leave-form', 'user-template-form'].forEach((id) => {
-  $(id).addEventListener('invalid', (event) => {
-    if (event.target.dataset.explanation !== 'true') return;
-    event.preventDefault();
-    showErr('Insufficient explanation.');
-    event.target.focus();
-  }, true);
+  $(id).addEventListener(
+    'invalid',
+    (event) => {
+      if (event.target.dataset.explanation !== 'true') return;
+      event.preventDefault();
+      showErr('Insufficient explanation.');
+      event.target.focus();
+    },
+    true
+  );
 });
 
 VIEWS['user-dashboard'] = guard(loadMyForms);
@@ -1665,12 +1816,20 @@ $('uf_review_clear_dates').onclick = guard(async () => {
   $('uf_review_date_to').value = '';
   await loadFormsForReview('ALL');
 });
-$('leave-form').elements.leaveType.onchange = () => { setOtherLeaveVisibility(); refreshLeaveBalances(true); };
-$('leave-form').elements.dateFrom.onchange = () => { updateLeaveAllocation(); refreshLeaveBalances(false); };
+$('leave-form').elements.leaveType.onchange = () => {
+  setOtherLeaveVisibility();
+  refreshLeaveBalances(true);
+};
+$('leave-form').elements.dateFrom.onchange = () => {
+  updateLeaveAllocation();
+  refreshLeaveBalances(false);
+};
 $('leave-form').elements.dateTo.onchange = () => updateLeaveAllocation();
-$('leave-form').querySelectorAll('[name="payType"]').forEach((input) => {
-  input.addEventListener('change', () => updateLeaveAllocation());
-});
+$('leave-form')
+  .querySelectorAll('[name="payType"]')
+  .forEach((input) => {
+    input.addEventListener('change', () => updateLeaveAllocation());
+  });
 $('leave-form').onsubmit = submitLeaveRequest;
 $('uf_cancel_leave').onclick = () => {
   $('leave-form-dialog').close();
@@ -1704,6 +1863,12 @@ $('staff-announcements-dialog').addEventListener('cancel', (event) =>
 );
 
 window.addEventListener('review-tasks-changed', () => {
-  if (!session || !['HR', 'ADMIN'].includes(session.role) || $('view-leave-requests').hidden || document.querySelector('dialog[open]')) return;
+  if (
+    !session ||
+    !['HR', 'ADMIN'].includes(session.role) ||
+    $('view-leave-requests').hidden ||
+    document.querySelector('dialog[open]')
+  )
+    return;
   loadFormsForReview().catch((error) => showErr(error.message));
 });

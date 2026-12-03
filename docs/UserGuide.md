@@ -59,7 +59,7 @@ their existing dashboard and attendance list.
 | OFFICER | USER features, plus review assigned USER form requests and file Incident Reports. |
 | HEAD    | Personal dashboard and forms, assigned HEAD form reviews (and stored older OFFICER reviews), Incident Report filing and assigned department incident reviews. Closed incidents are in Review. |
 | HR      | Dashboard, employee records, attendance, reports, announcements, personal forms, form reviews, and incident filing and review. |
-| ADMIN   | HR Performance Dashboard, employee records, attendance, reports, announcements, View Forms, account management, and assigned incident access. ADMINs acting as department HEADs can file/review IRs; designated Management approvers approve recommendations. ADMIN has no personal form submission pages. |
+| ADMIN   | HR Performance Dashboard, employee records, attendance, reports, announcements, form submission and assigned form review, account management, and assigned incident access. ADMINs acting as department HEADs can file/review IRs; designated Management approvers approve recommendations. |
 
 **Head HR is an HR account with an extra assignment.** It keeps the normal HR
 features and can also review forms submitted by other HR accounts.
@@ -98,7 +98,7 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 
 ### Signatures and confirmations
 
-All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically. Use **Clear signature** to draw a different one for that document, then select **Sign** or the form's submit button. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
+All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. After drawing, select **Use signature** to lock it; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
 
 ### Notification marks
 
@@ -128,6 +128,10 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 | Overtime Request                   | The overtime schedule and reason.                                                                                        |
 | Time In/Out Record                 | Daily time and break records.                                                                              
 
+For Time In/Out, Time-In/Out Correction, and Company Property Accountability,
+use **Add row** or **Delete row** beside the table. Deleting a populated row asks
+for confirmation; at least one row remains.
+
 Paid Sick Leave and Vacation Leave allowances require **Regular** employment
 status and an employee rank above **Rank and File**. Probationary employees and
 Rank and File employees have no allowance. Eligibility uses the employee rank
@@ -152,11 +156,15 @@ already used remains deducted.
 - USER forms go to their assigned Officer(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
 - OFFICER forms go to their assigned Officer(s), Head(s), or ADMIN reviewer(s); either may approve, then HR reviews.
 - HEAD forms go to another assigned Head or ADMIN, then HR.
-- HR forms go to their saved HR reviewers; Head HR can also take and review them.
+- ADMIN forms go to an assigned linked Reports To ADMIN, then HR. If no linked
+  Reports To exists, the request goes directly to HR. Display-only Reports To
+  text does not assign a reviewer.
+- HR forms go to their saved HR reviewers. Head HR forms go to their linked
+  Reports To for final Executive Approval, without another HR review.
   One task owner gives final approval or rejection. After another HR reviewer approves,
   Head HR receives an informational Inbox notice, without another approval or popup.
-  HR forms need Employee Signature and HR Approval only. The Head HR's own forms go to another
-  eligible HR reviewer.
+  Ordinary HR forms need Employee Signature and HR Approval only. Head HR forms
+  need Employee Signature and Executive Approval only.
 
 ### Check or edit your submissions
 
@@ -168,10 +176,10 @@ serial number or details.
 
 ### Review a form request
 
-1. Open **Forms → Review Requests**, or **View Forms** for ADMIN.
+1. Open **Forms → Review Requests**.
 2. Use status, form type, search, and submission-date filters to find the request.
 3. Select **View form** and read the request.
-   HR must select **Take Task** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
+   HR must select **Take Task** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them, their own assigned forms, and Head HR executive forms assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
    reviewer has taken it, their name is shown and you can still view the form.
 4. Select **Sign** when a signature is required, or **Approve** when it is not. Officer or Head approval normally forwards the request to HR.
 5. To reject a request, select **Reject** and enter the reason.
@@ -199,7 +207,11 @@ active account exists; **Inactive** includes employees without accounts. It is
 not an employee field and is omitted from CSV exports, printed tables, and HR reports.
 
 **Archive** removes a record from normal active lists without permanently deleting
-it. Read the confirmation before archiving an employee.
+it. Read the confirmation before archiving an employee. Archived employees appear
+under **Employees → Employee Archive** and cannot sign in, including through an
+existing session. Select **Restore** to return a record to the master list; an
+active linked account can sign in again after restore. Restore does not activate
+an account that was already disabled.
 
 ### Register an employee and request account access
 
@@ -506,12 +518,13 @@ does not silently rewrite their previous submissions.
 2. Only one HR account can be selected at a time.
 3. Select **Save Changes**.
 
-When the Head HR changes, pending forms using the old Head HR as a fallback are
-transferred to the replacement. Explicit reporting assignments stay unchanged, and
-a task owner keeps their task if they are still eligible. The replacement's own pending forms move to the
-HR review queue for another HR account to take and review. Existing task history
-and earned time are retained. If pending forms still need a reviewer, the system
-prevents removing the assignment without an eligible replacement.
+When the Head HR changes, legacy pending forms using the old Head HR as a fallback
+are transferred to the replacement. Explicit reporting assignments and new Head HR
+executive-form snapshots stay unchanged, and an eligible task owner keeps their task.
+Legacy pending forms submitted by the replacement move to the HR review queue for
+another HR account. Existing task history and earned time are retained. If pending
+forms still need a reviewer, the system prevents removing the assignment without an
+eligible replacement.
 
 ## 9. Change your password
 
@@ -650,7 +663,7 @@ employee editing, or **Manage Accounts → ADMINS**. Only other ADMIN accounts
 are eligible; self-assignment is blocked. Select a primary head before adding
 a second, or clear both to leave the ADMIN unassigned.
 Pending ADMIN reviewers must be approved before employee accounts assigned to them.
-An assigned ADMIN uses **View Forms** to sign/forward or reject that first stage;
+An assigned ADMIN uses **Forms → Review Requests** to sign/forward or reject that first stage;
 no HR task ownership or HR performance time is recorded for this first-stage action.
 Other ADMIN accounts cannot act on that stage; HR final review is unchanged.
 

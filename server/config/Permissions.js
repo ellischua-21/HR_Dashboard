@@ -9,6 +9,7 @@ const ROLE_PERMS = {
     'admin.manage',
     'audit.read',
     'report.run',
+    'forms.self',
     'forms.view',
     'announcements.manage',
     'inbox.read',

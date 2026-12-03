@@ -22,7 +22,7 @@ const signatures = require('./services/SignatureService');
 const incidentArchive = require('./services/incident-management/Archive');
 const incidentConduct = require('./services/incident-management/Conduct');
 const { verifyPassword } = require('./utils/Password');
-const { getAccountEmployee, isSetupAdministrator } = require('./utils/EmployeeIdentity');
+const { resolveAccountIdentity } = require('./utils/EmployeeIdentity');
 const { sendAttachment } = require('./utils/AttachmentResponse');
 
 const app = express();
@@ -92,10 +92,11 @@ app.post('/api/login', async (req, res, next) => {
         .status(403)
         .json({ error: 'This account has an unrecognized role.' });
     }
-    const employee = await getAccountEmployee(user.email);
-    if (!employee && !isSetupAdministrator(user)) {
+    const { authorized } = await resolveAccountIdentity(user);
+    if (!authorized) {
       return res.status(403).json({
-        error: 'A unique employee record must be linked to this account. Contact HR.'
+        error:
+          'This employee record is archived or cannot be uniquely linked. Contact HR.'
       });
     }
     await new Promise((resolve, reject) =>
@@ -121,7 +122,8 @@ app.post('/api/logout', (req, res, next) => {
 
 const methods = {
   takeReviewTask: (req, type, id) => tasks.takeTask(req, type, id),
-  reassignReviewTask: (req, type, id, email, reason) => tasks.reassignTask(req, type, id, email, reason),
+  reassignReviewTask: (req, type, id, email, reason) =>
+    tasks.reassignTask(req, type, id, email, reason),
   getReviewTaskRevision: (req) => tasks.getRevision(req),
   getReviewTaskAssignees: (req, type, id) => tasks.assignees(req, type, id),
   getHrPerformance: (req, filters) => performance.getDashboard(req, filters),
@@ -139,15 +141,19 @@ const methods = {
   listEmployees: (req, params) => employees.listEmployees(req, params),
   getAttendanceContext: (req) => attendance.getAttendanceContext(req),
   listAttendance: (req, filters) => attendance.listAttendance(req, filters),
-  getAttendanceIdentity: (req, input) => attendance.getAttendanceIdentity(req, input),
-  confirmAttendanceIdentity: (req, input) => attendance.confirmAttendanceIdentity(req, input),
-  getMyDailyAttendance: (req, input) => attendance.getMyDailyAttendance(req, input),
+  getAttendanceIdentity: (req, input) =>
+    attendance.getAttendanceIdentity(req, input),
+  confirmAttendanceIdentity: (req, input) =>
+    attendance.confirmAttendanceIdentity(req, input),
+  getMyDailyAttendance: (req, input) =>
+    attendance.getMyDailyAttendance(req, input),
   getMyEmployeeProfile: (req) => employees.getMyEmployeeProfile(req),
   getEmployee: (req, recordId) => employees.getEmployee(req, recordId),
   getFormOptions: (req) => employees.getFormOptions(req),
   getFormMeta: (req) => employees.getFormMeta(req),
   saveEmployee: (req, data) => employees.saveEmployee(req, data),
   archiveEmployee: (req, recordId) => employees.archiveEmployee(req, recordId),
+  restoreEmployee: (req, recordId) => employees.restoreEmployee(req, recordId),
   importEmployees: (req, records, commit) =>
     imports.importEmployees(req, records, commit),
   listReports: (req) => reports.listReports(req),
@@ -183,8 +189,10 @@ const methods = {
   changeMyPassword: (req, currentPassword, newPassword) =>
     accounts.changeMyPassword(req, currentPassword, newPassword),
   listMyForms: (req) => userForms.listMyForms(req),
-  getMyLeaveBalances: (req, year) => require('./services/LeaveService').getMyLeaveBalances(req, year),
-  getReviewLeaveBalances: (req, formId) => require('./services/LeaveService').getReviewLeaveBalances(req, formId),
+  getMyLeaveBalances: (req, year) =>
+    require('./services/LeaveService').getMyLeaveBalances(req, year),
+  getReviewLeaveBalances: (req, formId) =>
+    require('./services/LeaveService').getReviewLeaveBalances(req, formId),
   searchFormEmployees: (req, query) =>
     userForms.searchFormEmployees(req, query),
   submitLeaveForm: (req, data) => userForms.submitLeaveForm(req, data),
@@ -199,11 +207,15 @@ const methods = {
   reviewUserForm: (req, formId, decision, notes, signature, hrFields) =>
     userForms.reviewUserForm(req, formId, decision, notes, signature, hrFields),
   getIncidentFileContext: (req) => incidents.getIncidentFileContext(req),
-  getIncidentWorkflowConfiguration: (req) => incidents.getIncidentWorkflowConfiguration(req),
-  saveIncidentWorkflowConfiguration: (req, data) => incidents.saveIncidentWorkflowConfiguration(req, data),
+  getIncidentWorkflowConfiguration: (req) =>
+    incidents.getIncidentWorkflowConfiguration(req),
+  saveIncidentWorkflowConfiguration: (req, data) =>
+    incidents.saveIncidentWorkflowConfiguration(req, data),
   submitIncidentGroup: (req, data) => incidents.submitIncidentGroup(req, data),
-  incidentWorkflowAction: (req, id, action, data) => incidents.incidentWorkflowAction(req, id, action, data),
-  getIncidentCorrectiveAction: (req, id, severity) => incidents.getIncidentCorrectiveAction(req, id, severity),
+  incidentWorkflowAction: (req, id, action, data) =>
+    incidents.incidentWorkflowAction(req, id, action, data),
+  getIncidentCorrectiveAction: (req, id, severity) =>
+    incidents.getIncidentCorrectiveAction(req, id, severity),
   searchIncidentEmployees: (req, query, purpose) =>
     incidents.searchIncidentEmployees(req, query, purpose),
   submitIncidentReport: (req, input) =>
@@ -333,10 +345,17 @@ initializeDatabase()
     });
     console.log(`2026 leave closure: ${closure.result}`);
     await tasks.releaseAdminOwnedTasks();
-    const { processRegularizations } = require('./services/RegularizationService');
+    const {
+      processRegularizations
+    } = require('./services/RegularizationService');
     await processRegularizations();
-    setInterval(() => processRegularizations().catch((error) =>
-      console.error('Could not update probationary employees:', error)), 60 * 60 * 1000).unref();
+    setInterval(
+      () =>
+        processRegularizations().catch((error) =>
+          console.error('Could not update probationary employees:', error)
+        ),
+      60 * 60 * 1000
+    ).unref();
     incidents
       .processOverdueIncidentNtes()
       .catch((error) =>

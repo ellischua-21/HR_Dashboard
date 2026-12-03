@@ -126,7 +126,7 @@ Only an account with the `ADMIN` role sees **Manage Accounts** and can approve o
 - **USER**: a personal dashboard for submitted-form history and status, plus form templates. USER cannot access employee records or the HR dashboard.
 - **OFFICER** and **HEAD**: the USER dashboard and form templates, plus **Review Requests** for assigned forms. Officers review assigned USER forms, while Heads review assigned HEAD forms. Stored Head assignments on older OFFICER submissions remain reviewable. Both can sign and forward a request or reject it with a reason.
 - **HR**: dashboard, full employee registration and record read/write, and reports, plus **Manage Forms** for requests forwarded to HR. The designated Head HR can also review forms submitted by other HR accounts. HR and ADMIN have the same complete employee fields; no separate sensitive-data permission is required.
-- **ADMIN**: account management, full employee-record access, View Forms, and HR performance monitoring. Department-assigned ADMIN HEADs can file/review incidents; designated Management approvers approve recommendations. Other incident access is view-only and limited to available cases.
+- **ADMIN**: account management, full employee-record access, form self-service and **Review Requests**, and HR performance monitoring. An assigned Reports To ADMIN reviews an ADMIN's form before HR; an ADMIN without a linked reviewer sends forms directly to HR. Department-assigned ADMIN HEADs can file/review incidents; designated Management approvers approve recommendations. Other incident access is view-only and limited to available cases.
 
 The searchable Reports To field offers active or pending OFFICER/HEAD/ADMIN accounts for USER, OFFICER/HEAD/ADMIN for OFFICER, and HEAD/ADMIN for HEAD. Approve the assigned reviewer before approving their subordinate's account. ADMIN can change saved assignments in Manage Accounts. USER forms go to their assigned Officer, Head, or ADMIN then HR; OFFICER forms go to their assigned Officer, Head, or ADMIN then HR; HEAD forms go to another assigned Head or ADMIN then HR. At API startup, existing STAFF accounts migrate to USER, SUPERVISOR to OFFICER, MANAGER and EXECUTIVE to USER, HR_STAFF to HR, and HR_ADMIN and SYSTEM_ADMIN to ADMIN. Bootstrap the initial administrator with the `create-user` command above. Grant **ADMIN** only to trusted administrators.
 
@@ -151,7 +151,15 @@ allowances only when the employee also meets the rank requirement.
 
 USER, OFFICER and HEAD sign in to a personal dashboard, review submission status, filter by status or form type, and open the **Forms** tab. A USER, OFFICER or HEAD account can edit a submitted form only while it is pending with its assigned reviewer; saving changes requires a new electronic signature. Forms rejected by the assigned reviewer or already forwarded to HR/Admin cannot be edited. Available templates use generic names: **Leave Application**, **Authority to Deduct**, **Time-In/Out Correction Request**, **Official Business / Travel Request**, **Overtime Request**, and **Time In/Out Record**. Forms collect the applicant's required details, their electronic signature, and their approved account name automatically. New submissions receive a serial number in `PREFIX-YEAR-SEQUENCE` format, with a separate sequence per form type and Manila calendar year. Each form type starts at `000001` in a new year. Prefixes and sequence widths are configured on each template in `shared/FormTemplates.js`. Previously assigned serial numbers are retained. Submitting a form does not open the print dialog; users can print or save a PDF later from their dashboard.
 
-A USER form goes to its assigned Officer or ADMIN; a OFFICER form goes to another assigned Officer, Head, or ADMIN; a HEAD form goes to another assigned Head or ADMIN. The assigned reviewer can sign and forward it to HR or reject it with a reason. HEAD requests follow the assigned reviewer stage before HR. Forms submitted by HR go to their saved HR/ADMIN reviewers, with designated Head HR also eligible to take/review them. An assigned HR reviewer's approval is final; assigned ADMIN can only forward to HR. The Head HR's own forms go to the HR review queue so another HR account can review them. HR reviews forms forwarded to the HR stage. All reviewers use one **Manage Forms** tab; the API limits each account to the forms and review actions allowed by its role, Head HR designation, and the form's assigned reviewer and stage. HR-submitted forms require Employee Signature and one HR Approval signature, without a separate Head HR signature. Other form signature requirements follow their templates; all rejections require a reason. Form lists are ordered by submission date/time, newest first, and can be filtered by status and form type. USER, OFFICER and HEAD can view their submitted forms, including signatures and approver names.
+A USER form goes to its assigned Officer or ADMIN; an OFFICER form goes to another assigned Officer, Head, or ADMIN; a HEAD form goes to another assigned Head or ADMIN. The assigned reviewer can sign and forward it to HR or reject it with a reason. ADMINs can also submit forms: a linked Reports To ADMIN signs and forwards the request to HR, while an ADMIN without a linked reviewer goes directly to HR. Forms submitted by HR go to their saved HR/ADMIN reviewers. An assigned HR reviewer gives final approval; assigned ADMIN can only forward to HR. A Head HR's own forms go to the linked Reports To reviewer for final Executive Approval, with no later HR review. Head HR forms show only Employee Signature and Executive Approval; ADMIN forms show Employee Signature and HR Approval when sent directly to HR, or all three signatures when assigned review is required. All reviewers use one **Manage Forms** tab; the API limits each account to the forms and review actions allowed by its role and the form's saved reviewer and stage. Other form signature requirements follow their templates; all rejections require a reason. Form lists are ordered by submission date/time, newest first, and can be filtered by status and form type. Users can view their submitted forms, including signatures and approver names.
+
+Time In/Out, Time-In/Out Correction, and Company Property Accountability forms let
+the user add or delete rows; deleting a populated row requires confirmation and
+each form keeps at least one row. Signature pads lock after a saved signature loads
+or the user selects **Use signature**; **Clear** unlocks the pad. Archived employees
+appear in **Employees → Employee Archive** and cannot sign in or continue using an
+existing session. Restoring returns the record to the master list without changing
+the linked account's active/disabled setting.
 
 ## Moving employee records from Google Sheets
 
@@ -289,7 +297,7 @@ expectations and checks still requiring an isolated MySQL database or real brows
   indexes, and registers existing unresolved work as unassigned. It does not
   invent historical ownership or timing and does not delete existing records.
 - Only HR can take a task and process HR-stage form reviews or HR incident
-  actions. Claims lock the underlying request row and enforce a unique task
+  actions. Assigned ADMINs can submit their own forms and review only their assigned first stage. Claims lock the underlying request row and enforce a unique task
   identity in the same transaction. Employee and assigned Officer/Head
   signature permissions remain separate. Head HR form reviews also use claims.
 - Timer timestamps come from the server. `shared/WorkTime.js` supplies the same
@@ -298,16 +306,17 @@ expectations and checks still requiring an isolated MySQL database or real brows
   completion and reassignment checkpoint
   earned time transactionally. Browser presence is not required. Public holidays
   are not excluded automatically. Durations measure turnaround, not effort.
-- ADMIN retains form viewing access using `forms.view`. Incident access follows
+- ADMIN uses `forms.self` for personal submissions and `forms.view` to review
+  assigned requests; HR-stage processing remains HR-only. Incident access follows
   assigned cases; ADMINs acting as department HEADs may file/review and designated
-  Management approvers may approve recommendations. Unassigned ADMINs are view-only.
+  Management approvers may approve recommendations.
   Performance statistics exclude ADMIN; old task activity remains in the audit
   history. Open tasks previously taken by ADMIN are released at API startup.
 - Task ownership and earnings are retained per reviewer across transfers. ADMIN
   reassignment requires a reason. Changing Head HR releases only tasks whose owner
   is no longer eligible; explicit Reports To assignments and still-eligible owners remain.
-  The replacement's own pending Head HR forms move to the HR queue for another
-  HR reviewer, retaining the original task identity, history, and earned time.
+  Pending Head HR executive requests remain assigned to their saved Reports To
+  reviewers; designation changes do not reroute submitted forms.
 - `TaskUI.js` checks a lightweight revision every 10 seconds while an HR/ADMIN
   tab is visible. It refreshes ownership and actionable badge counts without
   deleting inbox history. Backend ownership checks also reject stale actions.
