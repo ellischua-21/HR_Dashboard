@@ -41,7 +41,7 @@ Use the regional API host supplied for the account, not a portal login URL, and 
 
 Attendance opens on today's transactions. Select one date or use **Previous** and **Next** to load another day automatically. Employee, department, and status filters narrow the list. Open **Status** and check one or more conditions; a single condition includes records with that attribute, while multiple conditions use AND. The **Late** condition includes Late and Late and early departure rows; **Early departure** also includes the combined row. **Late and early departure** selects only that exact main status, while **Overtime** checks the separate overtime flag. For example, Late + Overtime shows records that are both late and overtime, and Late + On-time returns no records. Clear the selection to show all statuses. Transactions are grouped by department and sorted newest first within each department. EmployeeIDs and names are displayed as supplied by Hik-Connect. Refresh fetches fresh records for the selected day and filters.
 
-Requests use HTTPS with timeouts and no redirects. Tokens stay in server memory; the browser receives no secrets or tokens. Attendance scans are not saved as attendance records. The EmployeeID cutover adds an internal legacy column idempotently and records completion in `system_settings`; it adds no packages and performs no conversion during startup.
+Requests use HTTPS with timeouts and no redirects. Tokens stay in server memory; the browser receives no secrets or tokens. Attendance scans are not saved as attendance records. EmployeeID uses the existing employee field; attendance requires no conversion command or completion flag.
 
 The table shows one row per employee and day within each connected account, with
 device names combined. Time in and time out use the original first and last
@@ -123,8 +123,9 @@ attendance status. The status filter applies to the main attendance status.
 
 The attendance table identifies each provider row by **EmployeeID**. The Daily
 Attendance card shows the selected day's status and calculated times for the
-authenticated employee. After the one-time conversion, it matches the employee's
-current EmployeeID exactly across configured accounts. A name change does not
+authenticated employee. It matches the employee's current EmployeeID across
+configured accounts, ignoring hyphens. HR/ADMIN enter the verified Hik-Connect ID
+in the employee editor. A name change does not
 break an ID match; matching names with different IDs do not grant access. If the
 same ID has conflicting names across provider records, the identity is withheld
 for review. Provider account namespaces remain separate when the HR attendance
@@ -132,7 +133,7 @@ list matches scans to daily summaries.
 
 The card is blank while loading or when provider retrieval fails, and shows Absent
 only after a successful empty-day response for a configured employee. It is also
-unavailable until conversion is complete or while the employee has no current ID.
+unavailable while the employee has no current ID or the ID is ambiguous.
 Refresh sits beside Time Logs; the weekday appears
 in a bar directly above Time In. A small italic disclaimer at the bottom reads:
 “Attendance status may be inaccurate because office hours vary by company and

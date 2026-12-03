@@ -11,16 +11,6 @@ function normalizeIdentityName(value) {
   );
 }
 
-function sameAttendanceName(row, employee) {
-  const first = normalizeIdentityName(employee.first_name);
-  const last = normalizeIdentityName(employee.last_name);
-  if (!first || !last) return false;
-  return row.lastName
-    ? normalizeIdentityName(row.firstName) === first &&
-        normalizeIdentityName(row.lastName) === last
-    : normalizeIdentityName(row.firstName) === `${first} ${last}`;
-}
-const { httpError } = require('../utils/HttpError');
 const { employeeIdKey } = require('../utils/Validation');
 function resolveAttendanceIdentities(rows, employees) {
   const identityNames = new Map();
@@ -59,4 +49,3 @@ async function attendanceIdentities(rows) {
 
 module.exports = { resolveAttendanceIdentities, attendanceIdentities };
 module.exports.normalizeIdentityName = normalizeIdentityName;
-module.exports.sameAttendanceName = sameAttendanceName;

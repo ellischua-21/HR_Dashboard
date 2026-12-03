@@ -45,8 +45,8 @@ You can return to it using the first item in the menu.
   **View** opens Time Logs; the weekday appears directly above **Time In**. A small italic
   disclaimer at the bottom explains that schedule-specific status flags are still
   being refined. A dash means no time is available.
-  Personal attendance matches the employee's current EmployeeID after the one-time
-  conversion. Ask HR to review a missing or conflicting ID.
+  Personal attendance matches the employee's current EmployeeID, ignoring hyphens.
+  Ask HR to review a missing or conflicting ID.
 - Select **View** at the top of Daily Attendance to see each scan, its device name,
   and device serial number. Click outside that box or press Escape to close it.
 
@@ -252,22 +252,23 @@ EmployeeID is optional in registration and import. Leave it blank if no verified
 Hik-Connect ID is available; you may also skip mapping that column. The record
 still gets its own internal ID. Supplied EmployeeIDs must be unique. Do not use
 shared placeholders such as N/A or 0 for missing values. Forms that require
-EmployeeID need a verified value; personal attendance is unavailable until the
-one-time conversion is complete and the employee has an ID. Rows without both
+EmployeeID need a verified value; personal attendance requires a current,
+unambiguous ID matching Hik-Connect, ignoring hyphens. Rows without both
 EmployeeID and Primary Email have no reliable import duplicate identifier;
 review them before importing the same file again.
 
-Text IDs retain leading zeros and punctuation. The importer preserves a formatted
+Text IDs retain leading zeros; EmployeeID hyphens are removed. The importer preserves a formatted
 numeric cell's displayed value when its format provides one; it never guesses
 zeros that a spreadsheet has already removed. Store EmployeeIDs as text to avoid
 spreadsheet conversion. Employee Number remains an accepted spreadsheet heading;
 values mapped to that column are imported as EmployeeIDs for new records. Existing
-records require the one-time conversion described in the README.
+records use the verified Hik-Connect ID entered by HR in the employee editor.
 
 During import, a cell containing only `-` (with optional surrounding spaces) is
 treated as blank before validation and stored as NULL for an optional field.
-Required fields still need real values. Hyphens inside names, EmployeeIDs,
-phone numbers, and other text are preserved. Leaving a cell empty works too.
+Required fields still need real values. EmployeeIDs are stored without hyphens;
+hyphens in names, phone numbers, and other text are preserved. Leaving a cell
+empty works too.
 
 Primary Email is the login/account-linking address. Secondary Email is optional
 and accepts one valid email address. Corporate Email remains separate. Landline
@@ -299,7 +300,7 @@ accounts appear in the same list, grouped by department.
 5. Use **Previous page** and **Next page** for additional records.
 
 The attendance table shows EmployeeID as supplied by Hik-Connect. Personal
-attendance matches the signed-in employee by exact EmployeeID after conversion;
+attendance matches the signed-in employee by EmployeeID, ignoring hyphens;
 it does not use employee names or manual links. If an ID is missing or provider
 identity details conflict, contact HR to review the employee record. A blank ID
 does not count as an absence.

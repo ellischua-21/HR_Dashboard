@@ -76,14 +76,6 @@ async function initializeDatabase() {
     KEY idx_employee_employment_date (${quote('date_employed')})
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
-  const [legacyEmployeeIdColumn] = await pool.query(
-    "SHOW COLUMNS FROM employees LIKE 'legacy_emp_no'"
-  );
-  if (!legacyEmployeeIdColumn.length)
-    await pool.query(
-      'ALTER TABLE employees ADD COLUMN legacy_emp_no VARCHAR(191) NULL AFTER emp_no'
-    );
-
   await pool.query(`CREATE TABLE IF NOT EXISTS attendance_employee_links (
     provider_account VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
     scanner_no VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,

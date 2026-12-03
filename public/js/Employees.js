@@ -350,10 +350,6 @@ const empFilters = () => {
   });
   return f;
 };
-const employeeListFilters = () => ({
-  ...empFilters(),
-  ...($('e_needs_empid').value === 'needs' ? { needsEmployeeId: true } : {})
-});
 async function loadEmployees() {
   await ensureMeta();
   const columns = META.reportFields;
@@ -366,7 +362,7 @@ async function loadEmployees() {
         sortKey: EQ.sortKey,
         sortDir: EQ.sortDir
       },
-      employeeListFilters()
+      empFilters()
     )
   );
   const h = $('e_head');
@@ -469,7 +465,7 @@ $('e_go').onclick = guard(async () => {
 $('e_search').onkeydown = (e) => {
   if (e.key === 'Enter') $('e_go').onclick();
 };
-['company', 'department', 'status', 'needs_empid'].forEach(
+['company', 'department', 'status'].forEach(
   (k) => ($('e_' + k).onchange = $('e_go').onclick)
 );
 $('e_add').onclick = () => {

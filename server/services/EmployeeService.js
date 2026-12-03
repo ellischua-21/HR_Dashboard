@@ -34,11 +34,6 @@ async function listEmployees(req, params = {}) {
   await requireEmployeeAccess(req, 'emp.read');
   if (params.archive !== undefined && typeof params.archive !== 'boolean')
     throw httpError('Choose a valid employee list.', 400);
-  if (
-    params.needsEmployeeId !== undefined &&
-    typeof params.needsEmployeeId !== 'boolean'
-  )
-    throw httpError('Choose a valid EmployeeID filter.', 400);
   const {
     page,
     pageSize: size,
@@ -54,15 +49,6 @@ async function listEmployees(req, params = {}) {
       : "record_status <> 'Archived'"
   ];
   const values = [];
-  if (params.needsEmployeeId) {
-    const [[cutover]] = await pool.execute(
-      'SELECT setting_value FROM system_settings WHERE setting_key = ?',
-      ['HIKCONNECT_EMPLOYEE_ID_CUTOVER']
-    );
-    if (!cutover?.setting_value)
-      throw httpError('EmployeeID conversion is not complete yet.', 409);
-    conditions.push("(emp_no IS NULL OR TRIM(emp_no) = '')");
-  }
   ['company', 'department', 'location', 'rank', 'status'].forEach((key) => {
     if (params[key]) {
       conditions.push(`BINARY ${quote(key)} = BINARY ?`);

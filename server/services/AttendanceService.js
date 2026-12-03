@@ -454,8 +454,8 @@ function groupDailyAttendance(rows, summaryByEmployeeDay) {
   });
 }
 
-// Enrich each account separately: employee IDs are only unique within that account.
-async function loadAccountAttendance(client, query, strict = false) {
+// Enrich scans with daily summaries from the same provider account.
+async function loadAccountAttendance(client, query) {
   const allRows = [];
   let providerPage = 1;
   let total = null;
@@ -468,36 +468,14 @@ async function loadAccountAttendance(client, query, strict = false) {
       data.totalNum !== undefined &&
       Number.isSafeInteger(Number(data.totalNum)) &&
       Number(data.totalNum) >= 0;
-    if (strict && !hasReportedTotal)
-      throw httpError(
-        'Hik-Connect did not report the attendance record count.',
-        422
-      );
-    const reportedTotal = hasReportedTotal ? Number(data.totalNum) : null;
-    total = hasReportedTotal ? reportedTotal : allRows.length;
-    if (strict && hasReportedTotal && allRows.length > reportedTotal)
-      throw httpError(
-        'Hik-Connect returned inconsistent attendance totals.',
-        422
-      );
-    if (
-      allRows.length >= MAX_PROVIDER_ROWS &&
-      (allRows.length < total ||
-        (strict && rows.length === PROVIDER_PAGE_SIZE && !hasReportedTotal))
-    ) {
+    total = hasReportedTotal ? Number(data.totalNum) : allRows.length;
+    if (allRows.length >= MAX_PROVIDER_ROWS && allRows.length < total) {
       throw httpError(
         'This date range has too many records to sort. Narrow the date range and try again.',
         422
       );
     }
-    if (!rows.length || rows.length < PROVIDER_PAGE_SIZE) {
-      if (strict && allRows.length < total)
-        throw httpError(
-          'Hik-Connect returned an incomplete attendance page.',
-          422
-        );
-      break;
-    }
+    if (!rows.length || rows.length < PROVIDER_PAGE_SIZE) break;
     providerPage++;
   }
   const summaries = [];
@@ -523,18 +501,7 @@ async function loadAccountAttendance(client, query, strict = false) {
         );
       }
       summaries.push(...normalizeDailySummaries(data));
-      const moreData = Number(data.moreData);
-      if (
-        strict &&
-        (data.moreData === null ||
-          data.moreData === undefined ||
-          (moreData !== 0 && moreData !== 1))
-      )
-        throw httpError(
-          'Hik-Connect returned an incomplete daily summary page.',
-          422
-        );
-      hasMoreSummaries = moreData === 1;
+      hasMoreSummaries = Number(data.moreData) === 1;
       if (summaries.length >= MAX_PROVIDER_ROWS && hasMoreSummaries) {
         throw httpError(
           'This date range has too many daily summaries to load. Narrow the date range and try again.',
@@ -544,8 +511,7 @@ async function loadAccountAttendance(client, query, strict = false) {
       if (hasMoreSummaries) providerPage++;
     }
     summaryAvailable = summaries.length > 0;
-  } catch (error) {
-    if (strict) throw error;
+  } catch {
     summaries.length = 0;
   }
   const summaryNamesByEmployeeDay = new Map();
@@ -628,43 +594,6 @@ async function loadAccountAttendance(client, query, strict = false) {
     rows: dailyRows,
     summaryAvailable
   };
-}
-
-async function collectAttendanceIdentityEvidence(input) {
-  const query = normalizeQuery({
-    dateFrom: input.dateFrom,
-    dateTo: input.dateTo,
-    employee: ''
-  });
-  const configuration = providers.configuration();
-  if (!configuration.configured)
-    throw httpError(
-      'Complete all Hik-Connect account settings before preparing EmployeeID conversion.',
-      409
-    );
-  const batches = await Promise.all(
-    providers.accounts.map(async ({ client, name, prefix }) => {
-      try {
-        const batch = await loadAccountAttendance(client, query, true);
-        return batch.rows.flatMap((row) =>
-          [...(row.identityNames || [])].map((fullName) => ({
-            employeeNo: String(row.employeeNo || '').trim(),
-            firstName: fullName,
-            lastName: '',
-            date: row.date,
-            providerAccount: prefix,
-            providerName: name
-          }))
-        );
-      } catch (error) {
-        throw httpError(
-          `${name}: ${error.status ? error.message : 'Could not load attendance.'}`,
-          error.status || 422
-        );
-      }
-    })
-  );
-  return batches.flat();
 }
 
 async function getAttendanceContext(req) {
@@ -790,15 +719,6 @@ async function getMyDailyAttendance(req, input = {}) {
     throw httpError('Your employee record is unavailable. Contact HR.', 409);
   if (employee.record_status === 'Archived')
     throw httpError('Your employee record is unavailable. Contact HR.', 403);
-  const [[cutover]] = await pool.execute(
-    'SELECT setting_value FROM system_settings WHERE setting_key = ?',
-    ['HIKCONNECT_EMPLOYEE_ID_CUTOVER']
-  );
-  if (!cutover?.setting_value)
-    throw httpError(
-      'EmployeeID conversion is not complete. Personal attendance is unavailable; contact HR.',
-      409
-    );
   const employeeNo = String(employee.emp_no || '').trim();
   if (!employeeNo)
     throw httpError(
@@ -815,7 +735,7 @@ async function getMyDailyAttendance(req, input = {}) {
     identities.some(
       (match) =>
         match.needsReview &&
-      employeeIdKey(match.row.employeeNo) === employeeIdKey(employeeNo)
+        employeeIdKey(match.row.employeeNo) === employeeIdKey(employeeNo)
     )
   )
     throw httpError(
@@ -889,7 +809,6 @@ module.exports = {
   getAttendanceContext,
   listAttendance,
   getMyDailyAttendance,
-  collectAttendanceIdentityEvidence,
   normalizeQuery,
   matchesStatusFilters,
   normalizeRecords,

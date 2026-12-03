@@ -20,7 +20,7 @@ notifications, and account management.
 - `public/index.html` is the application shell. `public/js/ui-loader.js` loads view fragments and controllers in dependency order, using one asset version.
 - `public/views/` contains page markup; `public/js/` contains page controllers; `public/css/Styles.css` contains the shared design system.
 - `public/css/Theme.css` applies the shared visual theme across roles. It owns surface colors, accents, borders, shadows, and interaction states. Keep table dimensions, frozen-column offsets, cell alignment, scroll heights, form field order, and popup geometry in `Styles.css` and the existing views. Table color variables keep frozen and unfrozen cells consistent without changing their layout. Printable documents retain their existing formatting; incident progress retains its circular markers and state labels.
-- `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. After the one-time conversion, personal attendance matches the authenticated employee's current EmployeeID exactly; incomplete conversion, missing IDs, and conflicting provider identities remain unavailable for review.
+- `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Personal attendance matches the authenticated employee's current EmployeeID, ignoring hyphens; missing IDs and conflicting identities remain unavailable for review.
 - `public/js/UI.js`, `AppConfirm.js`, `EmployeeSearch.js`, and `SignaturePad.js` provide reusable browser behavior. `Main.js` owns navigation, route setup, session initialization, and page action guards.
 - Saved signing images are self-managed from **My Signature** and stored on the signed-in account in `user_roles`; signing pads fetch only that account's image and keep it in page memory. Document signatures remain snapshots of the image used when each document was submitted.
 - `public/js/incident-management/Workflow.js` renders current filing and section-based actions using shared controls. `IncidentManagement.js` connects pages and supplies legacy document rendering; `Notice.js`, `Evaluation.js`, and `Investigation.js` retain read-only historical content. Track, Review, History, and Code of Conduct have separate controllers.
@@ -380,49 +380,27 @@ The Heads group retains its two ADMIN reviewer slots and existing case routing.
 Adding a department preserves unsaved department Head and Management Approver
 selections. Historical case assignments are unchanged.
 
-### EmployeeID and the one-time conversion
+### EmployeeID
 
-EmployeeID is the Hik-Connect person code stored as text in the existing `emp_no`
-field. Leading zeros and meaningful characters are preserved; IDs are trimmed at
-their edges and must be unique. EmployeeID remains optional for records without a
-verified value. Primary Email, internal employee record IDs, credentials, and
-account links are unchanged. The legacy Employee Number import heading remains
-an alias for the EmployeeID column, but importing that old column does not convert
-existing records.
+EmployeeID is the employee's actual Hik-Connect person code, stored as text in
+the existing `emp_no` field. HR/ADMIN enter the verified value through the existing
+employee editor. Leading zeros are preserved; spaces at the edges and hyphens
+are removed. Supplied IDs must be unique. Leave the field blank when no verified
+value is available.
 
-Prepare a private, read-only conversion preview with a configured Hik-Connect
-connection and an active ADMIN actor:
+Personal attendance matches this ID directly, ignoring hyphens in older stored
+values. It requires no conversion command, preview, completion flag, name match,
+or manual attendance link. Missing IDs and conflicting identities are unavailable
+for review; a blank ID is not an absence. Primary Email, internal record IDs,
+account links, signed forms, and historical records are unchanged. Existing
+legacy ID values remain readable by HR/ADMIN where present.
 
-```powershell
-node scripts/MigrateEmployeeIds.js --database DB_NAME --actor ADMIN_EMAIL --from YYYY-MM-DD --to YYYY-MM-DD
-```
-
-The range is limited to 31 days. Review the private JSON artifact in
-`server/.local-backups/`: only strict one-to-one matches are proposed; absent,
-ambiguous, archived, or conflicting employees stay unresolved. After reviewing
-the target IDs and unresolved list, apply that exact preview with its approval
-hash and the same target/date arguments:
-
-```powershell
-node scripts/MigrateEmployeeIds.js --database DB_NAME --actor ADMIN_EMAIL --from YYYY-MM-DD --to YYYY-MM-DD --apply server/.local-backups/PREVIEW.json --approval-hash HASH
-```
-
-Application preserves the old value in
-the private `legacy_emp_no` field, clears unresolved current IDs, audits every
-employee change, and records a one-time cutover marker in one transaction. Do not
-run apply until the reviewed preview and database backup are ready. Ordinary
-startup does not convert IDs.
-
-After cutover, HR/ADMIN can use **Needs EmployeeID review** in the employee list
-and edit a verified ID through the existing employee editor. Attendance no longer
-uses name matching or manual employee links; personal attendance is unavailable
-until cutover and when an employee has no current EmployeeID. A blank ID is not an
-absence. Old signed forms and historical records are not rewritten. EmployeeID
-imports retain text and formatted spreadsheet values when available; do not
-reconstruct zeros that a spreadsheet has already removed. Rows missing both
-EmployeeID and Primary Email still have no reliable repeated-import duplicate
-identifier. Sales remains included in department choices. Import converts a
-standalone `-` to blank before cleaning; embedded hyphens remain unchanged.
+Employee Number remains an accepted import-heading alias for EmployeeID. Imports
+create records and do not update existing employees. Store IDs as text; the
+importer preserves available formatted values but never guesses missing zeros.
+Rows missing both EmployeeID and Primary Email have no reliable repeated-import
+duplicate identifier. A standalone `-` is treated as blank. Embedded hyphens in
+other fields are preserved.
 
 ### Account edits and optional FTE
 
