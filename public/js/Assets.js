@@ -1,0 +1,145 @@
+(function () {
+  let listVersion = 0;
+  let detailVersion = 0;
+
+  function addCell(row, value) {
+    const cell = document.createElement('td');
+    cell.textContent = value == null ? '' : String(value);
+    row.appendChild(cell);
+    return cell;
+  }
+
+  function emptyRow(body, message) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 7;
+    cell.textContent = message;
+    row.appendChild(cell);
+    body.replaceChildren(row);
+  }
+
+  async function loadAssets() {
+    const version = ++listVersion;
+    const body = $('assets-summary-body');
+    const message = $('assets-load-message');
+    body.replaceChildren();
+    message.hidden = true;
+    try {
+      const rows = await api('listEmployeeAssets');
+      if (version !== listVersion || $('view-assets').hidden) return;
+      if (!rows.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 4;
+        cell.textContent = 'No approved company property forms yet.';
+        row.appendChild(cell);
+        body.replaceChildren(row);
+        return;
+      }
+      body.replaceChildren(
+        ...rows.map((employee) => {
+          const row = document.createElement('tr');
+          row.tabIndex = 0;
+          row.setAttribute('role', 'button');
+          row.setAttribute(
+            'aria-label',
+            `Open assets for ${employee.name}, EmployeeID ${employee.employeeId || 'not set'}`
+          );
+          addCell(row, employee.no);
+          addCell(row, employee.name);
+          addCell(row, employee.employeeId);
+          addCell(row, employee.assetCount);
+          row.addEventListener('click', () => openEmployeeAssets(employee));
+          row.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            return openEmployeeAssets(employee);
+          });
+          return row;
+        })
+      );
+    } catch (error) {
+      if (version !== listVersion) return;
+      message.textContent = error.message || 'Could not load company assets.';
+      message.hidden = false;
+    }
+  }
+
+  function renderAssetRows(body, assets, formById, emptyMessage) {
+    if (!assets.length) return emptyRow(body, emptyMessage);
+    body.replaceChildren(
+      ...assets.map((asset) => {
+        const row = document.createElement('tr');
+        addCell(row, asset.particulars);
+        addCell(row, asset.quantity);
+        addCell(row, asset.tagNumber);
+        addCell(row, DateUtils.formatDate(asset.dateIssued));
+        addCell(row, DateUtils.formatDate(asset.dateReturned));
+        addCell(row, asset.remarks);
+        const source = document.createElement('td');
+        const reference = document.createElement('span');
+        reference.textContent = asset.controlNo ? `${asset.controlNo} ` : '';
+        const view = document.createElement('button');
+        view.type = 'button';
+        view.className = 'ghost';
+        view.textContent = 'View';
+        view.setAttribute('aria-label', `View form ${asset.controlNo}`);
+        view.addEventListener('click', async () => {
+          const form = formById.get(String(asset.formId));
+          if (!form) return;
+          $('assets-detail-dialog').close();
+          await window.showSubmittedFormContents(form);
+        });
+        source.append(reference, view);
+        row.appendChild(source);
+        return row;
+      })
+    );
+  }
+
+  async function openEmployeeAssets(employee) {
+    const version = ++detailVersion;
+    try {
+      const details = await api('getEmployeeAssets', employee.recordId);
+      if (version !== detailVersion || $('view-assets').hidden) return;
+      const title = $('assets-detail-title');
+      title.textContent = `Employee Assets: ${details.employee.name}`;
+      $('assets-detail-identity').textContent =
+        `No. ${details.employee.no} · EmployeeID: ${details.employee.employeeId || 'Not set'}${details.employee.archived ? ' · Archived' : ''}`;
+      $('assets-detail-count').textContent =
+        `Current quantity: ${details.currentCount}`;
+      const forms = new Map(
+        details.forms.map((form) => [String(form.id), form])
+      );
+      renderAssetRows(
+        $('assets-current-body'),
+        details.currentAssets,
+        forms,
+        'No current assets.'
+      );
+      renderAssetRows(
+        $('assets-returned-body'),
+        details.returnedAssets,
+        forms,
+        'No returned assets.'
+      );
+      $('assets-detail-dialog').showModal();
+    } catch (error) {
+      if (version === detailVersion) AppErrors.show(error.message);
+    }
+  }
+
+  $('assets-detail-close').onclick = () => {
+    detailVersion++;
+    $('assets-detail-dialog').close();
+  };
+
+  window.Assets = {
+    deactivate() {
+      listVersion++;
+      detailVersion++;
+      $('assets-detail-dialog')?.close();
+    }
+  };
+  VIEWS.assets = guard(loadAssets);
+})();

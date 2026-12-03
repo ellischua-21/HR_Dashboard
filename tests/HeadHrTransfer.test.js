@@ -82,6 +82,7 @@ function fixture(t, { owned = true, failReroute = false, failReassign = false } 
   };
   let snapshot;
   let rollbacks = 0;
+  let assetLockHeld = false;
   const db = {
     beginTransaction: async () => {
       snapshot = structuredClone(state);
@@ -97,7 +98,36 @@ function fixture(t, { owned = true, failReroute = false, failReassign = false } 
       return [structuredClone(state.accounts)];
     },
     execute: async (sql, values = []) => {
-      if (sql.includes('UPDATE user_forms f')) {
+      if (sql.includes('GET_LOCK')) {
+        const acquired = assetLockHeld ? 0 : 1;
+        if (acquired) assetLockHeld = true;
+        return [[{ acquired }]];
+      } else if (sql.includes('RELEASE_LOCK')) {
+        assetLockHeld = false;
+        return [[{ released: 1 }]];
+      } else if (sql.startsWith('SELECT template_key FROM user_forms')) {
+        const form = state.forms.find((item) => item.id === values[0]);
+        return [form ? [{ template_key: form.template_key }] : []];
+      } else if (sql.includes('AS property_records') && sql.includes("status = 'APPROVED'")) {
+        return [
+          state.forms
+            .filter((form) => form.template_key === 'nexus-accountability' && form.status === 'APPROVED')
+            .map((form) => {
+              const data = JSON.parse(form.form_data || '{}');
+              return {
+                id: form.id,
+                user_email: form.user_email,
+                control_no: form.control_no,
+                asset_employee_id: data._assetEmployeeId || null,
+                property_records: data.propertyRecords || null,
+                ...Object.fromEntries(
+                  ['particulars', 'quantity', 'tagNumber', 'dateIssued', 'dateReturned', 'remarks']
+                    .map((key) => [`legacy_${key}`, data[key] ?? null])
+                )
+              };
+            })
+        ];
+      } else if (sql.includes('UPDATE user_forms f')) {
         for (const form of state.forms)
           if (
             form.status === 'PENDING' &&
@@ -302,6 +332,7 @@ function fixture(t, { owned = true, failReroute = false, failReassign = false } 
     db,
     state: () => state,
     rollbacks: () => rollbacks,
+    assetLockHeld: () => assetLockHeld,
     req: (email) => {
       actor = email;
       return { session: { userEmail: email } };
@@ -764,6 +795,56 @@ test('ADMIN assigned-stage forms forward to HR for a separate final signature', 
   const hrApproval = 'data:image/png;base64,iVBORw0KGgo=';
   assert.equal((await reviewUserForm(f.req(OLD), form.id, 'APPROVED', '', hrApproval)).status, 'APPROVED');
   assert.equal(form.hr_signature, hrApproval);
+});
+
+test('final accountability approval stays pending when its Tag # became occupied', async (t) => {
+  const f = fixture(t, { owned: false });
+  const form = f.state().forms[0];
+  Object.assign(form, {
+    user_email: NEXT,
+    template_key: 'nexus-accountability',
+    status: 'PENDING',
+    review_stage: 'HR',
+    head_reviewer_email: null,
+    submitter_role: 'USER',
+    form_data: JSON.stringify({
+      signature: 'data:image/png;base64,iVBORw0KGgo=',
+      _workflow: { submitterRole: 'USER' },
+      _assetEmployeeId: 'EMP-000001',
+      propertyRecords: [
+        { particulars: 'Laptop', quantity: 1, tagNumber: 'Tag-1' }
+      ]
+    })
+  });
+  f.state().forms.push({
+    id: 99,
+    user_email: OTHER,
+    control_no: 'NAC-2026-000099',
+    template_key: 'nexus-accountability',
+    status: 'APPROVED',
+    review_stage: 'HR',
+    form_data: JSON.stringify({
+      _assetEmployeeId: 'EMP-000002',
+      propertyRecords: [
+        { particulars: 'Dock', quantity: 1, tagNumber: ' tag-1 ' }
+      ]
+    })
+  });
+  t.mock.method(Tasks, 'assertOwner', async () => {});
+  t.mock.method(Tasks, 'sync', async () => {});
+
+  await assert.rejects(
+    reviewUserForm(
+      f.req(OLD),
+      form.id,
+      'APPROVED',
+      '',
+      'data:image/png;base64,iVBORw0KGgo='
+    ),
+    (error) => error.status === 409 && /Change duplicate tags/.test(error.message)
+  );
+  assert.equal(f.state().forms[0].status, 'PENDING');
+  assert.equal(f.assetLockHeld(), false);
 });
 
 test('Head HR Executive Approval finalizes for its assigned ADMIN only when no HR reviewer is linked', async (t) => {

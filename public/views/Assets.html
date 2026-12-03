@@ -1,0 +1,64 @@
+<section id="view-assets" class="view" hidden>
+  <p id="assets-load-message" class="note" hidden></p>
+  <div class="tablewrap asset-summary-scroll">
+    <table class="asset-summary-table">
+      <thead>
+        <tr>
+          <th scope="col">No.</th>
+          <th scope="col">Name of Employee</th>
+          <th scope="col">EmployeeID</th>
+          <th scope="col">No. of Assets</th>
+        </tr>
+      </thead>
+      <tbody id="assets-summary-body"></tbody>
+    </table>
+  </div>
+</section>
+<dialog id="assets-detail-dialog" class="asset-detail-dialog" aria-labelledby="assets-detail-title">
+  <div class="account-heading">
+    <h2 id="assets-detail-title">Employee Assets</h2>
+    <div class="actions">
+      <button id="assets-detail-close" type="button" class="ghost">Close</button>
+    </div>
+  </div>
+  <p id="assets-detail-identity" class="note"></p>
+  <p id="assets-detail-count" class="note"></p>
+  <section class="asset-detail-section">
+    <h3>Current Assets</h3>
+    <div class="tablewrap asset-detail-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Description</th>
+            <th scope="col">Qty</th>
+            <th scope="col">Tag #</th>
+            <th scope="col">Date Issued</th>
+            <th scope="col">Date Returned</th>
+            <th scope="col">Remarks</th>
+            <th scope="col">Source Form</th>
+          </tr>
+        </thead>
+        <tbody id="assets-current-body"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="asset-detail-section">
+    <h3>Returned Assets</h3>
+    <div class="tablewrap asset-detail-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Description</th>
+            <th scope="col">Qty</th>
+            <th scope="col">Tag #</th>
+            <th scope="col">Date Issued</th>
+            <th scope="col">Date Returned</th>
+            <th scope="col">Remarks</th>
+            <th scope="col">Source Form</th>
+          </tr>
+        </thead>
+        <tbody id="assets-returned-body"></tbody>
+      </table>
+    </div>
+  </section>
+</dialog>

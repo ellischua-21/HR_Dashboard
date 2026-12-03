@@ -557,6 +557,192 @@ test('self-service account links share one sidebar group for every role', async 
   }
 });
 
+test('HR and ADMIN see the Employees links in the confirmed order and labels', async () => {
+  for (const role of ['HR', 'ADMIN']) {
+    const browser = createBrowser();
+    browser.loadDashboard();
+    browser.context.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        role,
+        email: 'person@example.invalid',
+        perms: ['emp.read', 'emp.write']
+      })
+    });
+    await browser.context.initializeDashboard();
+    const group = browser.document
+      .getElementById('nav')
+      .querySelectorAll('.nav-group')
+      .find((item) => item.querySelector('summary').textContent === 'Employees');
+    assert.ok(group, role);
+    assert.deepEqual(
+      Array.from(group.querySelectorAll('a'), (link) => [
+        link.dataset.id,
+        link.textContent
+      ]),
+      [
+        ['register', 'Registration'],
+        ['employees', 'Master List'],
+        ['attendance', 'Attendance'],
+        ['assets', 'Assets'],
+        ['employee-archive', 'Archive']
+      ]
+    );
+    assert.equal(typeof browser.context.VIEWS.assets, 'function');
+  }
+});
+
+test('Assets page has four summary columns, keyboard row activation, and approved form viewing', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const { document, context } = browser;
+  document.getElementById('view-assets').hidden = false;
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const markup = fs.readFileSync(
+    path.join(__dirname, '../public/views/Assets.html'),
+    'utf8'
+  );
+  let requestedDetail = false;
+  let viewedForm;
+  context.showSubmittedFormContents = async (form) => {
+    viewedForm = form;
+  };
+  context.fetch = async (url) => {
+    const method = url.split('/').pop();
+    const result =
+      method === 'listEmployeeAssets'
+        ? [
+            {
+              no: 7,
+              recordId: 'EMP-000007',
+              name: 'Archived Employee',
+              employeeId: '00123456',
+              assetCount: 4
+            }
+          ]
+        : {
+            employee: {
+              no: 7,
+              recordId: 'EMP-000007',
+              name: 'Archived Employee',
+              employeeId: '00123456',
+              archived: true
+            },
+            currentCount: 4,
+            currentAssets: [
+              {
+                formId: '15',
+                controlNo: 'NAC-2026-000015',
+                particulars: 'Laptop',
+                quantity: 4,
+                tagNumber: '0000001',
+                dateIssued: '2026-11-01',
+                dateReturned: '',
+                remarks: 'Issued'
+              }
+            ],
+            returnedAssets: [],
+            forms: [
+              {
+                id: 15,
+                control_no: 'NAC-2026-000015',
+                template_key: 'nexus-accountability',
+                status: 'APPROVED',
+                review_stage: 'HR',
+                form_data: {}
+              }
+            ]
+          };
+    if (method === 'getEmployeeAssets') requestedDetail = true;
+    return { ok: true, json: async () => result };
+  };
+
+  await context.VIEWS.assets();
+  const headers = document
+    .getElementById('view-assets')
+    .querySelector('thead')
+    .querySelectorAll('th');
+  assert.equal(headers.length, 4);
+  for (const label of ['No.', 'Name of Employee', 'EmployeeID', 'No. of Assets'])
+    assert.ok(markup.includes(`>${label}</th>`), label);
+  const row = document.getElementById('assets-summary-body').children[0];
+  assert.equal(row.getAttribute('role'), 'button');
+  await row.trigger('keydown', { key: 'Enter' });
+  assert.equal(requestedDetail, true);
+  assert.equal(document.getElementById('assets-detail-dialog').open, true);
+  assert.match(
+    document.getElementById('assets-detail-identity').textContent,
+    /Archived/
+  );
+  const view = document
+    .getElementById('assets-current-body')
+    .querySelector('button');
+  assert.match(
+    document.getElementById('assets-current-body').textContent,
+    /NAC-2026-000015/
+  );
+  await view.click();
+  assert.equal(viewedForm.id, 15);
+  assert.equal(document.getElementById('assets-detail-dialog').open, false);
+});
+
+test('accountability Tag # feedback blocks current duplicates and clears after correction', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const { document, context } = browser;
+  browser.evaluate(
+    "session = { role: 'ADMIN', email: 'admin@example.invalid', full_name: 'Admin', perms: ['forms.self'] }; employeeProfile = {}; assignedFormReviewer = null"
+  );
+  context.fetch = async (url, options) => {
+    const method = url.split('/').pop();
+    if (method === 'checkAccountabilityTags') {
+      const rows = JSON.parse(options.body).args[0];
+      return {
+        ok: true,
+        json: async () => ({
+          conflictIndexes: rows.some((row) => row.tagNumber === 'DUP') ? [0] : []
+        })
+      };
+    }
+    return { ok: true, json: async () => ({ signature: null }) };
+  };
+  const template = context.FORM_TEMPLATES.find(
+    (item) => item.key === 'nexus-accountability'
+  );
+  context.openTemplateForm(template, {
+    form_data: {
+      propertyAcknowledgment: true,
+      propertyRecords: [
+        { particulars: 'Laptop', quantity: 1, tagNumber: 'DUP' }
+      ]
+    }
+  });
+  const editor = document
+    .querySelectorAll('[data-time-records]')
+    .find((item) => item.dataset.timeRecords === 'propertyRecords');
+  const submit = document.getElementById('user-template-submit');
+  assert.equal(await editor.checkAssetTagsNow(), false);
+  assert.equal(submit.disabled, true);
+  assert.match(editor.querySelector('.asset-tag-row-message').textContent, /currently held/);
+
+  const tagInputs = editor.querySelectorAll(
+    '[data-time-record-field="tagNumber"]'
+  );
+  tagInputs[0].value = 'UNIQUE-1';
+  assert.equal(await editor.checkAssetTagsNow(), true);
+  assert.equal(submit.disabled, false);
+
+  await editor.querySelector('.actions').children[0].click();
+  const allTags = editor.querySelectorAll(
+    '[data-time-record-field="tagNumber"]'
+  );
+  allTags[1].value = ' unique-1 ';
+  assert.equal(await editor.checkAssetTagsNow(), false);
+  assert.equal(allTags[1].getAttribute('aria-invalid'), 'true');
+  assert.equal(submit.disabled, true);
+});
+
 test('registration exposes the supplied workbook headers without moving existing controls or submitting generated fields', async (t) => {
   const { pool } = require('../server/db/database');
   const { LISTS } = require('../server/config/EmployeeSchema');

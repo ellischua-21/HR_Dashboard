@@ -60,6 +60,10 @@ function fixture(t) {
       calls.push({ sql, values });
       if (sql.includes('FROM system_settings'))
         return [state.leave2026Closed ? [{ setting_value: '1' }] : []];
+      if (sql.startsWith('SELECT template_key FROM user_forms')) {
+        const form = state.forms.find((item) => item.id === values[0]);
+        return [form ? [{ template_key: form.template_key }] : []];
+      }
       if (sql.includes("SELECT email FROM user_roles WHERE role = 'HR'"))
         return [[{ email: 'head-hr@example.invalid' }]];
       if (sql.includes('LOWER(TRIM(personal_email))'))

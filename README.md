@@ -22,6 +22,8 @@ notifications, and account management.
 - `public/css/Theme.css` applies the shared visual theme across roles. It owns surface colors, accents, borders, shadows, and interaction states. Keep table dimensions, frozen-column offsets, cell alignment, scroll heights, form field order, and popup geometry in `Styles.css` and the existing views. Table color variables keep frozen and unfrozen cells consistent without changing their layout. Printable documents retain their existing formatting; incident progress retains its circular markers and state labels.
 - `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Personal attendance matches the authenticated employee's current EmployeeID, ignoring hyphens; missing IDs and conflicting identities remain unavailable for review.
 - `public/js/UI.js`, `AppConfirm.js`, `EmployeeSearch.js`, and `SignaturePad.js` provide reusable browser behavior. `Main.js` owns navigation, route setup, session initialization, and page action guards.
+- The Employees group for HR and ADMIN is ordered Registration, Master List, Attendance, Assets, and Archive.
+- Assets shows No., Name of Employee, EmployeeID, and No. of Assets. It sums currently held quantities from finally approved Company Property Accountability forms, including Executive Approval. Duplicate Tag # values block submission until changed; returned and archived history remains available. The Returns workflow is deferred.
 - Saved signing images are self-managed from **My Signature** and stored on the signed-in account in `user_roles`; signing pads fetch only that account's image and keep it in page memory. Document signatures remain snapshots of the image used when each document was submitted.
 - `public/js/incident-management/Workflow.js` renders current filing and section-based actions using shared controls. `IncidentManagement.js` connects pages and supplies legacy document rendering; `Notice.js`, `Evaluation.js`, and `Investigation.js` retain read-only historical content. Track, Review, History, and Code of Conduct have separate controllers.
 - Review supplies analytics, filters, and the case list. View buttons and inbox links select the case in Track for every role. Shared renderers provide the authorized actions and documents; History opens completed cases as read-only archives.
@@ -111,7 +113,7 @@ and isolated QA scenarios.
 
 ## Account registration and management
 
-There is no public account-request option on the sign-in screen. HR and ADMIN create account requests through **Employee Registration** using the employee's Primary Email, role and initial password. USER requires an assigned OFFICER, HEAD, or ADMIN, and OFFICER may report to another OFFICER, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts created by ADMIN are available immediately; HR-created accounts need ADMIN approval. Registration without Primary Email saves an employee record without an account request, role, password or reviewer requirement. Secondary Email and Corporate Email do not create accounts. Imports also retain employees without Primary Email in records and reports.
+There is no public account-request option on the sign-in screen. HR and ADMIN create account requests through **Registration** using the employee's Primary Email, role and initial password. USER requires an assigned OFFICER, HEAD, or ADMIN, and OFFICER may report to another OFFICER, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts created by ADMIN are available immediately; HR-created accounts need ADMIN approval. Registration without Primary Email saves an employee record without an account request, role, password or reviewer requirement. Secondary Email and Corporate Email do not create accounts. Imports also retain employees without Primary Email in records and reports.
 
 All users can change their own password by entering the current password and a new password (12–128 characters) in **Change Password**. ADMIN manages registration requests and accounts in **Manage Accounts**.
 
@@ -157,7 +159,7 @@ Time In/Out, Time-In/Out Correction, and Company Property Accountability forms l
 the user select Add or Delete; deleting a populated row requires confirmation and
 each form keeps at least one row. Signature pads lock after a saved signature loads
 or the user selects **Accept**; **Clear** unlocks the pad. Archived employees
-appear in **Employees → Employee Archive** and cannot sign in or continue using an
+appear in **Employees → Archive** and cannot sign in or continue using an
 existing session. Restoring returns the record to the master list without changing
 the linked account's active/disabled setting.
 
@@ -205,7 +207,7 @@ metadata from the API.
 
 Export the current employee rows from the source spreadsheet to CSV or Excel, then use **Employee master list → Import** in the local dashboard. Map the spreadsheet headers to the matching employee fields, validate, and import. The normal validation, duplicate employee-number check, permissions, and audit logging apply. Company, work location, department, and employee rank dropdowns use the approved lists in `server/config/EmployeeSchema.js`. Startup seeds missing defaults without replacing saved choices. ADMIN can add companies, work locations and departments from Manage Accounts > Organization Settings; additions persist across restarts and are available in employee dropdowns. Other lookup groups, including HMO Provider, retain their existing configuration. Imports normalize capitalization and repeated spaces to the configured spelling.
 
-For manual account provisioning, bootstrap or recovery administrators can use `npm.cmd run create-user`; routine USER/OFFICER/HEAD/HR account creation should use Employee Registration so an ADMIN can approve it. Google account roles are not copied automatically. The existing import/export feature does not carry supporting-document files, matching the original report behavior.
+For manual account provisioning, bootstrap or recovery administrators can use `npm.cmd run create-user`; routine USER/OFFICER/HEAD/HR account creation should use Registration so an ADMIN can approve it. Google account roles are not copied automatically. The existing import/export feature does not carry supporting-document files, matching the original report behavior.
 
 ## Configuration and data
 
@@ -217,7 +219,7 @@ For manual account provisioning, bootstrap or recovery administrators can use `n
   saves record audit events in the same transaction as their changes. An audit
   failure rolls back the save. Event details contain assignment/row counts and
   approver-selection status, without copying employee details or policy text.
-- Only HR and ADMIN can create accounts, using Employee Registration. Primary Email is the login email; HR/ADMIN select USER, OFFICER, HEAD, or HR and set an initial password. ADMIN can also assign ADMIN during registration or editing; HR cannot submit an ADMIN role request. ADMIN account saves apply immediately; HR account saves remain pending until an ADMIN approves them. USER needs an Officer or ADMIN; OFFICER needs another Officer, Head, or ADMIN; HEAD needs another Head or ADMIN selected in Reports To; pending reviewers must be approved first.
+- Only HR and ADMIN can create accounts, using Registration. Primary Email is the login email; HR/ADMIN select USER, OFFICER, HEAD, or HR and set an initial password. ADMIN can also assign ADMIN during registration or editing; HR cannot submit an ADMIN role request. ADMIN account saves apply immediately; HR account saves remain pending until an ADMIN approves them. USER needs an Officer or ADMIN; OFFICER needs another Officer, Head, or ADMIN; HEAD needs another Head or ADMIN selected in Reports To; pending reviewers must be approved first.
 - HR and ADMIN can publish announcements from the Announcements tab. USER, OFFICER and HEAD see unacknowledged announcements in a blurred modal after login; acknowledging records that announcement as seen for that account.
 - All roles have an Inbox. USER, OFFICER and HEAD see new and previously acknowledged HR announcements. Officers and Heads see forms assigned to them; HR and ADMIN see forms at the HR review stage; the Head HR also sees forms submitted by other HR accounts. When another HR reviewer approves an HR form, Head HR receives one informational Inbox notice, with no popup or new approval task. Reviewed form notifications remain in the Inbox. Inbox filters support item type and status, and form items open the shared Manage Forms tab.
 - Existing report, import, export, employee privacy, audit, and role-permission rules are enforced by the API, not by the browser.

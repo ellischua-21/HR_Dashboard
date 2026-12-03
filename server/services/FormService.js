@@ -10,7 +10,10 @@ const {
   isValidDate
 } = require('../utils/Validation');
 const FORM_TEMPLATES = require('../../shared/FormTemplates');
-const { hasSufficientExplanation } = require('../../shared/FormValidation');
+const {
+  hasSufficientExplanation,
+  duplicateAssetTagIndexes
+} = require('../../shared/FormValidation');
 const {
   canEditForm,
   assignedReviewerRole,
@@ -27,6 +30,7 @@ const {
   getAccountEmployee,
   isArchivedEmployee
 } = require('../utils/EmployeeIdentity');
+const AssetService = require('./AssetService');
 
 const { manilaDate } = require('../../shared/DateUtils');
 const currentSerialYear = (date = new Date()) =>
@@ -262,6 +266,13 @@ function validateUserForm(templateKey, data = {}) {
       records.push(cleanRecord);
     });
     if (!records.length) errors.push('Add at least one completed row.');
+    if (templateKey === AssetService.TEMPLATE_KEY) {
+      duplicateAssetTagIndexes(
+        records.map((record) => record.tagNumber)
+      ).forEach((index) =>
+        errors.push(`Row ${index + 1}: Tag # must be unique in this form.`)
+      );
+    }
     if (
       templateKey === 'time-in-out' &&
       !records.some((record) =>
@@ -294,6 +305,7 @@ async function getApplicantIdentity(user, connection = pool) {
       403
     );
   return {
+    recordId: employee.record_id,
     name: employee?.name || user.full_name || user.email,
     employeeNo: normalizeEmployeeId(employee?.emp_no || ''),
     position: employee?.position || '',
@@ -305,6 +317,7 @@ function applyApplicantIdentity(data, identity) {
   const result = { ...data };
   delete result.hrApprovalNoticeTo;
   delete result._workflow;
+  delete result._assetEmployeeId;
   for (const field of ['name', 'employeeNo', 'position', 'department']) {
     result[field] = sanitize(identity[field]);
   }
@@ -676,6 +689,8 @@ async function submitUserForm(req, templateKey, data = {}) {
     normalizedData
   );
   if (errors.length) throw httpError(errors.join(' '), 400);
+  if (templateKey === AssetService.TEMPLATE_KEY)
+    cleanData._assetEmployeeId = identity.recordId;
 
   const specialWorkflow =
     ['ADMIN', 'HR'].includes(user.role) &&
@@ -747,8 +762,17 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
   }
 
   const connection = await pool.getConnection();
+  let releaseAssetTagLock;
+  let transactionStarted = false;
   try {
+    const [candidate] = await connection.execute(
+      'SELECT template_key FROM user_forms WHERE id = ? AND user_email = ?',
+      [formId, user.email]
+    );
+    if (candidate[0]?.template_key === AssetService.TEMPLATE_KEY)
+      releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
+    transactionStarted = true;
     const [rows] = await connection.execute(
       `SELECT id, control_no, template_key, form_data, status, review_stage, head_reviewer_email,
         EXISTS (SELECT 1 FROM hr_tasks task WHERE task.resource_type = 'FORM' AND task.resource_id = user_forms.id AND task.owner_email IS NOT NULL) AS task_taken
@@ -789,6 +813,15 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
         preservedData.witnessName = savedData.witnessName;
     }
     if (savedData?._workflow) preservedData._workflow = savedData._workflow;
+    if (templateKey === AssetService.TEMPLATE_KEY) {
+      preservedData._assetEmployeeId =
+        savedData?._assetEmployeeId || identity.recordId;
+      await AssetService.assertAccountabilityTagsAvailable(
+        connection,
+        preservedData.propertyRecords || [],
+        existingForm.id
+      );
+    }
 
     await connection.execute(
       'UPDATE user_forms SET form_data = ? WHERE id = ?',
@@ -802,6 +835,7 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       connection
     );
     await connection.commit();
+    transactionStarted = false;
     return {
       ok: true,
       id: existingForm.id,
@@ -809,9 +843,10 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       status: existingForm.status
     };
   } catch (error) {
-    await connection.rollback();
+    if (transactionStarted) await connection.rollback();
     throw error;
   } finally {
+    await releaseAssetTagLock?.();
     connection.release();
   }
 }
@@ -828,8 +863,18 @@ async function persistUserForm(
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
   if (!template) throw httpError('Choose a valid form template.', 400);
   const connection = await pool.getConnection();
+  let releaseAssetTagLock;
+  let transactionStarted = false;
   try {
+    if (templateKey === AssetService.TEMPLATE_KEY)
+      releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
+    transactionStarted = true;
+    if (templateKey === AssetService.TEMPLATE_KEY)
+      await AssetService.assertAccountabilityTagsAvailable(
+        connection,
+        formData.propertyRecords || []
+      );
     const [result] = await connection.execute(
       `INSERT INTO user_forms
          (control_no, user_email, template_key, form_data, status, review_stage, head_reviewer_email, secondary_head_reviewer_email)
@@ -883,6 +928,7 @@ async function persistUserForm(
     );
     await Tasks.sync(connection, 'FORM', Number(id), email);
     await connection.commit();
+    transactionStarted = false;
     return {
       ok: true,
       id,
@@ -891,9 +937,10 @@ async function persistUserForm(
       submittedAt: savedForm.submitted_at
     };
   } catch (error) {
-    await connection.rollback();
+    if (transactionStarted) await connection.rollback();
     throw error;
   } finally {
+    await releaseAssetTagLock?.();
     connection.release();
   }
 }
@@ -1069,8 +1116,20 @@ async function reviewUserForm(
   if (String(reason || '').length > 500)
     throw httpError('The review reason must be 500 characters or fewer.', 400);
   const connection = await pool.getConnection();
+  let releaseAssetTagLock;
+  let transactionStarted = false;
   try {
+    if (decision === 'APPROVED') {
+      const [candidate] = await connection.execute(
+        'SELECT template_key FROM user_forms WHERE id = ?',
+        [formId]
+      );
+      if (candidate[0]?.template_key === AssetService.TEMPLATE_KEY)
+        releaseAssetTagLock =
+          await AssetService.acquireAssetTagLock(connection);
+    }
     await connection.beginTransaction();
+    transactionStarted = true;
     const [rows] = await connection.execute(
       `SELECT f.id, f.control_no, f.status, f.review_stage, f.head_reviewer_email, f.secondary_head_reviewer_email,
               f.user_email, f.template_key, f.form_data, applicant.role AS submitter_role
@@ -1152,7 +1211,19 @@ async function reviewUserForm(
       calculatedLeaveData.vlBalance = balances.VL;
     }
     const isHrFinal = submitterRole === 'HR' && reviewer.role === 'HR';
-    if (isHead && decision === 'APPROVED' && !isHrFinal && !isExecutiveFinal) {
+    const isForwarding =
+      isHead && decision === 'APPROVED' && !isHrFinal && !isExecutiveFinal;
+    if (
+      decision === 'APPROVED' &&
+      rows[0].template_key === AssetService.TEMPLATE_KEY &&
+      !isForwarding
+    )
+      await AssetService.assertAccountabilityTagsAvailable(
+        connection,
+        AssetService.propertyRows(rows[0]),
+        formId
+      );
+    if (isForwarding) {
       await connection.execute(
         `UPDATE user_forms SET review_stage = 'HR', head_signature = ?, head_signed_by = ?,
            head_signed_at = CURRENT_TIMESTAMP WHERE id = ?`,
@@ -1173,6 +1244,7 @@ async function reviewUserForm(
         'FORM_REVIEWED'
       );
       await connection.commit();
+      transactionStarted = false;
       return { ok: true, status: 'PENDING', reviewStage: 'HR' };
     }
     if (
@@ -1324,11 +1396,13 @@ async function reviewUserForm(
       'FORM_REVIEWED'
     );
     await connection.commit();
+    transactionStarted = false;
     return { ok: true, status: decision };
   } catch (error) {
-    await connection.rollback();
+    if (transactionStarted) await connection.rollback();
     throw error;
   } finally {
+    await releaseAssetTagLock?.();
     connection.release();
   }
 }

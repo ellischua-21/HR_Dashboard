@@ -697,6 +697,34 @@ test('user forms require a bounded PNG electronic signature', () => {
   );
 });
 
+test('accountability forms reject duplicate Tag # values after case and outside-space normalization', () => {
+  const form = {
+    name: 'Alex Employee',
+    department: 'Operations',
+    date: '2026-12-01',
+    propertyAcknowledgment: true,
+    propertyRecords: [
+      { particulars: 'Laptop', quantity: 1, tagNumber: ' 0000123 ' },
+      { particulars: 'Dock', quantity: 1, tagNumber: '0000123' },
+      { particulars: 'Unnumbered item', quantity: 2, tagNumber: '' }
+    ],
+    signature: 'data:image/png;base64,iVBORw0KGgo='
+  };
+  const duplicate = validateUserForm('nexus-accountability', form);
+  assert.ok(
+    duplicate.errors.some((message) => message.includes('Tag # must be unique'))
+  );
+  const distinct = validateUserForm('nexus-accountability', {
+    ...form,
+    propertyRecords: [
+      { ...form.propertyRecords[0], tagNumber: '0000123' },
+      { ...form.propertyRecords[1], tagNumber: '0000124' },
+      { ...form.propertyRecords[2], tagNumber: '' }
+    ]
+  });
+  assert.deepEqual(distinct.errors, []);
+});
+
 test('Head and HR/Admin approvals require a valid electronic signature', () => {
   assert.throws(() => validateApprovalSignature(false, 'APPROVED', ''), {
     message: 'Add your signature before approving this form.',

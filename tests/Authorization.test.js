@@ -18,6 +18,7 @@ const announcements = require('../server/services/AnnouncementService');
 const performance = require('../server/services/PerformanceService');
 const tasks = require('../server/services/TaskService');
 const configuration = require('../server/services/incident-management/WorkflowConfiguration');
+const assets = require('../server/services/AssetService');
 
 const privileged = [
   'admin.manage',
@@ -104,6 +105,8 @@ for (const role of ['USER', 'OFFICER', 'HEAD']) {
       () => accounts.listAssignableHeads(req),
       () => getAuditLogs(req),
       () => getFormOptions(req),
+      () => assets.listEmployeeAssets(req),
+      () => assets.getEmployeeAssets(req, 'EMP-000001'),
       () => announcements.createAnnouncement(req, 'Title', 'Message'),
       () => announcements.listAnnouncementsForManagement(req),
       () => performance.getDashboard(req),

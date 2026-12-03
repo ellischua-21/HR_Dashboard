@@ -87,10 +87,11 @@ const KPIS = [
 const NAV = [
   ['dashboard', 'Dashboard', 'dash.view'],
   ['inbox', 'Inbox', 'inbox.read'],
-  ['employees', 'Employee Master List', 'emp.read'],
-  ['employee-archive', 'Employee Archive', 'emp.read'],
-  ['register', 'Employee Registration', 'emp.write'],
+  ['register', 'Registration', 'emp.write'],
+  ['employees', 'Master List', 'emp.read'],
   ['attendance', 'Attendance', 'emp.read'],
+  ['assets', 'Assets', 'emp.read'],
+  ['employee-archive', 'Archive', 'emp.read'],
   ['executive', 'Executive Summary', 'exec.view'],
   ['reports', 'HR Reports', 'report.run'],
   ['hr-performance', 'HR Performance', 'admin.manage'],
@@ -321,7 +322,13 @@ async function init() {
         visibleNavItems.filter((n) => ids.includes(n[0]));
       addNavGroup(
         'Employees',
-        groupItems(['employees', 'employee-archive', 'register', 'attendance'])
+        groupItems([
+          'register',
+          'employees',
+          'attendance',
+          'assets',
+          'employee-archive'
+        ])
       );
       addNavGroup(
         'Reports',
@@ -500,6 +507,8 @@ async function init() {
 }
 
 function showLogin(message = '', isError = false) {
+  window.Assets?.deactivate?.();
+  window.cancelAccountabilityTagChecks?.();
   window.clearSavedSignaturePads?.();
   const bootstrap = $('bootstrap-screen');
   if (bootstrap) bootstrap.remove();
@@ -600,6 +609,8 @@ function go(n) {
     n = ['hr-performance', 'Dashboard', 'admin.manage'];
   }
   if (n[0] === 'executive' && !can('exec.view')) return;
+  window.Assets?.deactivate?.();
+  window.cancelAccountabilityTagChecks?.();
   window.clearSavedSignaturePads?.();
   window.AttendanceUI?.closeAll();
   window.AppOutsideDismiss.closeSidebar();

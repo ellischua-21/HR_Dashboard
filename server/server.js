@@ -15,6 +15,7 @@ const announcements = require('./services/AnnouncementService');
 const inbox = require('./services/InboxService');
 const accounts = require('./services/AccountService');
 const userForms = require('./services/FormService');
+const assets = require('./services/AssetService');
 const incidents = require('./services/IncidentWorkflowService');
 const tasks = require('./services/TaskService');
 const performance = require('./services/PerformanceService');
@@ -196,6 +197,10 @@ const methods = {
     userForms.submitUserForm(req, templateKey, data),
   updateMyForm: (req, formId, templateKey, data) =>
     userForms.updateMyForm(req, formId, templateKey, data),
+  checkAccountabilityTags: (req, rows) =>
+    assets.checkAccountabilityTags(req, rows),
+  listEmployeeAssets: (req) => assets.listEmployeeAssets(req),
+  getEmployeeAssets: (req, recordId) => assets.getEmployeeAssets(req, recordId),
   listFormsForReview: (req, scope, filters) =>
     userForms.listFormsForReview(req, scope, filters),
   getFormReviewSummary: (req, scope) =>

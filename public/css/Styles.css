@@ -3299,3 +3299,22 @@ legend {
   .task-ownership > .actions { width: 100%; }
   .performance-kpis article { padding: 12px; }
 }
+
+.asset-summary-scroll { max-height: min(72dvh, 760px); }
+.asset-summary-table { min-width: 640px; table-layout: fixed; }
+.asset-summary-table th:nth-child(1), .asset-summary-table td:nth-child(1) { width: 90px; }
+.asset-summary-table th:nth-child(2), .asset-summary-table td:nth-child(2) { width: 38%; }
+.asset-summary-table th:nth-child(3), .asset-summary-table td:nth-child(3) { width: 28%; }
+.asset-summary-table tbody tr[role="button"] { cursor: pointer; }
+.asset-summary-table tbody tr[role="button"]:focus-visible { outline: 3px solid var(--ui-clay); outline-offset: -3px; }
+.asset-detail-dialog { width: min(1200px, calc(100vw - 32px)); max-width: 1200px; max-height: 90dvh; overflow: auto; }
+.asset-detail-dialog .account-heading { position: sticky; top: -1px; z-index: 2; padding-block: 8px; background: var(--card); }
+.asset-detail-section { margin-top: 22px; }
+.asset-detail-section h3 { margin-block: 0 10px; }
+.asset-detail-scroll { max-height: 360px; }
+.asset-detail-scroll table { min-width: 920px; table-layout: fixed; }
+.asset-detail-scroll th, .asset-detail-scroll td { white-space: normal; overflow-wrap: anywhere; }
+.asset-detail-scroll th:last-child, .asset-detail-scroll td:last-child { width: 110px; }
+.asset-tag-row-message { display: block; color: var(--amber); min-height: 1em; font-size: .85em; }
+.asset-tag-row-message:empty { display: none; }
+.asset-tag-status:empty { display: none; }

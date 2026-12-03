@@ -76,9 +76,11 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 | Submit a form                                      | **Forms → Fill Out** |
 | Check a form you submitted                         | **Forms → My Submissions** |
 | Review forms assigned to you                       | **Forms → Review Requests** |
-| Find an employee                                   | **Employees → Employee Master List** |
-| Register an employee                               | **Employees → Employee Registration** |
+| Find an employee                                   | **Employees → Master List** |
+| Register an employee                               | **Employees → Registration** |
 | Check scanner attendance                           | **Employees → Attendance** |
+| View approved company property                     | **Employees → Assets**; HR and ADMIN |
+| View archived employees                            | **Employees → Archive**; HR and ADMIN |
 | File an incident                                   | **Incident Management → File**; available to OFFICER, HEAD, and HR  |
 | Open a case and its available actions              | **Incident Management → Track** |
 | Find incidents awaiting HR attention               | **Incident Management → Review**; HR and ADMIN |
@@ -127,6 +129,8 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 | Official Business / Travel Request | Business or travel details and the requested schedule.                                                                   |
 | Overtime Request                   | The overtime schedule and reason.                                                                                        |
 | Time In/Out Record                 | Daily time and break records.                                                                              
+
+| Company Property Accountability    | Company property descriptions, quantities, Tag # values, and issue or return dates.                                   |
 
 For Time In/Out, Time-In/Out Correction, and Company Property Accountability,
 use **Add** or **Delete** beside the table. Deleting a populated row asks
@@ -191,7 +195,7 @@ details in the approval or rejection window. Select **Refresh** to reload the qu
 
 ### Find, view, and update an employee
 
-1. Open **Employees → Employee Master List**.
+1. Open **Employees → Master List**.
 2. Search for the employee or use the available company, department, and status
    filters.
 3. Open the employee's record to view their profile.
@@ -208,14 +212,31 @@ not an employee field and is omitted from CSV exports, printed tables, and HR re
 
 **Archive** removes a record from normal active lists without permanently deleting
 it. Read the confirmation before archiving an employee. Archived employees appear
-under **Employees → Employee Archive** and cannot sign in, including through an
+under **Employees → Archive** and cannot sign in, including through an
 existing session. Select **Restore** to return a record to the master list; an
 active linked account can sign in again after restore. Restore does not activate
 an account that was already disabled.
 
+### View company property assets
+
+Open **Employees → Assets** as HR or ADMIN. The list shows No., Name of Employee,
+EmployeeID, and No. of Assets. No. of Assets adds the quantities of currently
+held items from finally approved Company Property Accountability forms. Forms
+with final Executive Approval are included. Pending, rejected, and forwarded-only
+forms are not included.
+
+Select an employee row to see Current Assets and Returned Assets, including the
+description, quantity, Tag #, issue and return dates, remarks, and source form.
+Select **View** to open the approved form and its signatures. The employee and
+history remain listed when all items are returned or the employee is archived.
+Duplicate Tag # values are blocked while completing a form until the tag is
+changed; tags are compared without case or outside spaces, and a tag from returned
+items can be reused. The Returns workflow is deferred. A Date Returned already
+recorded on an approved form places that item in Returned Assets.
+
 ### Register an employee and request account access
 
-1. Open **Employees → Employee Registration**.
+1. Open **Employees → Registration**.
 2. Complete the employee details. EmployeeID and Primary Email are optional;
    leave it blank to save a record without a login account. Secondary Email and
    Corporate Email do not create accounts.
@@ -241,7 +262,7 @@ Reports To text does not automatically assign reviewer accounts.
 
 ### Import employees from a spreadsheet
 
-1. Open **Employee Master List** and select **Import**.
+1. Open the **Master List** and select **Import**.
 2. Use the supplied template if needed, or select your employee spreadsheet.
 3. Match each spreadsheet column to the correct employee field.
 4. Run validation and review the valid-row count and errors.
@@ -274,7 +295,7 @@ Primary Email is the login/account-linking address. Secondary Email is optional
 and accepts one valid email address. Corporate Email remains separate. Landline
 Number is no longer available. Mobile Number accepts multiple numbers as text.
 
-FTE Allocation is optional in Employee Registration, editing, and import.
+FTE Allocation is optional in Registration, editing, and import.
 Leave it blank if unavailable; supplied values must be numbers between 0 and 1.
 HMO Details is optional free text next to HMO Provider. It is included in the
 master list, HR master report, HMO enrollment report, and import/export columns.
@@ -666,7 +687,7 @@ and designated Head HR can take and review these requests; only the task owner
 may approve or reject. An assigned ADMIN can forward a request but cannot give
 final HR approval. Positions such as HR Supervisor do not create a separate role.
 An ADMIN account may also optionally report to another ADMIN, with a second
-ADMIN head if needed. Set or clear these assignments in Employee Registration,
+ADMIN head if needed. Set or clear these assignments in Registration,
 employee editing, or **Manage Accounts → ADMINS**. Only other ADMIN accounts
 are eligible; self-assignment is blocked. Select a primary head before adding
 a second, or clear both to leave the ADMIN unassigned.

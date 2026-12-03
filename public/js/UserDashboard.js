@@ -378,6 +378,8 @@ async function showFormContents(form) {
   $('leave-view-dialog').showModal();
 }
 
+window.showSubmittedFormContents = showFormContents;
+
 async function loadMyForms() {
   const result = await api('listMyForms');
   employeeProfile = result.employeeProfile || {};
@@ -524,12 +526,18 @@ function getTimeRecordRows(formData, field) {
   return [{}];
 }
 
+let assetTagEditorSequence = 0;
+
 function createTimeRecordEditor(field, formData) {
   const section = document.createElement('section');
   section.className = 'time-record-editor';
   if (field.showRowNumber)
     section.classList.add('property-accountability-editor');
   section.dataset.timeRecords = field.name;
+  const checksAssetTags =
+    field.name === 'propertyRecords' &&
+    field.columns.some((column) => column.name === 'tagNumber');
+  const editorId = checksAssetTags ? ++assetTagEditorSequence : 0;
   const heading = document.createElement('h3');
   heading.textContent = field.label;
   const scroll = document.createElement('div');
@@ -554,6 +562,117 @@ function createTimeRecordEditor(field, formData) {
   const tbody = document.createElement('tbody');
   let addButton;
   let deleteButton;
+  let tagCheckTimer;
+  let tagCheckVersion = 0;
+  let tagCheckPending = checksAssetTags;
+  let tagCheckFailed = false;
+  let submitBusy = false;
+  let localTagConflicts = new Set();
+  let heldTagConflicts = new Set();
+  let tagStatus;
+  const readTags = () =>
+    Array.from(
+      tbody.rows,
+      (row) =>
+        row.querySelector('[data-time-record-field="tagNumber"]')?.value || ''
+    );
+  const updateTagState = () => {
+    if (!checksAssetTags) return;
+    Array.from(tbody.rows).forEach((row, index) => {
+      const input = row.querySelector('[data-time-record-field="tagNumber"]');
+      const message = row.querySelector('.asset-tag-row-message');
+      const text = localTagConflicts.has(index)
+        ? 'Tag # is repeated in this form.'
+        : heldTagConflicts.has(index)
+          ? 'Tag # is already assigned to a currently held asset.'
+          : '';
+      input.setAttribute('aria-invalid', String(Boolean(text)));
+      message.textContent = text;
+    });
+    tagStatus.textContent = tagCheckFailed
+      ? 'Could not check Tag # values. Try again.'
+      : localTagConflicts.size || heldTagConflicts.size
+        ? 'Change duplicate Tag # values before submitting.'
+        : tagCheckPending
+          ? 'Checking Tag # values…'
+          : '';
+    const submit = $('user-template-submit');
+    if (submit)
+      submit.disabled =
+        submitBusy ||
+        tagCheckPending ||
+        tagCheckFailed ||
+        localTagConflicts.size > 0 ||
+        heldTagConflicts.size > 0;
+  };
+  const currentCheck = (version) =>
+    version === tagCheckVersion &&
+    section.isConnected &&
+    $('user-template-dialog')?.open;
+  const checkAssetTagsNow = async () => {
+    if (!checksAssetTags) return true;
+    clearTimeout(tagCheckTimer);
+    const version = ++tagCheckVersion;
+    const tags = readTags();
+    localTagConflicts = new Set(FormValidation.duplicateAssetTagIndexes(tags));
+    heldTagConflicts = new Set();
+    tagCheckPending = true;
+    tagCheckFailed = false;
+    updateTagState();
+    try {
+      const result = await apiBackground(
+        'checkAccountabilityTags',
+        tags.map((tagNumber) => ({ tagNumber }))
+      );
+      if (!currentCheck(version)) return false;
+      heldTagConflicts = new Set(result.conflictIndexes || []);
+      tagCheckPending = false;
+      updateTagState();
+      return !heldTagConflicts.size && !localTagConflicts.size;
+    } catch (_) {
+      if (!currentCheck(version)) return false;
+      tagCheckPending = false;
+      tagCheckFailed = true;
+      updateTagState();
+      return false;
+    }
+  };
+  const scheduleTagCheck = () => {
+    if (!checksAssetTags) return;
+    clearTimeout(tagCheckTimer);
+    tagCheckVersion++;
+    const tags = readTags();
+    localTagConflicts = new Set(FormValidation.duplicateAssetTagIndexes(tags));
+    heldTagConflicts = new Set();
+    tagCheckPending = true;
+    tagCheckFailed = false;
+    updateTagState();
+    tagCheckTimer = setTimeout(() => checkAssetTagsNow(), 250);
+  };
+  if (checksAssetTags) {
+    tagStatus = document.createElement('p');
+    tagStatus.className = 'note asset-tag-status';
+    tagStatus.id = `asset-tag-status-${editorId}`;
+    tagStatus.setAttribute('role', 'status');
+    tagStatus.setAttribute('aria-live', 'polite');
+    section.checkAssetTagsNow = checkAssetTagsNow;
+    section.setAssetTagSubmitBusy = (busy) => {
+      submitBusy = Boolean(busy);
+      updateTagState();
+    };
+    section.focusAssetTagConflict = () => {
+      const index = [...localTagConflicts, ...heldTagConflicts][0];
+      if (index !== undefined)
+        tbody.rows[index]
+          ?.querySelector('[data-time-record-field="tagNumber"]')
+          ?.focus();
+    };
+    section.cancelAssetTagCheck = () => {
+      clearTimeout(tagCheckTimer);
+      tagCheckVersion++;
+      tagCheckPending = false;
+    };
+  }
   const updateRows = () => {
     Array.from(tbody.rows).forEach((row, index) => {
       const number = row.querySelector('.time-record-row-number');
@@ -566,6 +685,12 @@ function createTimeRecordEditor(field, formData) {
             `${input.dataset.timeRecordLabel}, day record ${index + 1}`
           )
         );
+      if (checksAssetTags) {
+        const input = row.querySelector('[data-time-record-field="tagNumber"]');
+        const message = row.querySelector('.asset-tag-row-message');
+        message.id = `${tagStatus.id}-row-${index + 1}`;
+        input.setAttribute('aria-describedby', `${tagStatus.id} ${message.id}`);
+      }
     });
     if (addButton) addButton.disabled = tbody.rows.length >= 100;
     if (deleteButton) deleteButton.disabled = tbody.rows.length <= 1;
@@ -593,7 +718,16 @@ function createTimeRecordEditor(field, formData) {
         'aria-label',
         `${column.label}, day record ${tbody.rows.length + 1}`
       );
-      cell.appendChild(input);
+      if (checksAssetTags && column.name === 'tagNumber') {
+        input.setAttribute('aria-describedby', tagStatus.id);
+        input.addEventListener('input', scheduleTagCheck);
+        input.addEventListener('change', scheduleTagCheck);
+        const message = document.createElement('small');
+        message.className = 'asset-tag-row-message';
+        cell.append(input, message);
+      } else {
+        cell.appendChild(input);
+      }
       row.appendChild(cell);
     });
     tbody.appendChild(row);
@@ -610,6 +744,7 @@ function createTimeRecordEditor(field, formData) {
   addButton.onclick = () => {
     if (tbody.rows.length >= 100) return;
     addRecord();
+    scheduleTagCheck();
   };
   deleteButton = document.createElement('button');
   deleteButton.type = 'button';
@@ -640,6 +775,7 @@ function createTimeRecordEditor(field, formData) {
       if (row.parentElement === tbody && tbody.rows.length > 1) row.remove();
     } finally {
       updateRows();
+      scheduleTagCheck();
     }
   };
   const actions = document.createElement('div');
@@ -649,6 +785,7 @@ function createTimeRecordEditor(field, formData) {
   help.className = 'note';
   help.textContent = 'Delete removes the last row.';
   section.append(heading, scroll, actions, help);
+  if (checksAssetTags) section.appendChild(tagStatus);
   updateRows();
   return section;
 }
@@ -770,6 +907,9 @@ function openTemplateForm(template, existingForm = null) {
   });
   $('user-template-submit').textContent = existingForm ? 'Save' : 'Submit';
   $('user-template-dialog').showModal();
+  form
+    .querySelectorAll('[data-time-records]')
+    .forEach((editor) => editor.checkAssetTagsNow?.());
   loadDialogSignature(templateSignaturePad, $('user-template-dialog'));
 }
 
@@ -1561,7 +1701,19 @@ async function submitTemplateForm(event) {
     showErr('Add your signature before submitting.');
     return;
   }
-  submit.disabled = true;
+  const assetEditor = form.querySelector(
+    '[data-time-records="propertyRecords"]'
+  );
+  if (assetEditor && !(await assetEditor.checkAssetTagsNow?.())) {
+    showErr(
+      assetEditor.querySelector('.asset-tag-status')?.textContent ||
+        'Change duplicate Tag # values before submitting.'
+    );
+    assetEditor.focusAssetTagConflict?.();
+    return;
+  }
+  if (assetEditor) assetEditor.setAssetTagSubmitBusy(true);
+  else submit.disabled = true;
   try {
     const values = new FormData(form);
     const data = {};
@@ -1605,9 +1757,12 @@ async function submitTemplateForm(event) {
       wasEdited ? 'Changes saved successfully.' : 'Submitted successfully.'
     );
   } catch (error) {
+    if (assetEditor && /Tag #/i.test(error.message || ''))
+      await assetEditor.checkAssetTagsNow?.();
     showErr(error.message || String(error));
   } finally {
-    submit.disabled = false;
+    if (assetEditor) assetEditor.setAssetTagSubmitBusy(false);
+    else submit.disabled = false;
   }
 }
 
@@ -1621,6 +1776,10 @@ async function refreshSubmittedFormsBadge(scope = 'HR') {
 }
 
 window.refreshSubmittedFormsBadge = refreshSubmittedFormsBadge;
+window.cancelAccountabilityTagChecks = () =>
+  document
+    .querySelectorAll('[data-time-records]')
+    .forEach((editor) => editor.cancelAssetTagCheck?.());
 
 let pendingAnnouncements = [];
 let pendingIncidentNotifications = [];
@@ -1846,10 +2005,14 @@ $('head-signature-cancel').onclick = () => {
   formToSign = null;
 };
 $('user-template-cancel').onclick = () => {
+  window.cancelAccountabilityTagChecks?.();
   $('user-template-dialog').close();
   $('user-template-form').dataset.templateKey = '';
   formBeingEdited = null;
 };
+$('user-template-dialog').addEventListener('close', () =>
+  window.cancelAccountabilityTagChecks?.()
+);
 $('form-rejection-form').onsubmit = rejectSelectedForm;
 $('form-rejection-cancel').onclick = () => {
   $('form-rejection-dialog').close();
