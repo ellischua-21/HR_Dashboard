@@ -134,7 +134,7 @@
       const balances = el(
         'dl',
         undefined,
-        'employee-dashboard-details employee-leave-details'
+        'employee-dashboard-details'
       );
       renderFields(balances, [
         ['Sick Leave', `${result.SL} days`],
