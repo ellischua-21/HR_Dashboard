@@ -1,4 +1,8 @@
 const { pool } = require('../db/database');
+const { isSeparationDue } = require('./Validation');
+const {
+  archiveDueSeparationForEmail
+} = require('../services/EmployeeArchiveService');
 
 const normalizeEmail = (value) =>
   String(value ?? '')
@@ -37,10 +41,31 @@ async function isArchivedEmployee(email, connection = pool) {
 async function resolveAccountIdentity(account, connection = pool) {
   const [rows] = await connection.execute(
     `SELECT record_id, name, personal_email, emp_no, position, department,
-            status, record_status, date_employed, regularized_on, \`rank\`
+            status, record_status, separation_date, date_employed, regularized_on, \`rank\`
      FROM employees WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?)) LIMIT 2`,
     [normalizeEmail(account?.email)]
   );
+  if (
+    rows.length === 1 &&
+    isActiveEmployee(rows[0].record_status) &&
+    isSeparationDue(rows[0])
+  ) {
+    await archiveDueSeparationForEmail(account.email);
+    const [currentRows] = await connection.execute(
+      `SELECT record_id, name, personal_email, emp_no, position, department,
+              status, record_status, separation_date, date_employed, regularized_on, \`rank\`
+       FROM employees WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?)) LIMIT 2`,
+      [normalizeEmail(account?.email)]
+    );
+    if (
+      currentRows.length === 1 &&
+      isActiveEmployee(currentRows[0].record_status)
+    )
+      return { authorized: true, employee: currentRows[0] };
+    if (!currentRows.length && isSetupAdministrator(account))
+      return { authorized: true, employee: null };
+    return { authorized: false, employee: null };
+  }
   if (rows.length === 1 && isActiveEmployee(rows[0].record_status))
     return { authorized: true, employee: rows[0] };
   if (!rows.length && isSetupAdministrator(account))

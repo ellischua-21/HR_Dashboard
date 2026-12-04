@@ -8,6 +8,7 @@ let importVersion = 0;
 let validatedImport = null;
 let registrationReviewerSearch = null;
 let registrationSecondarySearch = null;
+let restoreStatusResolve = null;
 window.addEventListener('employee-options-changed', () => {
   META = null;
 });
@@ -152,6 +153,21 @@ const collect = (k) =>
 const fld = (k) =>
   META.fields.find((f) => f.key === k) ||
   META.readOnlyFields?.find((f) => f.key === k);
+const SEPARATION_LABELS = {
+  Resigned: 'Date of Resignation',
+  Terminated: 'Date of Termination',
+  Retired: 'Date of Retirement'
+};
+function separationDateLabel(status) {
+  return SEPARATION_LABELS[status] || 'Separation Date';
+}
+function separationDue(status, date) {
+  return (
+    Boolean(SEPARATION_LABELS[status]) &&
+    DateUtils.isValidDate(date) &&
+    date <= DateUtils.manilaDate()
+  );
+}
 function employeeFormSections() {
   return Array.from($('r_form').querySelectorAll('[data-employee-fields]')).map(
     (group) => ({
@@ -210,7 +226,12 @@ function renderEmployeeDetails(details, report, row) {
         tables.push(block);
         return;
       }
-      const item = el('label', report.columns[index]);
+      const item = el(
+        'label',
+        key === 'separation_date'
+          ? separationDateLabel(values.status)
+          : report.columns[index]
+      );
       const value =
         values[key] == null || values[key] === ''
           ? '—'
@@ -519,18 +540,50 @@ $('p_restore').onclick = guard(async () => {
   if (await restoreArchivedEmployee(CUR)) $('report-employee-dialog').close();
 });
 async function restoreArchivedEmployee(employee) {
-  if (
+  let activeStatus;
+  if (SEPARATION_LABELS[employee.status]) {
+    const dialog = $('restore-employment-dialog');
+    const select = $('restore-employment-status');
+    select.value = '';
+    $('restore-employment-message').textContent =
+      `Choose an active employment status for ${employee.name}. An active linked account can sign in after restore.`;
+    const confirmed = await new Promise((resolve) => {
+      restoreStatusResolve = resolve;
+      const finish = (answer) => {
+        restoreStatusResolve = null;
+        dialog.close();
+        resolve(answer);
+      };
+      $('restore-employment-cancel').onclick = () => finish(false);
+      $('restore-employment-confirm').onclick = () => {
+        if (!select.value) {
+          select.reportValidity();
+          return;
+        }
+        activeStatus = select.value;
+        finish(true);
+      };
+      dialog.showModal();
+    });
+    if (!confirmed) return false;
+  } else if (
     !(await window.appConfirm(
       `Restore ${employee.name}? An active linked account will regain site access.`,
       { title: 'Restore employee', confirmText: 'Restore' }
     ))
   )
     return false;
-  await api('restoreEmployee', employee.record_id);
+  await api('restoreEmployee', employee.record_id, activeStatus);
   await loadArchivedEmployees();
   AppFeedback.success('Employee restored.');
   return true;
 }
+$('restore-employment-dialog').addEventListener('cancel', (event) => {
+  event.preventDefault();
+  $('restore-employment-dialog').close();
+  restoreStatusResolve?.(false);
+  restoreStatusResolve = null;
+});
 
 /* ---------- Registration / update form ---------- */
 VIEWS.register = guard(async () => {
@@ -603,6 +656,7 @@ VIEWS.register = guard(async () => {
     const tables = fs.querySelector('[data-employee-tables]');
     const tabs = [];
     keys.forEach((k) => {
+      if (k === 'separation_date') return;
       if (['age', 'tenure_years'].includes(k)) {
         const l = el('label', k === 'age' ? 'Age' : 'Tenure'),
           i = el('input');
@@ -650,16 +704,20 @@ VIEWS.register = guard(async () => {
               : f.type === 'number'
                 ? 'number'
                 : 'text';
-        if (f.type === 'number') {
-          inp.step = '0.01';
-          if (k === 'fte') {
-            inp.min = 0;
-            inp.max = 1;
-          }
-        }
+        if (f.type === 'number') inp.step = '0.01';
       }
       inp.id = 'ff_' + k;
       inp.required = Boolean(f.required);
+      if (k === 'salary_structure') {
+        inp.addEventListener('change', () => {
+          inp.dataset.explicitlyChanged = 'true';
+        });
+        if (
+          rec?.salary_structure &&
+          !META.lists[f.list].includes(rec.salary_structure)
+        )
+          inp.dataset.preserveSavedValue = 'true';
+      }
       if (k === 'emp_no') inp.maxLength = 191;
       if (k === 'personal_email') {
         inp.placeholder = 'Leave blank for a record without a login account';
@@ -670,9 +728,11 @@ VIEWS.register = guard(async () => {
         inp.value =
           k === 'emp_no'
             ? AppUI.employeeId(rec[k])
-            : f.readOnly
-              ? DateUtils.formatField(rec[k], f.type)
-              : rec[k];
+            : k === 'salary_structure' && !META.lists[f.list].includes(rec[k])
+              ? ''
+              : f.readOnly
+                ? DateUtils.formatField(rec[k], f.type)
+                : rec[k];
       if (k === 'record_status' && !rec) inp.value = 'Active';
       if (k === 'reports_to') {
         inp.type = 'search';
@@ -718,6 +778,23 @@ VIEWS.register = guard(async () => {
           }
         });
         lab.append(inp, selectedHead, results);
+      } else if (k === 'status') {
+        lab.appendChild(inp);
+        const dateField = el('label');
+        dateField.id = 'ff_separation_date_field';
+        const dateTitle = el('span', separationDateLabel(inp.value));
+        const dateInput = el('input');
+        dateInput.type = 'date';
+        dateInput.id = 'ff_separation_date';
+        dateInput.value = rec?.separation_date || '';
+        dateTitle.id = 'ff_separation_date_label';
+        dateField.htmlFor = dateInput.id;
+        dateField.append(dateTitle, dateInput);
+        group.append(lab, dateField);
+        inp.addEventListener('change', updateRegistrationSeparation);
+        dateInput.addEventListener('input', updateRegistrationAccountAccess);
+        dateInput.addEventListener('change', updateRegistrationAccountAccess);
+        return;
       } else {
         lab.appendChild(inp);
       }
@@ -747,7 +824,7 @@ VIEWS.register = guard(async () => {
     $('r_secondary_head_search').value =
       second?.full_name || account.secondaryHeadEmail || '';
   } else if (rec) $('ff_reports_to').value = rec.reports_to || '';
-  updateRegistrationAccountAccess();
+  updateRegistrationSeparation();
   const churchChoice = $('ff_church_has');
   const churchPosition = $('ff_church_position');
   if (churchChoice && churchPosition) {
@@ -796,19 +873,57 @@ VIEWS.register = guard(async () => {
   }
 });
 function updateRegistrationAccountAccess() {
+  const separationRequired = Boolean(SEPARATION_LABELS[$('ff_status')?.value]);
+  const due = separationDue(
+    $('ff_status')?.value,
+    $('ff_separation_date')?.value
+  );
   const hasEmail = Boolean($('ff_personal_email').value.trim());
-  $('r_account_role').dataset.requiredIndicator = String(hasEmail);
+  $('r_account_access').hidden = due;
+  $('r_account_role').dataset.requiredIndicator = String(hasEmail && !due);
   for (const id of ['r_account_password', 'r_account_password_confirm'])
-    $(id).required = hasEmail && !CUR?.record_id;
+    $(id).required = hasEmail && !CUR?.record_id && !due;
+  for (const id of [
+    'r_account_role',
+    'r_secondary_head',
+    'r_secondary_head_search',
+    'r_account_password',
+    'r_account_password_confirm'
+  ])
+    $(id).disabled = due;
+  if ($('ff_separation_date')) {
+    $('ff_separation_date').required = separationRequired;
+    $('ff_separation_date').dataset.requiredIndicator =
+      String(separationRequired);
+  }
   const supportsReviewers =
     FormStatus.assignedReviewerRoles($('r_account_role').value).length > 0;
-  $('r_secondary_head').disabled = !supportsReviewers;
-  $('r_secondary_head_search').disabled = !supportsReviewers;
-  $('ff_reports_to').disabled = hasEmail && !supportsReviewers;
-  $('ff_reports_to').dataset.requiredIndicator = String(
-    hasEmail &&
-      Boolean(FormStatus.assignedReviewerRole($('r_account_role').value))
-  );
+  if ($('r_secondary_head'))
+    $('r_secondary_head').disabled = due || !supportsReviewers;
+  if ($('r_secondary_head_search'))
+    $('r_secondary_head_search').disabled = due || !supportsReviewers;
+  if ($('ff_reports_to'))
+    $('ff_reports_to').disabled = due || (hasEmail && !supportsReviewers);
+  if ($('ff_reports_to'))
+    $('ff_reports_to').dataset.requiredIndicator = String(
+      hasEmail &&
+        Boolean(FormStatus.assignedReviewerRole($('r_account_role').value))
+    );
+}
+function updateRegistrationSeparation() {
+  const status = $('ff_status')?.value || '';
+  const dateInput = $('ff_separation_date');
+  const dateField = $('ff_separation_date_field');
+  const dateTitle = $('ff_separation_date_label');
+  const separated = Boolean(SEPARATION_LABELS[status]);
+  if (dateField) dateField.hidden = !separated;
+  if (dateTitle) dateTitle.textContent = separationDateLabel(status);
+  if (dateInput) {
+    dateInput.required = separated;
+    dateInput.dataset.requiredIndicator = String(separated);
+    if (!separated) dateInput.value = '';
+  }
+  updateRegistrationAccountAccess();
 }
 function updateRegistrationRoleHelp() {
   const role = $('r_account_role').value;
@@ -843,11 +958,19 @@ const formData = () => {
     if (f.type === 'json') d[f.key] = collect(f.key);
     else {
       const i = $('ff_' + f.key);
-      if (i) d[f.key] = i.value.trim();
+      if (
+        i &&
+        !(
+          f.key === 'salary_structure' &&
+          i.dataset.preserveSavedValue === 'true' &&
+          i.dataset.explicitlyChanged !== 'true'
+        )
+      )
+        d[f.key] = i.value.trim();
     }
   });
   if (CUR && CUR.record_id) d.record_id = CUR.record_id;
-  if (d.personal_email) {
+  if (d.personal_email && !separationDue(d.status, d.separation_date)) {
     const account = {
       role: $('r_account_role').value,
       password: $('r_account_password').value,
@@ -892,6 +1015,8 @@ $('r_preview').onclick = () => {
     miss = META.fields
       .filter((f) => f.required && !d[f.key])
       .map((f) => f.label);
+  if (SEPARATION_LABELS[d.status] && !d.separation_date)
+    miss.push(separationDateLabel(d.status));
   if (d.accountAccess) {
     if (
       d.accountAccess.secondaryHeadEmail &&
@@ -926,7 +1051,12 @@ $('r_preview').onclick = () => {
   META.fields.forEach((f) => {
     const v = d[f.key];
     if (Array.isArray(v) ? v.length : v) {
-      dl.appendChild(el('dt', f.label));
+      dl.appendChild(
+        el(
+          'dt',
+          f.key === 'separation_date' ? separationDateLabel(d.status) : f.label
+        )
+      );
       dl.appendChild(
         el(
           'dd',
@@ -936,11 +1066,24 @@ $('r_preview').onclick = () => {
                 v
                   .map((r) => Object.values(r).filter(Boolean).join(' / '))
                   .join('; ')
-            : v
+            : f.type === 'date'
+              ? DateUtils.formatField(v, f.type)
+              : v
         )
       );
     }
   });
+  if (SEPARATION_LABELS[d.status]) {
+    dl.appendChild(el('dt', 'Site access'));
+    dl.appendChild(
+      el(
+        'dd',
+        separationDue(d.status, d.separation_date)
+          ? 'Archived when saved; no account will be created.'
+          : `This employee can access the site until ${DateUtils.formatDate(d.separation_date)}.`
+      )
+    );
+  }
   if (d.accountAccess) {
     dl.appendChild(el('dt', 'Account role'));
     dl.appendChild(el('dd', d.accountAccess.role));
@@ -982,11 +1125,13 @@ $('pv_save').onclick = guard(async () => {
   $('preview').close();
   showErr('');
   AppFeedback.success(
-    r.accountAccessApplied
-      ? 'Saved. Account access applied immediately.'
-      : r.accountRequestSubmitted
-        ? 'Saved. Account request sent for ADMIN approval.'
-        : 'Saved successfully.'
+    r.archived
+      ? 'Employee saved in the Archive; site access is blocked.'
+      : r.accountAccessApplied
+        ? 'Saved. Account access applied immediately.'
+        : r.accountRequestSubmitted
+          ? 'Saved. Account request sent for ADMIN approval.'
+          : 'Saved successfully.'
   );
   if (CUR?.record_id) go(NAV.find((n) => n[0] === 'employees'));
   else await VIEWS.register();

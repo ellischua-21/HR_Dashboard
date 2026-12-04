@@ -8,7 +8,7 @@
       .toLowerCase()
       .replaceAll('_', ' ')
       .replace(/\b\w/g, (letter) => letter.toUpperCase())
-      .replace(/\b(?:IR|NTE|HR|HRIS|FTE|HMO|SIL|SL|VL|CSV|PDF)\b/gi, (word) =>
+      .replace(/\b(?:IR|NTE|HR|HRIS|HMO|SIL|SL|VL|CSV|PDF)\b/gi, (word) =>
         word.toUpperCase()
       );
   }

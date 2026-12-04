@@ -1,5 +1,9 @@
-const { isValidDate } = require('../../shared/DateUtils');
-const { EMP_FIELDS, F } = require('../config/EmployeeSchema');
+const { isValidDate, manilaDate } = require('../../shared/DateUtils');
+const {
+  EMP_FIELDS,
+  F,
+  SEPARATED_STATUSES
+} = require('../config/EmployeeSchema');
 
 function sanitize(value) {
   if (value === null || value === undefined) return '';
@@ -9,7 +13,9 @@ function sanitize(value) {
 }
 
 function normalizeEmployeeId(value) {
-  return String(value ?? '').trim().replaceAll('-', '');
+  return String(value ?? '')
+    .trim()
+    .replaceAll('-', '');
 }
 
 function employeeIdKey(value) {
@@ -52,17 +58,45 @@ function validateEmployee(data, lists) {
     )
       errors.push(field[1] + ' has an invalid value');
   });
-  if (
-    data.fte !== '' &&
-    data.fte !== undefined &&
-    (Number(data.fte) < 0 || Number(data.fte) > 1)
-  )
-    errors.push('FTE Allocation must be between 0 and 1');
   if (data.birthday && new Date(data.birthday) > new Date())
     errors.push('Birthday cannot be in the future');
+  if (SEPARATED_STATUSES.includes(data.status)) {
+    if (!data.separation_date)
+      errors.push(
+        'Date of ' + separationDateLabel(data.status) + ' is required'
+      );
+    else if (
+      isValidDate(data.separation_date) &&
+      isValidDate(data.date_employed) &&
+      data.separation_date < data.date_employed
+    )
+      errors.push('Separation Date cannot be before Date of Employment');
+  } else if (data.separation_date) {
+    errors.push(
+      'Separation Date is only allowed for Resigned, Terminated, or Retired employees'
+    );
+  }
   if (data.church_has === 'Yes' && !data.church_position)
     errors.push('Church position is required when "Yes" is selected');
   return errors;
+}
+
+function separationDateLabel(status) {
+  return (
+    {
+      Resigned: 'Resignation',
+      Terminated: 'Termination',
+      Retired: 'Retirement'
+    }[status] || 'Separation'
+  );
+}
+
+function isSeparationDue(employee, asOf = manilaDate()) {
+  return (
+    SEPARATED_STATUSES.includes(employee?.status) &&
+    isValidDate(employee?.separation_date) &&
+    employee.separation_date <= asOf
+  );
 }
 
 const JSON_SCHEMA = {
@@ -111,6 +145,8 @@ module.exports = {
   normalizeEmployeeId,
   employeeIdKey,
   validateEmployee,
+  isSeparationDue,
+  separationDateLabel,
   cleanField,
   fullName,
   isValidDate

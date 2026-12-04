@@ -8,7 +8,12 @@ const {
 } = require('../db/database');
 const { requireEmployeeAccess } = require('../middleware/Auth');
 const { logAudit } = require('./AuditService');
-const { validateEmployee, employeeIdKey } = require('../utils/Validation');
+const {
+  validateEmployee,
+  employeeIdKey,
+  isSeparationDue
+} = require('../utils/Validation');
+const { manilaDate } = require('../../shared/DateUtils');
 const { cleanEmployee, dbValue } = require('../utils/EmployeeData');
 const { httpError } = require('../utils/HttpError');
 const { normalizeEmail } = require('../utils/EmployeeIdentity');
@@ -93,13 +98,14 @@ async function importEmployees(req, records, commit) {
     if (commit && good.length) {
       const keys = F.keys();
       const now = new Date();
+      const asOf = manilaDate();
       for (const clean of good) {
         const sequence = await nextSequence(connection);
         const record = {
           ...clean,
           record_id: 'EMP-' + String(sequence).padStart(6, '0').slice(-6),
           seq_no: sequence,
-          record_status: 'Active',
+          record_status: isSeparationDue(clean, asOf) ? 'Archived' : 'Active',
           created_at: now,
           created_by: user.email,
           modified_at: now,
@@ -109,6 +115,14 @@ async function importEmployees(req, records, commit) {
           `INSERT INTO employees (${keys.map(quote).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`,
           keys.map((key) => dbValue(F.get(key), record[key]))
         );
+        if (record.record_status === 'Archived')
+          await logAudit(
+            user.email,
+            'ARCHIVE',
+            record.record_id,
+            'Automatically archived at import because the separation date was due.',
+            connection
+          );
       }
       imported = good.length;
       await logAudit(

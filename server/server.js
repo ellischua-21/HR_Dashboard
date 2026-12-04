@@ -150,7 +150,8 @@ const methods = {
   getFormMeta: (req) => employees.getFormMeta(req),
   saveEmployee: (req, data) => employees.saveEmployee(req, data),
   archiveEmployee: (req, recordId) => employees.archiveEmployee(req, recordId),
-  restoreEmployee: (req, recordId) => employees.restoreEmployee(req, recordId),
+  restoreEmployee: (req, recordId, activeStatus) =>
+    employees.restoreEmployee(req, recordId, activeStatus),
   importEmployees: (req, records, commit) =>
     imports.importEmployees(req, records, commit),
   listReports: (req) => reports.listReports(req),
@@ -348,6 +349,17 @@ initializeDatabase()
     });
     console.log(`2026 leave closure: ${closure.result}`);
     await tasks.releaseAdminOwnedTasks();
+    const {
+      processDueSeparationArchives
+    } = require('./services/EmployeeArchiveService');
+    await processDueSeparationArchives();
+    setInterval(
+      () =>
+        processDueSeparationArchives().catch(() =>
+          console.error('Could not process due employee archives.')
+        ),
+      60 * 1000
+    ).unref();
     const {
       processRegularizations
     } = require('./services/RegularizationService');

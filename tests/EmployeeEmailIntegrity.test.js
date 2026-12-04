@@ -13,6 +13,8 @@ const {
   restoreEmployee
 } = require('../server/services/EmployeeService');
 const { importEmployees } = require('../server/services/ImportService');
+const { processDueSeparationArchives } = require('../server/services/EmployeeArchiveService');
+const { validateEmployee, isSeparationDue } = require('../server/utils/Validation');
 const { approveAccountRequest } = require('../server/services/AccountService');
 const { getCurrentUser } = require('../server/middleware/Auth');
 const {
@@ -104,6 +106,8 @@ function database(t, initial = []) {
           )
           .slice(0, 2)
       ];
+    if (sql.startsWith('SELECT record_id, status, separation_date, record_status'))
+      return [state.employees.filter((row) => row.record_id === values[0])];
     if (sql.startsWith('SELECT record_id, personal_email, record_status'))
       return [state.employees.filter((row) => row.record_id === values[0])];
     if (sql.startsWith('SELECT record_id, personal_email, emp_no, record_status'))
@@ -121,6 +125,37 @@ function database(t, initial = []) {
       }).length;
       return [[{ total }]];
     }
+    if (
+      sql.startsWith('SELECT record_id FROM employees') &&
+      sql.includes('separation_date <= ?') &&
+      sql.includes('LOWER(TRIM(personal_email))')
+    )
+      return [
+        state.employees
+          .filter(
+            (row) =>
+              normalized(row.personal_email) === normalized(values[0]) &&
+              row.record_status !== 'Archived' &&
+              values.slice(1, -1).includes(row.status) &&
+              row.separation_date <= values.at(-1)
+          )
+          .slice(0, 2)
+      ];
+    if (
+      sql.startsWith('SELECT record_id FROM employees') &&
+      sql.includes('separation_date <= ?') &&
+      sql.includes('COALESCE(record_status')
+    )
+      return [
+        state.employees
+          .filter(
+            (row) =>
+              row.record_status !== 'Archived' &&
+              values.slice(0, -1).includes(row.status) &&
+              row.separation_date <= values.at(-1)
+          )
+          .map((row) => ({ record_id: row.record_id }))
+      ];
     if (sql.startsWith('SELECT COUNT(*) AS total FROM employees WHERE record_status')) {
       const archived = sql.includes("record_status = 'Archived'");
       return [[{
@@ -155,6 +190,16 @@ function database(t, initial = []) {
         state.employees
           .filter(
             (row) => row.emp_no === values[0] && row.record_id !== values[1]
+          )
+          .slice(0, 1)
+      ];
+    if (sql.startsWith('SELECT record_id FROM employees WHERE REPLACE(TRIM(emp_no)'))
+      return [
+        state.employees
+          .filter(
+            (row) =>
+              String(row.emp_no || '').replaceAll('-', '') === values[0] &&
+              row.record_id !== (values[1] || '')
           )
           .slice(0, 1)
       ];
@@ -200,6 +245,15 @@ function database(t, initial = []) {
       const row = state.employees.find(
         (row) => row.record_id === values.at(-1)
       );
+      if (sql.startsWith('UPDATE employees SET record_status = ?, status = ?')) {
+        row.record_status = values[0];
+        row.status = values[1];
+        row.separation_date = null;
+        row.regularized_on = values[2];
+        row.modified_by = values[3];
+        state.writes.push('employee');
+        return [{ affectedRows: 1 }];
+      }
       if (sql.startsWith('UPDATE employees SET record_status = ?')) {
         row.record_status = values[0];
         row.modified_by = values[1];
@@ -815,4 +869,162 @@ test('archiving the last usable ADMIN is rejected before changing its employee r
   await assert.rejects(archiveEmployee(req, 'EMP-ADMIN'), { status: 409 });
   assert.equal(state.employees[0].record_status, 'Active');
   assert.ok(!state.writes.includes('audit'));
+});
+
+test('separation dates are required, ordered after employment, and compared as Manila dates', () => {
+  const row = employee('EMP-SEPARATION');
+  row.status = 'Resigned';
+  assert.ok(
+    validateEmployee(row, LISTS).includes('Date of Resignation is required')
+  );
+  row.separation_date = '1999-12-31';
+  assert.ok(
+    validateEmployee(row, LISTS).includes(
+      'Separation Date cannot be before Date of Employment'
+    )
+  );
+  row.separation_date = '2026-02-30';
+  assert.ok(
+    validateEmployee(row, LISTS).includes(
+      'Separation Date is not a valid date'
+    )
+  );
+  row.separation_date = '2026-12-05';
+  assert.equal(isSeparationDue(row, '2026-12-04'), false);
+  assert.equal(isSeparationDue(row, '2026-12-05'), true);
+});
+
+test('editing an employee cannot reuse another employee ID', async (t) => {
+  const first = employee('EMP-ONE');
+  first.emp_no = '01234567';
+  const second = employee('EMP-TWO');
+  second.emp_no = '01234567';
+  const state = database(t, [first, second]);
+  const result = await saveEmployee(req, {
+    record_id: 'EMP-ONE',
+    emp_no: '01234567'
+  });
+  assert.deepEqual(result, {
+    ok: false,
+    errors: ['EmployeeID already exists']
+  });
+  assert.equal(state.writes.includes('employee'), false);
+});
+
+test('employee updates archive due separations and clear stale dates without restoring archived records', async (t) => {
+  const record = employee('EMP-UPDATE');
+  const state = database(t, [record]);
+  const separated = await saveEmployee(req, {
+    record_id: record.record_id,
+    status: 'Resigned',
+    separation_date: '2000-01-02'
+  });
+  assert.equal(separated.ok, true);
+  assert.equal(separated.archived, true);
+  assert.equal(state.employees[0].record_status, 'Archived');
+  assert.equal(state.employees[0].separation_date, '2000-01-02');
+
+  const activeStatus = await saveEmployee(req, {
+    record_id: record.record_id,
+    status: 'Regular'
+  });
+  assert.equal(activeStatus.ok, true);
+  assert.equal(state.employees[0].status, 'Regular');
+  assert.equal(state.employees[0].separation_date, null);
+  assert.equal(state.employees[0].record_status, 'Archived');
+});
+
+test('saving a legacy separated employee requires its missing date', async (t) => {
+  const record = employee('EMP-LEGACY');
+  record.status = 'Retired';
+  record.separation_date = '';
+  const state = database(t, [record]);
+  const result = await saveEmployee(req, {
+    record_id: record.record_id,
+    department: record.department
+  });
+  assert.deepEqual(result, {
+    ok: false,
+    errors: ['Date of Retirement is required']
+  });
+  assert.equal(state.writes.includes('employee'), false);
+});
+
+test('due separation registration keeps Primary Email as contact without creating an account request', async (t) => {
+  const state = database(t);
+  const row = employee('EMP-NEW', 'separated@example.invalid');
+  delete row.record_id;
+  row.status = 'Terminated';
+  row.separation_date = '2000-01-02';
+  const result = await saveEmployee(req, row);
+  assert.equal(result.ok, true);
+  assert.equal(result.archived, true);
+  assert.equal(state.employees[0].record_status, 'Archived');
+  assert.equal(state.employees[0].personal_email, 'separated@example.invalid');
+  assert.deepEqual(state.requests, []);
+  assert.equal(state.accounts.length, 1);
+  assert.ok(state.writes.includes('audit'));
+});
+
+test('separation imports preview without writes and archive only rows due on commit', async (t) => {
+  const state = database(t);
+  const future = employee('EMP-FUTURE', 'future@example.invalid');
+  future.status = 'Retired';
+  future.separation_date = '2999-12-31';
+  const due = employee('EMP-DUE', 'due@example.invalid');
+  due.status = 'Resigned';
+  due.separation_date = '2000-01-02';
+  const preview = await importEmployees(req, [future, due], false);
+  assert.equal(preview.valid, 2);
+  assert.equal(state.employees.length, 0);
+  const result = await importEmployees(req, [future, due], true);
+  assert.equal(result.imported, 2);
+  assert.deepEqual(
+    state.employees.map((row) => row.record_status),
+    ['Active', 'Archived']
+  );
+  assert.equal(state.accounts.length, 1);
+  assert.ok(state.writes.includes('audit'));
+});
+
+test('due employee separation archives before session access and through the scheduler', async (t) => {
+  const staff = {
+    email: 'staff@example.invalid', role: 'USER', active: 1,
+    full_name: 'Synthetic Staff', extra_perms: '', is_hr_head: 0,
+    is_setup_admin: 0
+  };
+  const record = employee('EMP-DUE', staff.email);
+  record.status = 'Resigned';
+  record.separation_date = '2000-01-02';
+  const scheduledStaff = { ...staff, email: 'scheduled@example.invalid' };
+  const scheduled = employee('EMP-SCHEDULED', scheduledStaff.email);
+  scheduled.status = 'Terminated';
+  scheduled.separation_date = '2000-01-02';
+  const state = database(t, [record, scheduled]);
+  state.accounts.push(staff, scheduledStaff);
+  assert.equal(await getCurrentUser({ session: { userEmail: staff.email } }), null);
+  assert.equal(state.employees[0].record_status, 'Archived');
+  await processDueSeparationArchives();
+  assert.equal(state.employees[1].record_status, 'Archived');
+  assert.equal(state.writes.filter((write) => write === 'audit').length, 2);
+});
+
+test('restoring a separated employee requires an active status and clears its date without enabling a disabled account', async (t) => {
+  const staff = {
+    email: 'staff@example.invalid', role: 'USER', active: 0,
+    full_name: 'Synthetic Staff', extra_perms: '', is_hr_head: 0,
+    is_setup_admin: 0
+  };
+  const record = employee('EMP-RESTORE', staff.email);
+  record.status = 'Retired';
+  record.separation_date = '2000-01-02';
+  record.record_status = 'Archived';
+  const state = database(t, [record]);
+  state.accounts.push(staff);
+  await assert.rejects(restoreEmployee(req, record.record_id), { status: 400 });
+  await restoreEmployee(req, record.record_id, 'Probationary');
+  assert.equal(state.employees[0].record_status, 'Active');
+  assert.equal(state.employees[0].status, 'Probationary');
+  assert.equal(state.employees[0].separation_date, null);
+  assert.equal(staff.active, 0);
 });

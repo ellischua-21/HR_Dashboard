@@ -43,13 +43,15 @@ function makeSampleRows(count) {
       rank: pick(lists.Employee_Rank_List),
       date_employed: day(2012, 2026),
       status,
+      separation_date: ['Resigned', 'Terminated'].includes(status)
+        ? day(2026, 2027)
+        : '',
       birthday: day(1968, 2002),
       gender: pick(lists.Gender_List),
       civil_status: pick(lists.Civil_Status_List),
       education: pick(lists.Education_Level_List),
       function_type: pick(lists.Function_Type_List),
       hmo: pick(lists.HMO_Provider_List),
-      fte: random() < 0.9 ? 1 : 0.5,
       personal_email: 'sample' + number + '@example.com',
       tin: '000-000-' + number,
       sss: '00-0000' + number + '-0',

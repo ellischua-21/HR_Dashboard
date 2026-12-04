@@ -73,7 +73,6 @@ const CHARTS = [
 ];
 const KPIS = [
   ['headcount', 'Total Headcount', 'hero'],
-  ['fte', 'Full-Time Equivalent (FTE)', 'hero'],
   ['active', 'Active Employees'],
   ['inactive', 'Inactive Employees'],
   ['newHires', 'New Hires (Period)'],
@@ -306,6 +305,7 @@ async function init() {
 
       const groupedItems = new Set([
         'employees',
+        'assets',
         'employee-archive',
         'register',
         'attendance',

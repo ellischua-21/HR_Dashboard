@@ -1,7 +1,9 @@
 const {
   EMP_FIELDS,
   F,
-  masterReportFields
+  masterReportFields,
+  ACTIVE_STATUSES,
+  SEPARATED_STATUSES
 } = require('../config/EmployeeSchema');
 const { CFG } = require('../config/Config');
 const { normalizePagination } = require('../utils/Pagination');
@@ -12,7 +14,9 @@ const { logAudit } = require('./AuditService');
 const {
   sanitize,
   validateEmployee,
-  normalizeEmployeeId
+  normalizeEmployeeId,
+  fullName,
+  isSeparationDue
 } = require('../utils/Validation');
 const { withCalc, normalizeEmployee } = require('./DashboardService');
 const {
@@ -25,6 +29,7 @@ const {
   acquireEmployeeIdentityLock
 } = require('../utils/EmployeeIdentityLock');
 const { validateEmailChange } = require('./EmployeeEmailService');
+const { archiveEmployeeRecord } = require('./EmployeeArchiveService');
 
 const EMPLOYEE_LIST_FIELDS = EMP_FIELDS.filter(
   (field) => field[0] !== 'docs'
@@ -200,13 +205,24 @@ async function getFormMeta(req) {
 async function saveEmployee(req, data = {}) {
   const user = await requireEmployeeAccess(req, 'emp.write');
   const clean = cleanEmployee(data);
-  const errors = validateEmployee(clean, await getLists());
-  if (errors.length) return { ok: false, errors };
-  if (!data.record_id && clean.personal_email && !data.accountAccess) {
-    return {
-      ok: false,
-      errors: ['Complete the account access section for this employee.']
-    };
+  const lists = await getLists();
+  if (!data.record_id) {
+    const errors = validateEmployee(clean, lists);
+    if (errors.length) return { ok: false, errors };
+    const due = isSeparationDue(clean);
+    if (due && data.accountAccess)
+      return {
+        ok: false,
+        errors: [
+          'A separation date on or before today cannot have new account access.'
+        ]
+      };
+    if (!due && clean.personal_email && !data.accountAccess) {
+      return {
+        ok: false,
+        errors: ['Complete the account access section for this employee.']
+      };
+    }
   }
 
   const connection = await pool.getConnection();
@@ -214,17 +230,6 @@ async function saveEmployee(req, data = {}) {
   try {
     unlock = await acquireEmployeeIdentityLock(connection);
     await connection.beginTransaction();
-    if (clean.emp_no) {
-      const [duplicates] = await connection.execute(
-        "SELECT record_id FROM employees WHERE REPLACE(TRIM(emp_no), '-', '') = ? AND record_id <> ? LIMIT 1",
-        [clean.emp_no, data.record_id || '']
-      );
-      if (duplicates.length) {
-        await connection.rollback();
-        return { ok: false, errors: ['EmployeeID already exists'] };
-      }
-    }
-
     const keys = F.keys();
     if (data.record_id) {
       const [found] = await connection.execute(
@@ -236,32 +241,75 @@ async function saveEmployee(req, data = {}) {
         return { ok: false, errors: ['Record not found'] };
       }
       const old = normalizeEmployee(found[0]);
+      const next = { ...old };
+      const changed = [];
+      const updateFields = new Set();
+      EMP_FIELDS.forEach((field) => {
+        const key = field[0];
+        if (
+          F.has(field, 'C') ||
+          !Object.prototype.hasOwnProperty.call(data, key)
+        )
+          return;
+        next[key] = clean[key];
+        updateFields.add(key);
+      });
+      if (
+        Object.prototype.hasOwnProperty.call(data, 'status') &&
+        !SEPARATED_STATUSES.includes(next.status) &&
+        next.separation_date
+      ) {
+        next.separation_date = '';
+        updateFields.add('separation_date');
+      }
+      if (
+        ['last_name', 'first_name', 'middle_name'].some((key) =>
+          Object.prototype.hasOwnProperty.call(data, key)
+        )
+      ) {
+        next.name = fullName(next);
+        updateFields.add('name');
+      }
+      const errors = validateEmployee(next, lists);
+      if (errors.length) {
+        await connection.rollback();
+        return { ok: false, errors };
+      }
+      const due = isSeparationDue(next);
+      if (due && data.accountAccess) {
+        await connection.rollback();
+        return {
+          ok: false,
+          errors: [
+            'Account access cannot be changed when the separation date is due.'
+          ]
+        };
+      }
+      if (next.emp_no && Object.prototype.hasOwnProperty.call(data, 'emp_no')) {
+        const [duplicates] = await connection.execute(
+          "SELECT record_id FROM employees WHERE REPLACE(TRIM(emp_no), '-', '') = ? AND record_id <> ? LIMIT 1",
+          [next.emp_no, old.record_id]
+        );
+        if (duplicates.length) {
+          await connection.rollback();
+          return { ok: false, errors: ['EmployeeID already exists'] };
+        }
+      }
       if (Object.prototype.hasOwnProperty.call(data, 'personal_email')) {
-        const emailError = await validateEmailChange(connection, clean, old);
+        const emailError = await validateEmailChange(connection, next, old);
         if (emailError) {
           await connection.rollback();
           return { ok: false, errors: [emailError] };
         }
       }
-      const changed = [];
-      const next = { ...old };
-      EMP_FIELDS.forEach((field) => {
-        const key = field[0];
-        if (key === 'name') next.name = clean.name;
-        else if (!Object.prototype.hasOwnProperty.call(data, key)) return;
-        else if (!F.has(field, 'C')) {
-          if (String(old[key]) !== String(clean[key])) changed.push(key);
-          next[key] = clean[key];
-        }
+      updateFields.forEach((key) => {
+        if (String(old[key] ?? '') !== String(next[key] ?? ''))
+          changed.push(key);
       });
       next.modified_at = new Date();
       next.modified_by = user.email;
-      const updateKeys = keys.filter(
-        (key) =>
-          key !== 'record_id' &&
-          (Object.prototype.hasOwnProperty.call(data, key) ||
-            ['name', 'modified_at', 'modified_by'].includes(key))
-      );
+      const updateKeys = keys.filter((key) => updateFields.has(key));
+      updateKeys.push('modified_at', 'modified_by');
       await connection.execute(
         `UPDATE employees SET ${updateKeys.map((key) => `${quote(key)} = ?`).join(', ')} WHERE record_id = ?`,
         [
@@ -283,9 +331,21 @@ async function saveEmployee(req, data = {}) {
         user.email,
         'UPDATE',
         old.record_id,
-        'Fields changed: ' + changed.join(','),
+        'Fields changed: ' +
+          changed.join(',') +
+          (old.status !== next.status ||
+          old.separation_date !== next.separation_date
+            ? `; Employment status/separation date: ${old.status || 'blank'} (${old.separation_date || 'blank'}) -> ${next.status || 'blank'} (${next.separation_date || 'blank'}).`
+            : ''),
         connection
       );
+      if (due && old.record_status !== 'Archived')
+        await archiveEmployeeRecord(
+          connection,
+          old.record_id,
+          user.email,
+          'Automatically archived when the separation date was saved.'
+        );
       const accountResult = data.accountAccess
         ? await createEmployeeAccountRequest(
             req,
@@ -296,7 +356,23 @@ async function saveEmployee(req, data = {}) {
           )
         : { accountRequestSubmitted: false, accountAccessApplied: false };
       await connection.commit();
-      return { ok: true, record_id: old.record_id, ...accountResult };
+      return {
+        ok: true,
+        record_id: old.record_id,
+        archived: due || old.record_status === 'Archived',
+        ...accountResult
+      };
+    }
+
+    if (clean.emp_no) {
+      const [duplicates] = await connection.execute(
+        "SELECT record_id FROM employees WHERE REPLACE(TRIM(emp_no), '-', '') = ? LIMIT 1",
+        [clean.emp_no]
+      );
+      if (duplicates.length) {
+        await connection.rollback();
+        return { ok: false, errors: ['EmployeeID already exists'] };
+      }
     }
 
     const emailError = await validateEmailChange(connection, clean);
@@ -311,7 +387,7 @@ async function saveEmployee(req, data = {}) {
       ...clean,
       record_id: recordId,
       seq_no: sequence,
-      record_status: 'Active',
+      record_status: isSeparationDue(clean) ? 'Archived' : 'Active',
       created_at: now,
       created_by: user.email,
       modified_at: now,
@@ -333,18 +409,29 @@ async function saveEmployee(req, data = {}) {
       'Employee created',
       connection
     );
-    const accountResult = clean.personal_email
-      ? await createEmployeeAccountRequest(
-          req,
-          clean,
-          data.accountAccess,
-          connection
-        )
-      : { accountRequestSubmitted: false, accountAccessApplied: false };
+    const due = isSeparationDue(clean);
+    if (due)
+      await logAudit(
+        user.email,
+        'ARCHIVE',
+        recordId,
+        'Automatically archived at registration because the separation date was due.',
+        connection
+      );
+    const accountResult =
+      clean.personal_email && !due
+        ? await createEmployeeAccountRequest(
+            req,
+            clean,
+            data.accountAccess,
+            connection
+          )
+        : { accountRequestSubmitted: false, accountAccessApplied: false };
     await connection.commit();
     return {
       ok: true,
       record_id: recordId,
+      archived: due,
       ...accountResult,
       accountEmail: clean.personal_email || null
     };
@@ -372,49 +459,14 @@ async function archiveEmployee(req, recordId) {
   try {
     unlock = await acquireEmployeeIdentityLock(connection);
     await connection.beginTransaction();
-    const [rows] = await connection.execute(
-      'SELECT record_id, personal_email, record_status FROM employees WHERE record_id = ? FOR UPDATE',
-      [recordId]
-    );
-    if (!rows.length) throw httpError('Employee not found.', 404);
-    if (rows[0].record_status === 'Archived') {
-      await connection.commit();
-      return { ok: true, archived: true };
-    }
-    const [[account]] = await connection.execute(
-      'SELECT role, active FROM user_roles WHERE email = LOWER(TRIM(?)) LIMIT 1 FOR UPDATE',
-      [rows[0].personal_email || '']
-    );
-    if (account?.role === 'ADMIN' && account.active) {
-      const [[admins]] = await connection.execute(
-        `SELECT COUNT(*) AS total FROM user_roles a WHERE a.role = 'ADMIN' AND a.active = 1
-          AND ((a.is_setup_admin = 1 AND NOT EXISTS (SELECT 1 FROM employees any_record
-            WHERE LOWER(TRIM(any_record.personal_email)) = LOWER(TRIM(a.email))))
-            OR ((SELECT COUNT(*) FROM employees linked_record
-              WHERE LOWER(TRIM(linked_record.personal_email)) = LOWER(TRIM(a.email))) = 1
-              AND EXISTS (SELECT 1 FROM employees active_record
-                WHERE LOWER(TRIM(active_record.personal_email)) = LOWER(TRIM(a.email))
-                  AND COALESCE(active_record.record_status, 'Active') <> 'Archived')))`
-      );
-      if (Number(admins.total) <= 1)
-        throw httpError(
-          'This is the last administrator who can access the site. Restore or activate another administrator first.',
-          409
-        );
-    }
-    await connection.execute(
-      'UPDATE employees SET record_status = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',
-      ['Archived', user.email, recordId]
-    );
-    await logAudit(
-      user.email,
-      'ARCHIVE',
+    await archiveEmployeeRecord(
+      connection,
       recordId,
-      'Record archived by ' + user.email,
-      connection
+      user.email,
+      'Record archived by ' + user.email
     );
     await connection.commit();
-    return { ok: true };
+    return { ok: true, archived: true };
   } catch (error) {
     if (unlock) await connection.rollback();
     throw error;
@@ -424,7 +476,7 @@ async function archiveEmployee(req, recordId) {
   }
 }
 
-async function restoreEmployee(req, recordId) {
+async function restoreEmployee(req, recordId, activeStatus) {
   const user = await requireEmployeeAccess(req, 'emp.archive');
   if (
     typeof recordId !== 'string' ||
@@ -438,15 +490,26 @@ async function restoreEmployee(req, recordId) {
     unlock = await acquireEmployeeIdentityLock(connection);
     await connection.beginTransaction();
     const [rows] = await connection.execute(
-      'SELECT record_id, personal_email, emp_no, record_status FROM employees WHERE record_id = ? FOR UPDATE',
+      'SELECT record_id, personal_email, emp_no, record_status, status, separation_date FROM employees WHERE record_id = ? FOR UPDATE',
       [recordId]
     );
     if (!rows.length) throw httpError('Employee not found.', 404);
     const employee = rows[0];
     if (employee.record_status !== 'Archived') {
+      if (activeStatus !== undefined && !ACTIVE_STATUSES.includes(activeStatus))
+        throw httpError('Choose a valid active employment status.', 400);
       await connection.commit();
       return { ok: true, archived: false };
     }
+    const requiresActiveStatus = SEPARATED_STATUSES.includes(employee.status);
+    if (
+      (requiresActiveStatus && !ACTIVE_STATUSES.includes(activeStatus)) ||
+      (activeStatus !== undefined && !ACTIVE_STATUSES.includes(activeStatus))
+    )
+      throw httpError(
+        'Choose an active employment status before restoring.',
+        400
+      );
     if (employee.personal_email) {
       const [duplicates] = await connection.execute(
         `SELECT record_id FROM employees WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?))
@@ -470,15 +533,30 @@ async function restoreEmployee(req, recordId) {
           409
         );
     }
-    await connection.execute(
-      'UPDATE employees SET record_status = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',
-      ['Active', user.email, recordId]
-    );
+    if (requiresActiveStatus) {
+      await connection.execute(
+        'UPDATE employees SET record_status = ?, status = ?, separation_date = NULL, regularized_on = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',
+        [
+          'Active',
+          activeStatus,
+          activeStatus === 'Regular' ? manilaDate() : null,
+          user.email,
+          recordId
+        ]
+      );
+    } else {
+      await connection.execute(
+        'UPDATE employees SET record_status = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',
+        ['Active', user.email, recordId]
+      );
+    }
     await logAudit(
       user.email,
       'RESTORE',
       recordId,
-      'Employee record restored',
+      requiresActiveStatus
+        ? `Separated employee restored: ${employee.status} (${employee.separation_date || 'blank'}) -> ${activeStatus} (separation date cleared).`
+        : 'Employee record restored',
       connection
     );
     await connection.commit();

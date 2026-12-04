@@ -144,10 +144,9 @@ async function buildReport(id, filters) {
     const groups = new Map();
     rows.forEach((employee) => {
       const key = employee[definition.key] || 'Unspecified';
-      const counts = groups.get(key) || [0, 0, 0];
+      const counts = groups.get(key) || [0, 0];
       counts[0]++;
       if (isActive(employee)) counts[1]++;
-      counts[2] += Number(employee.fte) || 0;
       groups.set(key, counts);
     });
     return {
@@ -156,7 +155,6 @@ async function buildReport(id, filters) {
         'Headcount',
         'Active',
         'Inactive',
-        'FTE',
         '% of Total'
       ],
       rows: [...groups.keys()].sort().map((key) => {
@@ -166,7 +164,6 @@ async function buildReport(id, filters) {
           counts[0],
           counts[1],
           counts[0] - counts[1],
-          Math.round(counts[2] * 100) / 100,
           rows.length ? Math.round((counts[0] / rows.length) * 1000) / 10 : 0
         ];
       })

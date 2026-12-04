@@ -1,6 +1,6 @@
 # HR Dashboard User Guide
 
-Updated: 12/03/2026
+Updated: 12/04/2026
 
 ## Contents
 
@@ -38,7 +38,10 @@ You can return to it using the first item in the menu.
   to expand the details recorded during employee registration. These details are
   read-only; ask HR if they need correcting.
 - **Job Details** shows your job title, department, direct manager, work location,
-  and start date.
+  start date, and your remaining Sick Leave and Vacation Leave tokens for the
+  current year.
+- **Assets Owned** lists assets assigned to you. Items waiting for return approval
+  remain listed as Pending return; approved returns remain in the Assets history.
 - **Daily Attendance** shows your Time In, AM Out/In, Lunch Out/In, PM Out/In,
   and Time Out. Use the arrows to change day or choose a date from the calendar.
   The selected day's status appears above the time entries. **Refresh** sits beside
@@ -230,6 +233,19 @@ existing session. Select **Restore** to return a record to the master list; an
 active linked account can sign in again after restore. Restore does not activate
 an account that was already disabled.
 
+When registering or editing an employee, choosing **Resigned**, **Terminated**,
+or **Retired** requires its matching date. The employment status changes as soon
+as you save. A future-dated employee keeps site access until 12:00 AM Philippine
+time on that date, then moves to the Archive automatically. A date that is today
+or earlier archives the record when saved. Imports follow the same rules. Older
+separated records without a date stay as they are until HR next saves them.
+
+To restore a separated employee, choose Regular, Probationary, or Contractual
+when prompted. This clears the current separation date and returns the record to
+the Master List. A disabled account remains disabled. Status reports and paid
+leave eligibility follow the new status as soon as it is saved, even when a
+future separation date is still ahead.
+
 ### View company property assets
 
 Open **Employees → Assets** as HR or ADMIN. The list shows No., Name of Employee,
@@ -261,6 +277,11 @@ return receives final approval.
    OFFICER, HEAD, or HR, then enter and confirm the initial password.
 5. Select **Next**, check the preview, and select **Save**.
 6. If HR saved the account, ask ADMIN to approve it in **Manage Accounts → Account Requests**. Accounts saved by ADMIN are ready immediately; assigned reviewers must already be active.
+
+For a Resigned, Terminated, or Retired employee, choose the matching separation
+date before saving. A future date allows normal account creation; a date due
+today or earlier saves the email as contact information and does not create a
+login account or account request.
 
 USER needs an Officer or ADMIN. OFFICER needs another Officer, Head, or ADMIN. HEAD needs another Head or ADMIN.
 An optional second reviewer must be a different account with an eligible role. Either reviewer can approve or reject a submitted form.
@@ -308,8 +329,9 @@ Primary Email is the login/account-linking address. Secondary Email is optional
 and accepts one valid email address. Corporate Email remains separate. Landline
 Number is no longer available. Mobile Number accepts multiple numbers as text.
 
-FTE Allocation is optional in Registration, editing, and import.
-Leave it blank if unavailable; supplied values must be numbers between 0 and 1.
+Salary Structure is optional in Registration, editing, and import. New values can
+be Daily or Monthly. Older saved values remain unchanged when another field is
+edited; choose Daily or Monthly to replace one.
 HMO Details is optional free text next to HMO Provider. It is included in the
 master list, HR master report, HMO enrollment report, and import/export columns.
 Company Name, Work Location, Department, Employee Rank, and HMO Provider must
@@ -319,6 +341,9 @@ department, and rank choices use the approved organization lists, not sample val
 
 Rows with errors are skipped during import. Importing employee records does not
 replace the account-request and approval process.
+For Resigned, Terminated, and Retired rows, include a valid Separation Date.
+Rows dated today or earlier are imported directly into the Archive; future-dated
+rows keep their selected status and are archived when due.
 
 ## 6. View attendance
 
@@ -690,7 +715,8 @@ An Incident Reviewers assignment alone does not block a role change: compatible
 assignments stay, and incompatible department assignments are cleared automatically
 in the same save and recorded in the audit history. Changing the password or reviewers
 without changing role does not require clearing those responsibilities.
-FTE Allocation may be left blank in both registration and editing.
+Salary Structure may be left blank. New selections are Daily or Monthly; an older
+saved value stays unchanged until it is replaced.
 
 ADMIN accounts appear in Reports To suggestions and both reviewer selectors.
 For HR accounts, Reports To and the optional second head offer other HR or ADMIN

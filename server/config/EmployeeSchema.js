@@ -49,6 +49,7 @@ const LISTS = {
     'Inactive'
   ],
   HMO_Provider_List: ['PhilCare', 'Maxicare'],
+  Salary_Structure_List: ['Daily', 'Monthly'],
   Education_Level_List: [
     'High School',
     'Vocational',
@@ -76,6 +77,7 @@ const EMP_FIELDS = [
   ['reports_to', 'Reports To', 'text', ''],
   ['date_employed', 'Date of Employment', 'date', 'R'],
   ['status', 'Employment Status', 'list', 'R', 'Employment_Status_List'],
+  ['separation_date', 'Separation Date', 'date', ''],
   ['address', 'Current Residential Address', 'text', 'S'],
   ['network', 'Network', 'text', ''],
   ['birthday', 'Birthday', 'date', 'RS'],
@@ -95,11 +97,16 @@ const EMP_FIELDS = [
   ['emergency_name', 'Emergency Contact Name', 'text', 'S'],
   ['emergency_no', 'Emergency Contact No.', 'text', 'S'],
   ['transfer_eff', 'Effectivity of Transfer', 'date', ''],
-  ['salary_structure', 'Salary Structure', 'text', 'S'],
+  [
+    'salary_structure',
+    'Salary Structure',
+    'list',
+    'S',
+    'Salary_Structure_List'
+  ],
   ['education', 'Education Level', 'list', '', 'Education_Level_List'],
   ['gender', 'Gender', 'list', '', 'Gender_List'],
   ['function_type', 'Function Type', 'list', '', 'Function_Type_List'],
-  ['fte', 'FTE Allocation', 'number', ''],
   ['docs', 'Supporting Documents', 'text', 'S'],
   ['record_status', 'Record Status', 'text', 'C'],
   ['created_at', 'Date Created', 'date', 'C'],
@@ -149,6 +156,7 @@ function masterReportFields() {
 }
 
 const ACTIVE_STATUSES = ['Regular', 'Probationary', 'Contractual'];
+const SEPARATED_STATUSES = ['Resigned', 'Terminated', 'Retired'];
 const AGE_BANDS = ['Under 25', '25-34', '35-44', '45-54', '55+', 'Unknown'];
 const TENURE_BANDS = [
   'Under 1 yr',
@@ -164,6 +172,7 @@ module.exports = {
   masterReportFields,
   F,
   ACTIVE_STATUSES,
+  SEPARATED_STATUSES,
   AGE_BANDS,
   TENURE_BANDS
 };

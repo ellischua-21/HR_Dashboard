@@ -95,6 +95,25 @@
   </div>
   <div id="report-employee-details"></div>
 </dialog>
+<dialog id="restore-employment-dialog" data-outside-dismiss="never">
+  <h2>Restore employee</h2>
+  <p id="restore-employment-message"></p>
+  <label for="restore-employment-status"
+    >Employment Status
+    <select id="restore-employment-status" required>
+      <option value="">Choose a status</option>
+      <option value="Regular">Regular</option>
+      <option value="Probationary">Probationary</option>
+      <option value="Contractual">Contractual</option>
+    </select>
+  </label>
+  <div class="actions">
+    <button id="restore-employment-confirm" type="button">Restore</button>
+    <button class="ghost" id="restore-employment-cancel" type="button">
+      Cancel
+    </button>
+  </div>
+</dialog>
 <section id="view-register" class="view" hidden>
   <p class="note" id="r_mode" hidden></p>
   <!-- Section headings and field order are declared here. Field labels, types, and permissions come from the server form metadata. -->
@@ -114,7 +133,7 @@
       <div
         class="fgrid"
         data-employee-fields="
-        emp_no company location position department rank reports_to date_employed status function_type network transfer_eff
+        emp_no company location position department rank reports_to date_employed status separation_date function_type network transfer_eff salary_structure
       "
       ></div>
       <div data-employee-tables=""></div>
@@ -171,14 +190,6 @@
       <div
         class="fgrid"
         data-employee-fields="hmo hmo_details tin pagibig sss philhealth gov_deduction"
-      ></div>
-      <div data-employee-tables=""></div>
-    </fieldset>
-    <fieldset hidden>
-      <legend>Compensation Information</legend>
-      <div
-        class="fgrid employee-two-column"
-        data-employee-fields="salary_structure fte"
       ></div>
       <div data-employee-tables=""></div>
     </fieldset>

@@ -131,7 +131,6 @@ async function compute(filters = {}) {
 
   const kpis = {
     headcount: population.length,
-    fte: Math.round(sum(active, 'fte') * 100) / 100,
     active: active.length,
     inactive: population.length - active.length,
     newHires: hires.length,
@@ -276,7 +275,7 @@ async function getExecutiveSummary(req, filters) {
     current,
     prior: { asOf: prior.asOf, kpis: prior.kpis },
     notes: [
-      'Prior-year headcount is derived from employment dates only (separation dates are not yet recorded).'
+      'Prior-year headcount uses employment dates; older separation dates may be incomplete.'
     ],
     pending: {
       movement: 'Phase 2',

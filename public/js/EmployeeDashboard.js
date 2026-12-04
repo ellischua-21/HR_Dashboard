@@ -11,6 +11,13 @@
   let currentRecord = null;
   let profileRequest = 0;
   let attendanceRequest = 0;
+  let leaveRequest = 0;
+  let assetsRequest = 0;
+
+  const currentRequest = (ticket, request, owner) =>
+    ticket === request &&
+    owner === session?.email &&
+    !$('view-employee-dashboard').hidden;
 
   function renderFields(target, fields) {
     target.replaceChildren();
@@ -115,6 +122,71 @@
     }
   }
 
+  async function loadLeaveBalances() {
+    const ticket = ++leaveRequest;
+    const owner = session.email;
+    const target = $('employee-leave-balances');
+    target.textContent = 'Loading leave balances…';
+    target.setAttribute('aria-busy', 'true');
+    try {
+      const result = await api('getMyLeaveBalances');
+      if (!currentRequest(ticket, leaveRequest, owner)) return;
+      const balances = el(
+        'dl',
+        undefined,
+        'employee-dashboard-details employee-leave-details'
+      );
+      renderFields(balances, [
+        ['Sick Leave', `${result.SL} days`],
+        ['Vacation Leave', `${result.VL} days`]
+      ]);
+      target.replaceChildren(balances);
+    } catch (error) {
+      if (currentRequest(ticket, leaveRequest, owner))
+        target.textContent =
+          'Leave balances are unavailable. Refresh the dashboard to try again.';
+    } finally {
+      if (ticket === leaveRequest && owner === session?.email)
+        target.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  async function loadAssetsOwned() {
+    const ticket = ++assetsRequest;
+    const owner = session.email;
+    const state = $('employee-assets-state');
+    const table = $('employee-assets-tablewrap');
+    const body = $('employee-assets-body');
+    state.textContent = 'Loading assets…';
+    table.hidden = true;
+    body.replaceChildren();
+    try {
+      const assets = await api('getMyReturnableAssets');
+      if (!currentRequest(ticket, assetsRequest, owner)) return;
+      if (!assets.length) {
+        state.textContent = 'No assets are currently assigned to you.';
+        return;
+      }
+      assets.forEach((asset) => {
+        const row = el('tr');
+        row.dataset.source = `${asset.formId}:${asset.rowIndex}`;
+        [
+          asset.particulars,
+          asset.tagNumber,
+          DateUtils.formatDate(asset.dateIssued),
+          asset.available ? 'Held' : 'Pending return'
+        ].forEach((value) => row.appendChild(el('td', value || '—')));
+        body.appendChild(row);
+      });
+      state.textContent = '';
+      table.hidden = false;
+    } catch (error) {
+      if (currentRequest(ticket, assetsRequest, owner))
+        state.textContent =
+          'Assets are unavailable. Refresh the dashboard to try again.';
+    }
+  }
+
   function renderFullProfile() {
     expanded.querySelector('summary').textContent = expanded.open
       ? 'Hide Full Profile'
@@ -194,6 +266,11 @@
     if (!can('employee.self')) return;
     // A fresh page entry opens today's records; day controls stay within this page.
     date.value = DateUtils.manilaDate();
-    await Promise.all([loadProfile(), loadAttendance()]);
+    await Promise.all([
+      loadProfile(),
+      loadAttendance(),
+      loadLeaveBalances(),
+      loadAssetsOwned()
+    ]);
   });
 })();

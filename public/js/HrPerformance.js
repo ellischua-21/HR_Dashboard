@@ -249,14 +249,22 @@
       const actionCell = cell(row, '');
       const actions = el('div', undefined, 'actions');
       actionCell.appendChild(actions);
-      const view = el('button', 'View', 'ghost');
+      const view = el(
+        'button',
+        task.type === 'INCIDENT' ? 'View Case' : 'View Form',
+        'ghost'
+      );
+      view.setAttribute(
+        'aria-label',
+        `${task.type === 'INCIDENT' ? 'View case' : 'View form'} ${task.reference || task.title || 'task'}`
+      );
       view.type = 'button';
       view.onclick = () =>
         openTask(task).catch((error) => AppErrors.show(error.message));
-      const log = el('button', 'View', 'ghost');
+      const log = el('button', 'Logs', 'ghost');
       log.setAttribute(
         'aria-label',
-        `View history for ${task.title || 'task'}`
+        `View logs for ${task.reference || task.title || 'task'}`
       );
       log.type = 'button';
       log.onclick = () =>

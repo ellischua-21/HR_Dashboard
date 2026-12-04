@@ -76,6 +76,14 @@ async function initializeDatabase() {
     KEY idx_employee_employment_date (${quote('date_employed')})
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
+  const [separationDateColumn] = await pool.query(
+    "SHOW COLUMNS FROM employees LIKE 'separation_date'"
+  );
+  if (!separationDateColumn.length)
+    await pool.query(
+      'ALTER TABLE employees ADD COLUMN separation_date DATE NULL AFTER status'
+    );
+
   await pool.query(`CREATE TABLE IF NOT EXISTS attendance_employee_links (
     provider_account VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
     scanner_no VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
@@ -130,6 +138,12 @@ async function initializeDatabase() {
   );
   if (landlineColumn.length)
     await pool.query('ALTER TABLE employees DROP COLUMN landline_no');
+
+  const [fteColumn] = await pool.query(
+    "SHOW COLUMNS FROM employees LIKE 'fte'"
+  );
+  if (fteColumn.length)
+    await pool.query('ALTER TABLE employees DROP COLUMN fte');
 
   const [hmoDetailsColumn] = await pool.query(
     "SHOW COLUMNS FROM employees LIKE 'hmo_details'"

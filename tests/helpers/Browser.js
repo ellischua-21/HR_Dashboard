@@ -205,6 +205,9 @@ function createBrowser() {
     focus() {
       document.activeElement = this;
     }
+    reportValidity() {
+      return true;
+    }
     click() {
       return this.trigger('click');
     }

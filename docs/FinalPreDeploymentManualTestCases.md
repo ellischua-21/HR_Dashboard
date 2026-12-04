@@ -2,7 +2,7 @@
 
 **Execute one case, record the result, then continue.** See the [main plan](FinalPreDeploymentManualTestingPlan.md) for roster aliases, fixtures, permissions, API replay instructions and release gates. Case results are mirrored below; detailed run notes and evidence are in the [results CSV](FinalPreDeploymentManualTestResults.csv).
 
-Prepared 11/13/2026; procedures reviewed 11/23/2026 against application commit `5056004`. 190 cases. These labels show the latest verified case outcome as of 11/26/2026; the results CSV preserves original execution results and records retests separately. Partial runs remain Not Tested. QA-only actions must not mutate imported real employee records.
+Prepared 11/13/2026; procedures updated 12/04/2026. 192 cases. Existing labels retain the latest verified outcomes as of 11/26/2026; the two new cases start Not Tested and are added to the results CSV. Partial runs remain Not Tested. QA-only actions must not mutate imported real employee records.
 
 Execution Scope separates live observation of business records from QA-only work. In mixed cases, perform only observational steps that fit existing data on the imported database; execute mutations, fixture creation and fault/security variants in QA. A live subset is not a full-case Pass. Every listed variant is required for complete sign-off. Preserve per-variant results in Notes / Evidence. “Reopen” means close the view and reload it through the named menu or Refresh; use a full page reload if necessary. “QA replay” means the credential-isolated API recipe in the main plan; never carry a privileged session cookie into an unauthorized-role test.
 
@@ -10,9 +10,9 @@ Execution Scope separates live observation of business records from QA-only work
 
 | Case prefix | Cases | Open module |
 | --- | --- | --- |
-| BOOT | 8 | [Startup, navigation and shared controls](#boot-cases) |
+| BOOT | 9 | [Startup, navigation and shared controls](#boot-cases) |
 | AUTH | 10 | [Login, identity, sessions and password](#auth-cases) |
-| EMP | 15 | [Employee management](#emp-cases) |
+| EMP | 16 | [Employee management](#emp-cases) |
 | IMP | 9 | [Spreadsheet import](#imp-cases) |
 | ACC | 13 | [Account and reviewer configuration](#acc-cases) |
 | SELF | 4 | [Personal dashboard](#self-cases) |
@@ -28,7 +28,7 @@ Execution Scope separates live observation of business records from QA-only work
 | OPS | 5 | [Operator-assisted integration and recovery](#ops-cases) |
 | E2E | 7 | [Cross-module workflows](#e2e-cases) |
 
-**Total:** 190 cases — 102 Critical, 77 High, 11 Medium. New cases start Not Tested; prior execution/evidence entries are preserved.
+**Total:** 192 cases — 102 Critical, 78 High, 12 Medium. New cases start Not Tested; prior execution/evidence entries are preserved.
 
 ## BOOT cases
 
@@ -226,6 +226,31 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Result:** Not Tested
 **Notes / Evidence:** User defers further network testing because slow-network setup is difficult; prior latency/offline/retry observations remain partial, with stale-data labeling unassessed.
+**Variant / tester / execution date / defect reference:** ____________________
+
+### BOOT-09 — Employee leave cards and Assets navigation
+
+**Test ID:** BOOT-09
+**Module and Feature:** Dashboard/navigation — Employee leave cards and Assets navigation
+**Priority:** Medium
+**Test Type:** Regression
+**Required Role:** USER and HR or ADMIN
+**Execution Scope:** Live observation / QA variants
+**Preconditions:** Test accounts with an employee profile and current dashboard access; desktop and narrow browser widths.
+
+**Test Steps:**
+
+1. Open the employee Dashboard with a USER account. Check the Job Details leave section at desktop and narrow width.
+2. Repeat with an employee who is ineligible for paid leave.
+3. Open the Employees menu as HR and ADMIN, expand it, and count the Assets link.
+4. Select Assets, then another Employees page, and revisit Assets.
+
+**Expected Result:** Successful balances show only Sick Leave and Vacation Leave boxes. Both have the same gray style and value sizing; no year or eligibility paragraph appears. Errors still show an unavailable message. Assets appears exactly once inside Employees in Registration, Master List, Attendance, Assets, Archive order, and navigation remains usable after repeated visits.
+
+**Data Integrity Check:** Read-only checks create or change no employee, leave, asset, or account records.
+
+**Result:** Not Tested
+**Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 
 ## AUTH cases
@@ -508,7 +533,7 @@ Execution Scope separates live observation of business records from QA-only work
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________
 
-### EMP-02 — Required and numeric validation
+### EMP-02 — Required and allowed-value validation
 
 **Test ID:** EMP-02  
 **Module and Feature:** Employees — Required and numeric validation  
@@ -521,10 +546,10 @@ Execution Scope separates live observation of business records from QA-only work
 **Test Steps:**
 
 1. Leave each required field blank in turn: Last Name, First Name, Company Name, Work Location, Current Position, Department, Employee Rank, Date of Employment, Employment Status, and Birthday.
-2. Try FTE -0.01, 0, 1 and 1.01; try a future birthday.
-3. Register/edit with Employee Number, Middle Name, Primary Email and FTE blank; then supply Primary Email and valid account details.
+2. Try a future birthday and an unsupported Salary Structure value.
+3. Register/edit with Employee Number, Middle Name, Primary Email and Salary Structure blank; then supply Primary Email and valid account details.
 
-**Expected Result:** Required blanks, future birthday and supplied FTE outside 0–1 reject. Employee Number, Middle Name, Primary Email, Secondary Email and FTE are optional employee fields. Blank Primary Email creates an employee-only record. A nonblank Primary Email on new registration requires valid account details. Invalid dropdown choices reject server-side.
+**Expected Result:** Required blanks, future birthday and unsupported Salary Structure reject. Employee Number, Middle Name, Primary Email, Secondary Email and Salary Structure are optional. Salary Structure accepts Daily or Monthly. Blank Primary Email creates an employee-only record. A nonblank Primary Email on new registration requires valid account details. Invalid dropdown choices reject server-side.
 
 **Data Integrity Check:** Invalid requests save neither employee nor pending account.
 
@@ -809,6 +834,10 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Expected Result:** Current authentication checks account active flag and unique nonarchived identity, not employment status. Record that these statuses alone do not disable login; if offboarding requires immediate denial, release needs a proven account-revocation procedure.
 
+**Current instructions:** This case records behavior verified before separation
+dates were added. Keep its previous result as historical evidence. Use EMP-16 for
+the current status, scheduled archive, and access rules.
+
 **Data Integrity Check:** No automatic deletion of account/history; status change is distinct from record_status archive.
 
 **Result:** Pass
@@ -870,6 +899,35 @@ Execution Scope separates live observation of business records from QA-only work
 
 **Result:** Pass
 
+**Notes / Evidence:** ____________________
+**Variant / tester / execution date / defect reference:** ____________________
+
+
+### EMP-16 — Separation dates, automatic archive, and restore
+
+**Test ID:** EMP-16
+**Module and Feature:** Employees — Separation dates, automatic archive, and restore
+**Priority:** High
+**Test Type:** Integration
+**Required Role:** HR and ADMIN; synthetic linked employee account
+**Execution Scope:** QA only
+**Preconditions:** Isolated QA database, synthetic employee/account records, and permission to restart the QA API.
+
+**Test Steps:**
+
+1. Register or edit a synthetic employee as Resigned, Terminated, and Retired in separate trials. Check each matching date label, required field, desktop side-by-side layout, narrow stacked layout, and preview.
+2. Save a future-dated separated employee with a linked account. Confirm the status changes immediately, the record stays in the Master List, and the enabled account can sign in before the date.
+3. Save a separated employee with a date due today or earlier and a Primary Email but no account details. Confirm the email stays as contact information, the record enters Archive, and no account or request is created. Try login with any pre-existing linked account.
+4. Preview and commit import rows with future and due separation dates. Confirm preview changes nothing; future rows remain unarchived and due rows enter Archive.
+5. In QA only, move a future separation date to yesterday. Verify the background check archives it within 60 seconds or after API restart. Before this check, call login and a protected endpoint after the due date to verify access is denied even before the polling interval runs.
+6. Restore a separated employee. Cancel once and confirm no write. Restore again with Regular, Probationary, or Contractual; verify status/date and Archive state update together. Repeat with a disabled linked account.
+7. Attempt automatic and manual archive of the last usable ADMIN; verify the guard preserves that account and retains the due date for retry.
+
+**Expected Result:** Dates use Manila calendar days. Future-dated records keep enabled site access until due; records due today or earlier are archived and cannot sign in. Status and paid-leave eligibility reflect the chosen status immediately. Restore requires an active status for separated employees, clears the current date, and never enables a disabled account. Legacy separated records without a date stay unchanged until saved with one.
+
+**Data Integrity Check:** No historical forms, signatures, leave, assets, credentials, roles, or account activation flags are deleted or changed. Archive/status/date/audit writes are consistent; preview is read-only.
+
+**Result:** Not Tested
 **Notes / Evidence:** ____________________
 **Variant / tester / execution date / defect reference:** ____________________
 
@@ -2717,15 +2775,15 @@ Execution Scope separates live observation of business records from QA-only work
 **Test Type:** Integration  
 **Required Role:** HR  
 **Execution Scope:** Live observation / QA variants
-**Preconditions:** Known fixture manifest with employment dates, active/inactive statuses and FTE values.
+**Preconditions:** Known fixture manifest with employment dates and active/inactive statuses.
 
 **Test Steps:**
 
-1. Open Dashboard and compare all ten KPI cards to fixture totals.
+1. Open Dashboard and compare all nine KPI cards to fixture totals.
 2. Apply company/department/location/status/rank/function and reporting dates.
 3. Select Reset and inspect all eleven charts.
 
-**Expected Result:** Counts, active FTE, hires and tenure match selected population; chart totals reconcile; Reset restores defaults; invalid date ranges reject.
+**Expected Result:** Headcount, active/inactive counts, hires and tenure match the selected population; chart totals reconcile; Reset restores defaults; invalid date ranges reject.
 
 **Data Integrity Check:** Dashboard excludes archived rows; active means Regular/Probationary/Contractual, distinct from archive status.
 
@@ -2775,7 +2833,7 @@ Execution Scope separates live observation of business records from QA-only work
 2. Apply a department/date/status selection and compare expected employees/groups.
 3. Clear filters and rerun.
 
-**Expected Result:** All 14 render correct titles/columns/rows; headcount groups include active/inactive/FTE/percent; HMO blank shows Not enrolled; directory/government/quality/tenure/demographics match source.
+**Expected Result:** All 14 reports render correct titles, columns and rows; headcount groups include active/inactive counts and percent; HMO blank shows Not enrolled; directory/government/quality/tenure/demographics match source.
 
 **Data Integrity Check:** Read-only; no payroll, scheduling or other unimplemented report inferred.
 

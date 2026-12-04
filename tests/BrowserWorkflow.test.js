@@ -259,6 +259,57 @@ test('employee archive restore requires site confirmation before calling the API
   );
 });
 
+test('restoring a separated employee requires a chosen active status', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'HR', email: 'hr@example.invalid', perms: ['emp.read', 'emp.archive'] }"
+  );
+  let restoreArgs;
+  browser.context.fetch = async (url, options) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    const result =
+      method === 'getFormMeta'
+        ? { reportFields: [], lists: {} }
+        : method === 'listEmployees'
+          ? {
+              rows: [
+                {
+                  record_id: 'EMP-SEP',
+                  name: 'Separated Staff',
+                  status: 'Resigned'
+                }
+              ],
+              total: 1
+            }
+          : method === 'restoreEmployee'
+            ? ((restoreArgs = JSON.parse(options.body).args), { ok: true })
+            : {};
+    return { ok: true, json: async () => result };
+  };
+
+  await browser.context.VIEWS['employee-archive']();
+  const restore = browser.document
+    .getElementById('ea_body')
+    .querySelectorAll('button')[1];
+  const pending = restore.click();
+  await Promise.resolve();
+  const dialog = browser.document.getElementById('restore-employment-dialog');
+  assert.equal(dialog.open, true);
+  const select = browser.document.getElementById('restore-employment-status');
+  assert.equal(select.value, '');
+  await browser.document.getElementById('restore-employment-cancel').click();
+  await pending;
+  assert.equal(restoreArgs, undefined);
+
+  const secondAttempt = restore.click();
+  await Promise.resolve();
+  select.value = 'Regular';
+  await browser.document.getElementById('restore-employment-confirm').click();
+  await secondAttempt;
+  assert.deepEqual(restoreArgs, ['EMP-SEP', 'Regular']);
+});
+
 test('employee master report opens a read-only sectioned view of the displayed record', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
@@ -507,9 +558,18 @@ test('employee registration renders personal details, address fields, and repeat
     'facebook',
     'gov_deduction',
     'salary_structure',
-    'fte'
   ])
     assert.ok(document.getElementById('ff_' + key)?.isConnected, key);
+  assert.equal(
+    document.getElementById('ff_salary_structure').tagName,
+    'SELECT'
+  );
+  assert.deepEqual(
+    document
+      .getElementById('ff_salary_structure')
+      .children.map((option) => option.value),
+    ['', 'Daily', 'Monthly']
+  );
   for (const key of ['siblings', 'children', 'orgs']) {
     const section = document.getElementById('ff_' + key);
     assert.ok(section?.isConnected, key);
@@ -517,6 +577,393 @@ test('employee registration renders personal details, address fields, and repeat
     add.onclick();
     assert.equal(section.querySelector('tbody').children.length, 1);
   }
+});
+
+test('unsupported saved Salary Structure stays unchanged until a new choice is made', async () => {
+  const { EMP_FIELDS, LISTS } = require('../server/config/EmployeeSchema');
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'admin@example.com', role: 'ADMIN', perms: ['emp.write'] }; PENDING = { record_id: 'EMP-000001' }"
+  );
+  browser.context.fetch = async (url) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    const result =
+      method === 'getFormMeta'
+        ? {
+            fields: EMP_FIELDS.filter(
+              (field) => !field[3].includes('C') && field[0] !== 'docs'
+            ).map((field) => ({
+              key: field[0],
+              label: field[1],
+              type: field[2],
+              required: field[3].includes('R'),
+              list: field[4] || ''
+            })),
+            lists: LISTS
+          }
+        : method === 'getEmployee'
+          ? {
+              record_id: 'EMP-000001',
+              name: 'Example, Employee',
+              salary_structure: 'Per Piece'
+            }
+          : [];
+    return { ok: true, json: async () => result };
+  };
+
+  await browser.evaluate('VIEWS.register()');
+  const salary = browser.document.getElementById('ff_salary_structure');
+  assert.deepEqual(
+    salary.children.map((option) => option.value),
+    ['', 'Daily', 'Monthly']
+  );
+  assert.equal(salary.value, '');
+  assert.equal(salary.parentElement.querySelector('small'), null);
+  assert.doesNotMatch(
+    salary.parentElement.textContent,
+    /Saved value|Choose Daily/
+  );
+  assert.equal(
+    Object.hasOwn(browser.evaluate('formData()'), 'salary_structure'),
+    false
+  );
+
+  salary.value = 'Daily';
+  await salary.trigger('change');
+  assert.equal(browser.evaluate('formData()').salary_structure, 'Daily');
+  salary.value = '';
+  await salary.trigger('change');
+  assert.equal(browser.evaluate('formData()').salary_structure, '');
+});
+
+test('employee dashboard shows current leave balances and held or pending assets', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'employee@example.com', role: 'USER', perms: ['employee.self', 'forms.self'] }; document.getElementById('view-employee-dashboard').hidden = false"
+  );
+  const calls = [];
+  browser.context.fetch = async (url, options) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    const args = JSON.parse(options.body).args;
+    calls.push({ method, args });
+    const result = {
+      getMyEmployeeProfile: {
+        employee: {
+          name: 'Example, Employee',
+          first_name: 'Employee',
+          last_name: 'Example',
+          emp_no: '01234567',
+          personal_email: 'employee@example.com',
+          status: 'Regular',
+          position: 'Staff',
+          department: 'IT',
+          location: 'Head Office',
+          date_employed: '2020-01-01'
+        },
+        fields: [],
+        directManager: 'Manager Example'
+      },
+      getMyDailyAttendance: { times: {}, status: 'Present', overtime: false },
+      getMyLeaveBalances: { year: 2026, eligible: true, SL: 2, VL: 4 },
+      getMyReturnableAssets: [
+        {
+          formId: 10,
+          rowIndex: 0,
+          particulars: 'Laptop',
+          tagNumber: 'TAG-10',
+          dateIssued: '2026-10-01',
+          available: true
+        },
+        {
+          formId: 11,
+          rowIndex: 2,
+          particulars: 'Phone',
+          tagNumber: 'TAG-11',
+          dateIssued: '2026-10-02',
+          available: false
+        }
+      ]
+    }[method];
+    return { ok: true, json: async () => result };
+  };
+
+  await browser.evaluate("VIEWS['employee-dashboard']()");
+  const markup = require('node:fs').readFileSync(
+    require('node:path').join(
+      __dirname,
+      '../public/views/EmployeeDashboard.html'
+    ),
+    'utf8'
+  );
+  assert.ok(
+    markup.indexOf('employee-profile-card') <
+      markup.indexOf('employee-assets-card'),
+    'Assets Owned follows Employee Profile in the profile column'
+  );
+  assert.match(
+    browser.document.getElementById('employee-leave-balances').textContent,
+    /Sick Leave2 daysVacation Leave4 days/
+  );
+  assert.doesNotMatch(
+    browser.document.getElementById('employee-leave-balances').textContent,
+    /2026|Remaining leave tokens|Paid leave is not available/
+  );
+  const rows = browser.document
+    .getElementById('employee-assets-body')
+    .querySelectorAll('tr');
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /LaptopTAG-1010\/01\/2026Held/);
+  assert.match(rows[1].textContent, /PhoneTAG-1110\/02\/2026Pending return/);
+  assert.equal(rows[1].dataset.source, '11:2');
+  assert.deepEqual(
+    calls.find((call) => call.method === 'getMyLeaveBalances').args,
+    []
+  );
+  assert.deepEqual(
+    calls.find((call) => call.method === 'getMyReturnableAssets').args,
+    []
+  );
+});
+
+test('employee dashboard distinguishes failed leave and asset loads from empty balances or inventory', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'employee@example.com', role: 'USER', perms: ['employee.self', 'forms.self'] }; document.getElementById('view-employee-dashboard').hidden = false"
+  );
+  let leaveMode = 'error';
+  let assetMode = 'error';
+  browser.context.fetch = async (url) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    if (method === 'getMyEmployeeProfile')
+      return {
+        ok: true,
+        json: async () => ({
+          employee: { first_name: 'A', last_name: 'B', position: 'Staff' },
+          fields: [],
+          directManager: ''
+        })
+      };
+    if (method === 'getMyDailyAttendance')
+      return { ok: true, json: async () => ({ times: {} }) };
+    if (method === 'getMyLeaveBalances')
+      return leaveMode === 'error'
+        ? { ok: false, json: async () => ({ error: 'Unavailable' }) }
+        : {
+            ok: true,
+            json: async () => ({ year: 2026, eligible: false, SL: 0, VL: 0 })
+          };
+    if (method === 'getMyReturnableAssets')
+      return assetMode === 'error'
+        ? { ok: false, json: async () => ({ error: 'Unavailable' }) }
+        : { ok: true, json: async () => [] };
+    throw new Error(`Unexpected request ${method}`);
+  };
+
+  await browser.evaluate("VIEWS['employee-dashboard']()");
+  assert.match(
+    browser.document.getElementById('employee-leave-balances').textContent,
+    /unavailable/
+  );
+  assert.match(
+    browser.document.getElementById('employee-assets-state').textContent,
+    /unavailable/
+  );
+  assert.equal(
+    browser.document.getElementById('employee-assets-tablewrap').hidden,
+    true
+  );
+
+  leaveMode = 'ineligible';
+  assetMode = 'empty';
+  await browser.evaluate("VIEWS['employee-dashboard']()");
+  assert.match(
+    browser.document.getElementById('employee-leave-balances').textContent,
+    /Sick Leave0 daysVacation Leave0 days/
+  );
+  assert.doesNotMatch(
+    browser.document.getElementById('employee-leave-balances').textContent,
+    /Paid leave is not available|Remaining leave tokens/
+  );
+  assert.equal(
+    browser.document.getElementById('employee-assets-state').textContent,
+    'No assets are currently assigned to you.'
+  );
+});
+
+test('employee dashboard ignores leave and asset responses after leaving the page', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'employee@example.com', role: 'USER', perms: ['employee.self', 'forms.self'] }; document.getElementById('view-employee-dashboard').hidden = false"
+  );
+  const pending = {};
+  browser.context.fetch = async (url) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    if (['getMyLeaveBalances', 'getMyReturnableAssets'].includes(method))
+      return new Promise((resolve) => {
+        pending[method] = resolve;
+      });
+    const result =
+      method === 'getMyEmployeeProfile'
+        ? {
+            employee: { first_name: 'A', last_name: 'B', position: 'Staff' },
+            fields: [],
+            directManager: ''
+          }
+        : { times: {} };
+    return { ok: true, json: async () => result };
+  };
+
+  const loading = browser.evaluate("VIEWS['employee-dashboard']()");
+  await new Promise(setImmediate);
+  browser.document.getElementById('view-employee-dashboard').hidden = true;
+  pending.getMyLeaveBalances({
+    ok: true,
+    json: async () => ({ year: 2026, eligible: true, SL: 2, VL: 3 })
+  });
+  pending.getMyReturnableAssets({
+    ok: true,
+    json: async () => [
+      {
+        formId: 1,
+        rowIndex: 0,
+        particulars: 'Laptop',
+        tagNumber: 'TAG-1',
+        dateIssued: '2026-01-01',
+        available: true
+      }
+    ]
+  });
+  await loading;
+  assert.match(
+    browser.document.getElementById('employee-leave-balances').textContent,
+    /Loading leave balances/
+  );
+  assert.match(
+    browser.document.getElementById('employee-assets-state').textContent,
+    /Loading assets/
+  );
+  assert.equal(
+    browser.document.getElementById('employee-assets-body').children.length,
+    0
+  );
+});
+
+test('HR Performance labels form, case, and log actions by their purpose', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'admin@example.com', role: 'ADMIN', perms: ['admin.manage'] }; document.getElementById('view-hr-performance').hidden = false"
+  );
+  const tasks = [
+    {
+      id: 1,
+      type: 'FORM',
+      resourceId: 21,
+      reference: 'LV-21',
+      title: 'Leave request',
+      employeeName: 'Employee One',
+      stage: 'HR',
+      state: 'READY',
+      canViewCase: true
+    },
+    {
+      id: 2,
+      type: 'INCIDENT',
+      resourceId: 31,
+      reference: 'IR-31',
+      title: 'Incident review',
+      employeeName: 'Employee Two',
+      stage: 'HEAD',
+      state: 'READY',
+      canViewCase: true
+    },
+    {
+      id: 3,
+      type: 'INCIDENT',
+      resourceId: 32,
+      reference: 'IR-32',
+      title: 'Restricted case',
+      employeeName: 'Employee Three',
+      stage: 'HEAD',
+      state: 'READY',
+      canViewCase: false
+    }
+  ];
+  const requests = [];
+  browser.context.fetch = async (url, options) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    const args = JSON.parse(options.body).args;
+    requests.push({ method, args });
+    const result =
+      method === 'getHrPerformance'
+        ? {
+            from: '2026-01-01',
+            to: '2026-12-04',
+            accounts: [],
+            comparison: [],
+            trend: [],
+            tasks,
+            incidentAssignments: [],
+            summary: {
+              forms: 0,
+              incidentsReviewed: 0,
+              totalBacklog: 0,
+              waiting: 0,
+              unassignedBacklog: 0,
+              medianMs: null
+            }
+          }
+        : method === 'getReviewTaskHistory'
+          ? []
+          : { control_no: 'LV-21' };
+    return { ok: true, json: async () => result };
+  };
+  let shownForm = null;
+  let openedCase = null;
+  browser.context.showFormContents = async (form) => {
+    shownForm = form;
+  };
+  browser.context.openIncidentRoute = (id, route) => {
+    openedCase = { id, route };
+  };
+
+  await browser.evaluate("VIEWS['hr-performance']()");
+  const rows = browser.document
+    .getElementById('performance-task-rows')
+    .querySelectorAll('tr');
+  const formActions = rows[0].querySelectorAll('button');
+  assert.deepEqual(
+    formActions.slice(0, 2).map((button) => button.textContent),
+    ['View Form', 'Logs']
+  );
+  assert.match(formActions[0].getAttribute('aria-label'), /LV-21/);
+  assert.match(formActions[1].getAttribute('aria-label'), /LV-21/);
+  await formActions[0].click();
+  assert.deepEqual(shownForm, { control_no: 'LV-21' });
+  await formActions[1].click();
+  assert.ok(
+    requests.some(
+      ({ method, args }) => method === 'getReviewTaskHistory' && args[0] === 1
+    )
+  );
+
+  const caseActions = rows[1].querySelectorAll('button');
+  assert.deepEqual(
+    caseActions.slice(0, 2).map((button) => button.textContent),
+    ['View Case', 'Logs']
+  );
+  assert.match(caseActions[0].getAttribute('aria-label'), /IR-31/);
+  await caseActions[0].click();
+  assert.deepEqual(openedCase, { id: 31, route: 'incident-track' });
+  const restrictedActions = rows[2]
+    .querySelectorAll('button')
+    .map((button) => button.textContent);
+  assert.equal(restrictedActions.includes('View Case'), false);
+  assert.equal(restrictedActions.includes('Logs'), false);
 });
 
 test('all browser controllers initialize in the declared asset order', () => {
@@ -615,6 +1062,14 @@ test('HR and ADMIN see the Employees links in the confirmed order and labels', a
         ['assets', 'Assets'],
         ['employee-archive', 'Archive']
       ]
+    );
+    assert.equal(
+      browser.document
+        .getElementById('nav')
+        .querySelectorAll('a')
+        .filter((link) => link.dataset.id === 'assets').length,
+      1,
+      `${role} sees Assets once inside Employees`
     );
     assert.equal(typeof browser.context.VIEWS.assets, 'function');
   }
@@ -903,6 +1358,7 @@ test('registration exposes the supplied workbook headers without moving existing
     'Employee Rank',
     'Reports To',
     'Date of Employment',
+    'Separation Date',
     'Tenure',
     'Employment Status',
     'Current Residential Address',
@@ -927,7 +1383,6 @@ test('registration exposes the supplied workbook headers without moving existing
     'Education Level',
     'Gender',
     'Function Type',
-    'FTE Allocation',
     'Record Status',
     'Date Created',
     'Created By',
@@ -1000,7 +1455,7 @@ test('registration exposes the supplied workbook headers without moving existing
     'civil_status',
     'education'
   ]);
-  assert.deepEqual(Array.from(sections[1]).slice(0, 12), [
+  assert.deepEqual(Array.from(sections[1]).slice(0, 13), [
     'emp_no',
     'company',
     'location',
@@ -1010,6 +1465,7 @@ test('registration exposes the supplied workbook headers without moving existing
     'reports_to',
     'date_employed',
     'status',
+    'separation_date',
     'function_type',
     'network',
     'transfer_eff'
@@ -1069,10 +1525,172 @@ test('registration exposes the supplied workbook headers without moving existing
       (field) => field.key === 'corp_email' && field.label === 'Corporate Email'
     )
   );
+  byId('status').value = 'Resigned';
+  await byId('status').trigger('change');
+  assert.equal(byId('separation_date_field').hidden, false);
+  assert.equal(byId('separation_date').required, true);
+  assert.equal(
+    browser.document.getElementById('ff_separation_date_label').textContent,
+    'Date of Resignation'
+  );
+  byId('separation_date').value = '2099-12-31';
+  await byId('separation_date').trigger('change');
+  assert.equal(byId('r_account_access').hidden, false);
+  assert.equal(browser.evaluate('formData()').separation_date, '2099-12-31');
+  byId('status').value = 'Retired';
+  await byId('status').trigger('change');
+  assert.equal(byId('separation_date').value, '2099-12-31');
+  assert.equal(
+    browser.document.getElementById('ff_separation_date_label').textContent,
+    'Date of Retirement'
+  );
+  byId('status').value = 'Regular';
+  await byId('status').trigger('change');
+  assert.equal(byId('separation_date_field').hidden, true);
+  assert.equal(byId('separation_date').value, '');
   await browser.evaluate('VIEWS.register()');
   assert.equal(byId('corp_email').value, '');
   assert.equal(byId('tenure_years').value, '');
   assert.equal(byId('name').value, '');
+});
+
+test('separation date labels and preview explain scheduled and immediate archive', async () => {
+  const { EMP_FIELDS, LISTS } = require('../server/config/EmployeeSchema');
+  const metadata = {
+    fields: EMP_FIELDS.filter(
+      (field) => !field[3].includes('C') && field[0] !== 'docs'
+    ).map((field) => ({
+      key: field[0],
+      label: field[1],
+      type: field[2],
+      required: field[3].includes('R'),
+      list: field[4] || ''
+    })),
+    lists: LISTS
+  };
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'hr@example.invalid', role: 'ADMIN', perms: ['emp.write'] }"
+  );
+  browser.context.fetch = async (url) => ({
+    ok: true,
+    json: async () =>
+      url.endsWith('getFormMeta')
+        ? metadata
+        : url.endsWith('listAssignableHeads')
+          ? []
+          : []
+  });
+  await browser.evaluate('VIEWS.register()');
+  const status = browser.document.getElementById('ff_status');
+  const statusField = status.parentElement;
+  const dateField = browser.document.getElementById(
+    'ff_separation_date_field'
+  );
+  const functionField = browser.document.getElementById('ff_function_type')
+    .parentElement;
+  const employmentGrid = statusField.parentElement;
+  assert.equal(dateField.parentElement, employmentGrid);
+  assert.equal(functionField.parentElement, employmentGrid);
+  assert.equal(
+    employmentGrid.children.indexOf(dateField),
+    employmentGrid.children.indexOf(statusField) + 1
+  );
+  assert.equal(
+    employmentGrid.children.indexOf(functionField),
+    employmentGrid.children.indexOf(dateField) + 1
+  );
+  assert.equal(dateField.hidden, true);
+  for (const [key, value] of Object.entries({
+    last_name: 'Example',
+    first_name: 'Employee',
+    company: LISTS.Company_List[0],
+    location: LISTS.Location_List[0],
+    position: 'Staff',
+    department: LISTS.Department_List[0],
+    rank: LISTS.Employee_Rank_List[0],
+    date_employed: '2020-01-01',
+    birthday: '1990-01-01',
+    status: 'Terminated'
+  }))
+    browser.document.getElementById('ff_' + key).value = value;
+  await browser.document.getElementById('ff_status').trigger('change');
+  assert.equal(dateField.hidden, false);
+  const date = browser.document.getElementById('ff_separation_date');
+  date.value = '2099-12-31';
+  await date.trigger('change');
+  assert.equal(browser.document.getElementById('r_account_access').hidden, false);
+  await browser.document.getElementById('r_preview').click();
+  let preview = browser.document.getElementById('pv_body').textContent;
+  assert.match(preview, /Date of Termination/);
+  assert.match(preview, /12\/31\/2099/);
+  assert.match(preview, /can access the site until 12\/31\/2099/);
+
+  await browser.document.getElementById('pv_back').click();
+  date.value = browser.context.DateUtils.manilaDate();
+  await date.trigger('change');
+  assert.equal(browser.document.getElementById('r_account_access').hidden, true);
+  assert.equal(
+    Object.hasOwn(browser.evaluate('formData()'), 'accountAccess'),
+    false
+  );
+  await browser.document.getElementById('r_preview').click();
+  preview = browser.document.getElementById('pv_body').textContent;
+  assert.match(preview, /Archived when saved; no account will be created/);
+});
+
+test('editing a separated employee hydrates its date and status label', async () => {
+  const { EMP_FIELDS, LISTS } = require('../server/config/EmployeeSchema');
+  const metadata = {
+    fields: EMP_FIELDS.filter(
+      (field) => !field[3].includes('C') && field[0] !== 'docs'
+    ).map((field) => ({
+      key: field[0],
+      label: field[1],
+      type: field[2],
+      required: field[3].includes('R'),
+      list: field[4] || ''
+    })),
+    lists: LISTS
+  };
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'hr@example.invalid', role: 'ADMIN', perms: ['emp.write'] }; PENDING = { record_id: 'EMP-SEP' }"
+  );
+  browser.context.fetch = async (url) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    const result =
+      method === 'getFormMeta'
+        ? metadata
+        : method === 'getEmployee'
+          ? {
+              record_id: 'EMP-SEP',
+              name: 'Separated Employee',
+              status: 'Retired',
+              separation_date: '2030-05-06'
+            }
+          : [];
+    return { ok: true, json: async () => result };
+  };
+  await browser.evaluate('VIEWS.register()');
+  let date = browser.document.getElementById('ff_separation_date');
+  assert.equal(date.value, '2030-05-06');
+  assert.equal(date.required, true);
+  assert.equal(
+    browser.document.getElementById('ff_separation_date_label').textContent,
+    'Date of Retirement'
+  );
+  browser.evaluate("PENDING = { record_id: 'EMP-SEP' }");
+  await browser.evaluate('VIEWS.register()');
+  date = browser.document.getElementById('ff_separation_date');
+  assert.equal(
+    browser.document.querySelectorAll('#ff_separation_date').length,
+    1
+  );
+  assert.equal(date.value, '2030-05-06');
+  assert.equal(date.required, true);
 });
 
 test('form previews and incident documents share date/time formatting while input values stay ISO', () => {

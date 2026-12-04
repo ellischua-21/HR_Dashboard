@@ -1108,12 +1108,13 @@ button.ghost {
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.employee-job-card .employee-dashboard-details > div:first-child {
+#employee-job-details > div:first-child {
   grid-column: 1 / -1;
   border-color: #efd8c8;
   background: #f9e9dc;
 }
-.employee-job-card .employee-dashboard-details > div:first-child dd { color: #773d2c; font-size: 17px; }
+#employee-job-details > div:first-child dd { color: #773d2c; font-size: 17px; }
+#ff_separation_date_field[hidden] { display: none; }
 .employee-profile-expanded { margin-top: 14px; }
 .employee-profile-expanded > summary {
   display: flex;

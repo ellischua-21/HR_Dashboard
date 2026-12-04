@@ -188,7 +188,6 @@ const XC = [
 const XK = [
   ['headcount', 'Total Workforce'],
   ['active', 'Active Workforce'],
-  ['fte', 'FTE'],
   ['newHires', 'New Hires'],
   ['resigned', 'Resigned (Status-Based)'],
   ['avgTenureYears', 'Average Tenure (Years)']

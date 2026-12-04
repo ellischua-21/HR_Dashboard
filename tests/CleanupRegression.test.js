@@ -9,6 +9,7 @@ const {
   listEmployees
 } = require('../server/services/EmployeeService');
 const { runReport } = require('../server/services/ReportService');
+const { getDashboard } = require('../server/services/DashboardService');
 const { getSession } = require('../server/middleware/Auth');
 const { importEmployees } = require('../server/services/ImportService');
 const { assignAccountHead } = require('../server/services/AccountService');
@@ -68,6 +69,48 @@ test('employee reports return all sorted rows when requested and keep role check
   await assert.rejects(runReport(req, 'master', {}, { allRows: true }), {
     status: 403
   });
+});
+
+test('employee outputs omit removed FTE data and keep grouped report columns aligned', async (t) => {
+  t.mock.method(pool, 'execute', async (sql) => {
+    if (sql.includes('LOWER(TRIM(personal_email))'))
+      return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
+    if (sql.includes('FROM user_roles'))
+      return [[{ email: 'hr@example.com', role: 'HR', active: 1 }]];
+    throw new Error('Unexpected query: ' + sql);
+  });
+  t.mock.method(pool, 'query', async () => [
+    [
+      {
+        record_id: 'EMP-1',
+        seq_no: 1,
+        name: 'Example, Employee',
+        emp_no: '01234567',
+        company: 'Example Co',
+        status: 'Regular',
+        date_employed: '2020-01-01',
+        record_status: 'Active',
+        fte: 1
+      }
+    ]
+  ]);
+  const req = { session: { userEmail: 'hr@example.com' } };
+  const master = await runReport(req, 'master', {}, { allRows: true });
+  assert.equal(master.columnKeys.includes('fte'), false);
+  const grouped = await runReport(req, 'hc_company');
+  assert.deepEqual(grouped.columns, [
+    'Company Name',
+    'Headcount',
+    'Active',
+    'Inactive',
+    '% of Total'
+  ]);
+  assert.deepEqual(grouped.rows[0], ['Example Co', 1, 1, 0, 100]);
+  const dashboard = await getDashboard(req, {
+    dateFrom: '2026-01-01',
+    dateTo: '2026-12-04'
+  });
+  assert.equal(Object.hasOwn(dashboard.kpis, 'fte'), false);
 });
 
 test('employee list keeps filtered access while allowing all rows for scrolling', async (t) => {
@@ -193,7 +236,6 @@ test('HR and ADMIN share full employee fields, records and updates without a sen
     rank: 'Rank and File',
     status: 'Regular',
     date_employed: '2026-01-01',
-    fte: 1,
     birthday: '2000-01-01',
     address: 'Current Address',
     salary_structure: 'Monthly',
@@ -451,14 +493,14 @@ test('HR imports validate the same complete employee fields as ADMIN', async (t)
         first_name: 'Test',
         last_name: 'Employee',
         position: 'Staff',
-        company: 'company a',
+        company: LISTS.Company_List[0],
         department: 'IT',
-        location: 'Head Office',
+        location: LISTS.Location_List[0],
         rank: 'Rank and File',
         status: 'Regular',
         date_employed: '2026-01-01',
         birthday: '2000-01-01',
-        fte: 1
+        salary_structure: 'monthly'
       },
       null
     ],
@@ -468,6 +510,29 @@ test('HR imports validate the same complete employee fields as ADMIN', async (t)
   assert.equal(result.imported, 0);
   assert.equal(result.errors.length, 1);
   assert.equal(result.errors[0].row, 3);
+
+  const invalidSalary = await importEmployees(
+    { session: { userEmail: 'hr@example.com' } },
+    [
+      {
+        emp_no: 'T-2',
+        first_name: 'Test',
+        last_name: 'Employee',
+        position: 'Staff',
+        company: LISTS.Company_List[0],
+        department: 'IT',
+        location: LISTS.Location_List[0],
+        rank: 'Rank and File',
+        status: 'Regular',
+        date_employed: '2026-01-01',
+        birthday: '2000-01-01',
+        salary_structure: 'Hourly'
+      }
+    ],
+    false
+  );
+  assert.equal(invalidSalary.valid, 0);
+  assert.match(invalidSalary.errors[0].errors.join(' '), /Salary Structure/);
 });
 
 test('single Head assignments reuse bulk assignment validation and preserve HR designation', async (t) => {

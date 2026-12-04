@@ -15,6 +15,37 @@ const { cleanEmployee } = require('../server/utils/EmployeeData');
 const { validateEmployee } = require('../server/utils/Validation');
 const { LISTS } = require('../server/config/EmployeeSchema');
 
+test('Salary Structure accepts only its optional Daily and Monthly choices', () => {
+  const employee = {
+    last_name: 'Example',
+    first_name: 'Employee',
+    company: 'NEXUS',
+    location: 'Ramy',
+    position: 'Staff',
+    department: 'IT',
+    rank: 'Rank and File',
+    date_employed: '2020-01-01',
+    status: 'Regular',
+    birthday: '2000-01-01',
+    fte: 0.5
+  };
+  for (const salary of ['', 'Daily', 'Monthly'])
+    assert.deepEqual(
+      validateEmployee(
+        cleanEmployee({ ...employee, salary_structure: salary }),
+        LISTS
+      ),
+      []
+    );
+  assert.ok(
+    validateEmployee(
+      cleanEmployee({ ...employee, salary_structure: 'Hourly' }),
+      LISTS
+    ).includes('Salary Structure has an invalid value')
+  );
+  assert.equal(Object.hasOwn(cleanEmployee(employee), 'fte'), false);
+});
+
 test('corporate email migration adds only the missing column and preserves legacy login on reruns', async (t) => {
   const { initializeDatabase } = require('../server/db/database');
   const stop = new Error('Stop before account schema initialization');
@@ -37,12 +68,19 @@ test('corporate email migration adds only the missing column and preserves legac
         if (sql.startsWith('CREATE TABLE IF NOT EXISTS user_roles')) throw stop;
         if (sql.startsWith('CREATE TABLE IF NOT EXISTS employees')) {
           assert.match(sql, /`corp_email` TEXT NULL/);
+          assert.match(sql, /`separation_date` DATE NULL/);
+          return [{ affectedRows: 0 }];
+        }
+        if (
+          sql.startsWith('CREATE TABLE IF NOT EXISTS attendance_employee_links')
+        ) {
           return [{ affectedRows: 0 }];
         }
         if (sql.startsWith('SHOW COLUMNS')) {
           const column = /LIKE '([^']+)'/.exec(sql)[1];
           return [
-            column === 'regularized_on' || Object.hasOwn(employee, column)
+            column === 'regularized_on' ||
+            Object.hasOwn(employee, column)
               ? [{ Field: column }]
               : []
           ];
@@ -60,6 +98,23 @@ test('corporate email migration adds only the missing column and preserves legac
           assert.equal(Object.hasOwn(employee, 'corp_email'), false);
           employee.corp_email = null;
           changes.push(sql);
+          return [{ affectedRows: 0 }];
+        }
+        if (
+          sql ===
+          'ALTER TABLE employees ADD COLUMN separation_date DATE NULL AFTER status'
+        ) {
+          assert.equal(Object.hasOwn(employee, 'separation_date'), false);
+          employee.separation_date = null;
+          changes.push(sql);
+          return [{ affectedRows: 0 }];
+        }
+        if (
+          sql.startsWith('ALTER TABLE employees ADD COLUMN secondary_email') ||
+          sql.startsWith('ALTER TABLE employees ADD COLUMN hmo_details')
+        ) {
+          const column = /ADD COLUMN (\w+)/.exec(sql)[1];
+          employee[column] = null;
           return [{ affectedRows: 0 }];
         }
         throw new Error('Unexpected or destructive migration: ' + sql);
@@ -81,6 +136,56 @@ test('corporate email migration adds only the missing column and preserves legac
       assert.equal(changes.length, changeCount);
     });
   }
+});
+
+test('FTE is omitted from fresh employee schemas and removed once from existing schemas', async (t) => {
+  const { initializeDatabase } = require('../server/db/database');
+  const stop = new Error('Stop before account schema initialization');
+  let ftePresent = true;
+  let drops = 0;
+  let employeeSchema = '';
+  const columns = new Set([
+    'regularized_on',
+    'separation_date',
+    'personal_email',
+    'corp_email',
+    'secondary_email',
+    'hmo_details'
+  ]);
+  t.mock.method(pool, 'query', async (sql) => {
+    if (sql.startsWith('CREATE TABLE IF NOT EXISTS user_roles')) throw stop;
+    if (sql.startsWith('CREATE TABLE IF NOT EXISTS employees')) {
+      employeeSchema = sql;
+      return [[]];
+    }
+    if (sql.startsWith('CREATE TABLE')) return [[]];
+    if (sql.startsWith('SHOW COLUMNS FROM employees')) {
+      const column = /LIKE '([^']+)'/.exec(sql)[1];
+      return [
+        column === 'fte'
+          ? ftePresent
+            ? [{ Field: column }]
+            : []
+          : columns.has(column)
+            ? [{ Field: column }]
+            : []
+      ];
+    }
+    if (sql === 'ALTER TABLE employees DROP COLUMN fte') {
+      ftePresent = false;
+      drops++;
+      return [[]];
+    }
+    if (sql.startsWith('ALTER TABLE employees')) return [[]];
+    throw new Error('Unexpected query: ' + sql);
+  });
+
+  await assert.rejects(initializeDatabase(), (error) => error === stop);
+  assert.doesNotMatch(employeeSchema, /`fte`/);
+  assert.equal(ftePresent, false);
+  assert.equal(drops, 1);
+  await assert.rejects(initializeDatabase(), (error) => error === stop);
+  assert.equal(drops, 1);
 });
 
 const ADMIN = 'admin@example.invalid';

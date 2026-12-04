@@ -23,7 +23,9 @@ notifications, and account management.
 - `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Personal attendance matches the authenticated employee's current EmployeeID, ignoring hyphens; missing IDs and conflicting identities remain unavailable for review.
 - `public/js/UI.js`, `AppConfirm.js`, `EmployeeSearch.js`, and `SignaturePad.js` provide reusable browser behavior. `Main.js` owns navigation, route setup, session initialization, and page action guards.
 - The Employees group for HR and ADMIN is ordered Registration, Master List, Attendance, Assets, and Archive.
+- Resigned, Terminated, and Retired employees need a separation date. Their status changes when saved; a future-dated employee keeps access until midnight Manila time on that date, then is archived automatically. A date due today or earlier archives on save. Restore asks HR to choose an active employment status and does not enable a disabled account.
 - Assets shows No., Name of Employee, EmployeeID, and No. of Assets. It sums currently held items from finally approved Company Property Accountability forms, including Executive Approval. Company Property Returns moves selected items to returned history only after final approval; pending returns reserve the items, and returned or archived history stays available. Each new accountability row is one item with a required Tag #.
+- USER, OFFICER, and HEAD dashboards show remaining Sick Leave and Vacation Leave for the current year and a read-only list of held assets. Items awaiting return approval remain marked Pending return; finally returned items stay in Assets history.
 - Saved signing images are self-managed from **My Signature** and stored on the signed-in account in `user_roles`; signing pads fetch only that account's image and keep it in page memory. Document signatures remain snapshots of the image used when each document was submitted.
 - `public/js/incident-management/Workflow.js` renders current filing and section-based actions using shared controls. `IncidentManagement.js` connects pages and supplies legacy document rendering; `Notice.js`, `Evaluation.js`, and `Investigation.js` retain read-only historical content. Track, Review, History, and Code of Conduct have separate controllers.
 - Review supplies analytics, filters, and the case list. View buttons and inbox links select the case in Track for every role. Shared renderers provide the authorized actions and documents; History opens completed cases as read-only archives.
@@ -34,6 +36,7 @@ notifications, and account management.
 - `server/utils/` contains shared sanitization, employee data conversion, pagination/filter validation, attachment responses, password hashing, and HTTP errors.
 - `server/db/database.js` initializes the schema and compatibility migrations. Historical policy, signature, and case-subject records are retained.
 - After deploying this version, API startup automatically closes remaining 2026 SL/VL balances once per database, before accepting requests or running annual grants. The existing explicit `DB_NAME` must match the connected database. Back up and stop all API/background writers before restarting; startup stops if reset validation fails. Leave history and normal 2027 allowances remain. The log reports `2026 leave closure: applied` on first success and `2026 leave closure: already closed` on later restarts. No manual reset command is needed.
+- First initialization with this version also removes the old employee FTE column and its saved values. Back up the intended database and stop existing writers before deploying; API startup, Setup, Sample Data, and Create User all initialize the schema and can apply this migration.
 - `scripts/` contains setup, account/sample-data tools, and structural checks. `tests/` contains unit and controller regression tests, with mocked database/network access.
 - [Codebase audit](docs/CodebaseAudit.md) records cleanup changes, verification coverage, and remaining engineering limits.
 - `node_modules/` contains installed dependencies and can be recreated with `npm.cmd install`.
@@ -407,7 +410,7 @@ Rows missing both EmployeeID and Primary Email have no reliable repeated-import
 duplicate identifier. A standalone `-` is treated as blank. Embedded hyphens in
 other fields are preserved.
 
-### Account edits and optional FTE
+### Account edits and Salary Structure
 
 Employee editing loads safe role/reviewer metadata from existing or pending
 accounts. HR account changes queue an ADMIN-approved request; ADMIN account
@@ -421,9 +424,9 @@ same-role changes. Role changes clear extra permissions and reject removal of th
 last active ADMIN, current Head HR changes, and unresolved reviewer or pending-form
 responsibilities. Only ADMIN can request ADMIN access during registration or
 editing; approval still requires a unique employee record and does not extend
-the first-setup exception. FTE Allocation is
-optional in registration, editing, and import, with numeric 0?1 validation when
-supplied. Empty FTE uses the existing NULL conversion.
+the first-setup exception. Salary Structure is optional and offers Daily or
+Monthly. Older saved values remain visible and are kept when an unrelated field
+is edited; choose a new value to replace them.
 
 ### ADMIN as an assigned form reviewer
 
