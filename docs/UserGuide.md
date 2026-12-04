@@ -711,6 +711,8 @@ HR cannot grant ADMIN access. ADMIN account saves take effect immediately.
 Only ADMIN can request changes to an ADMIN account. Approval cannot remove the
 last active ADMIN. Pending forms, reporting assignments, Management duties, and
 open incident reviews that the new role cannot perform must be resolved first.
+Compatible Reports To assignments remain: a HEAD can become OFFICER while USER
+and OFFICER accounts (including pending requests) continue reporting to them.
 An Incident Reviewers assignment alone does not block a role change: compatible
 assignments stay, and incompatible department assignments are cleared automatically
 in the same save and recorded in the audit history. Changing the password or reviewers

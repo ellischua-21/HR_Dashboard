@@ -60,6 +60,7 @@ function database(t, initial = []) {
     employees: structuredClone(initial),
     accounts: [admin],
     requests: [],
+    roleChangeBlockers: [],
     events: [],
     writes: [],
     counter: 20
@@ -288,14 +289,25 @@ function database(t, initial = []) {
     }
     if (sql.includes('FROM account_requests WHERE id = ? FOR UPDATE'))
       return [state.requests.filter((row) => row.id === values[0])];
+    if (sql.includes('FROM user_roles WHERE assigned_head_email = ?'))
+      return [[...state.accounts, ...state.requests.filter((row) => row.email !== values[2])]
+        .filter((row) => [row.assigned_head_email, row.secondary_head_email].includes(values[0]))
+        .map((row) => ({ email: row.email, role: row.assigned_role || row.role }))];
+    if (sql.startsWith('SELECT user_email FROM user_forms WHERE status'))
+      return [state.roleChangeBlockers];
+    if (sql.startsWith('SELECT department FROM incident_department_reviewers'))
+      return [[]];
     if (sql.startsWith('INSERT INTO user_roles')) {
-      state.accounts.push({
+      const saved = {
         email: values[0],
         full_name: values[1],
         role: values[2],
         active: 1,
         is_setup_admin: values.length === 5 ? values[4] : 0
-      });
+      };
+      const existing = state.accounts.find((row) => row.email === saved.email);
+      if (existing) Object.assign(existing, saved);
+      else state.accounts.push(saved);
       return [{ affectedRows: 1 }];
     }
     if (sql.startsWith('DELETE FROM account_requests')) {
@@ -632,6 +644,69 @@ test('300-row import chunks retain partial error reporting and cross-chunk uniqu
   assert.equal(first.imported, 300);
   assert.equal(second.imported, 0);
   assert.equal(second.errors.length, 1);
+});
+
+test('HEAD can become OFFICER while retaining compatible USER and OFFICER reporting assignments', async (t) => {
+  const email = 'former-head@example.invalid';
+  const state = database(t, [employee('HEAD-1', email)]);
+  state.accounts.push(
+    { email, role: 'HEAD', active: 1 },
+    { email: 'user@example.invalid', role: 'USER', assigned_head_email: email },
+    { email: 'officer@example.invalid', role: 'OFFICER', secondary_head_email: email }
+  );
+  state.requests.push(
+    { id: 1, email, assigned_role: 'OFFICER', assigned_head_email: admin.email },
+    { id: 2, email: 'pending-user@example.invalid', assigned_role: 'USER', secondary_head_email: email },
+    { id: 3, email: 'pending-officer@example.invalid', assigned_role: 'OFFICER', assigned_head_email: email }
+  );
+  assert.equal((await approveAccountRequest(req, 1)).ok, true);
+  assert.equal(state.accounts.find((row) => row.email === email).role, 'OFFICER');
+  assert.equal(state.accounts.find((row) => row.role === 'USER').assigned_head_email, email);
+  assert.equal(state.requests.length, 2);
+});
+
+test('HEAD demotion still rejects incompatible primary, secondary, and pending reporting assignments', async (t) => {
+  for (const [source, role, field] of [
+    ['accounts', 'HEAD', 'assigned_head_email'],
+    ['requests', 'HEAD', 'secondary_head_email'],
+    ['accounts', 'HR', 'secondary_head_email'],
+    ['requests', 'ADMIN', 'assigned_head_email']
+  ]) {
+    await t.test(`${source}: ${role} ${field}`, async (t) => {
+      const email = 'former-head@example.invalid';
+      const state = database(t, [employee('HEAD-1', email)]);
+      state.accounts.push({ email, role: 'HEAD', active: 1 });
+      state.requests.push({ id: 1, email, assigned_role: 'OFFICER', assigned_head_email: admin.email });
+      state[source].push({
+        id: 2,
+        email: 'dependent@example.invalid',
+        [source === 'requests' ? 'assigned_role' : 'role']: role,
+        [field]: email
+      });
+      await assert.rejects(approveAccountRequest(req, 1), {
+        status: 409,
+        message: /Reassign accounts or pending account requests/
+      });
+      assert.equal(state.accounts.find((row) => row.email === email).role, 'HEAD');
+      assert.ok(state.requests.some((row) => row.id === 1));
+      assert.equal(state.writes.includes('audit'), false);
+      assert.ok(state.events.includes('rollback'));
+    });
+  }
+});
+
+test('HEAD demotion still rejects unresolved form, Management, or incident dependencies', async (t) => {
+  const email = 'former-head@example.invalid';
+  const state = database(t, [employee('HEAD-1', email)]);
+  state.accounts.push({ email, role: 'HEAD', active: 1 });
+  state.requests.push({ id: 1, email, assigned_role: 'OFFICER', assigned_head_email: admin.email });
+  state.roleChangeBlockers.push({ user_email: email });
+  await assert.rejects(approveAccountRequest(req, 1), {
+    status: 409,
+    message: /Resolve pending forms, Management duties, or incompatible open incident reviews/
+  });
+  assert.equal(state.accounts.find((row) => row.email === email).role, 'HEAD');
+  assert.ok(state.events.includes('rollback'));
 });
 
 test('account approval and email edits serialize without disconnecting the account', async (t) => {

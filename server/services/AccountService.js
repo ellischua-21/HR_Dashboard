@@ -671,19 +671,31 @@ async function applyAccountRequest(admin, requestId, connection) {
         409
       );
     const email = accountRequest.email;
+    const [reportingAssignments] = await connection.execute(
+      `SELECT email, role FROM user_roles WHERE assigned_head_email = ? OR secondary_head_email = ?
+       UNION SELECT email, assigned_role AS role FROM account_requests WHERE email <> ? AND (assigned_head_email = ? OR secondary_head_email = ?)`,
+      Array(5).fill(email)
+    );
+    if (
+      reportingAssignments.some(
+        (account) => !assignedReviewerRoles(account.role).includes(role)
+      )
+    )
+      throw httpError(
+        'Reassign accounts or pending account requests whose Reports To reviewer cannot have the new role.',
+        409
+      );
     const [dependencies] = await connection.execute(
-      `SELECT email FROM user_roles WHERE assigned_head_email = ? OR secondary_head_email = ?
-       UNION SELECT email FROM account_requests WHERE email <> ? AND (assigned_head_email = ? OR secondary_head_email = ?)
-       UNION SELECT user_email FROM user_forms WHERE status = 'PENDING' AND
+      `SELECT user_email FROM user_forms WHERE status = 'PENDING' AND
          (user_email = ? OR head_reviewer_email = ? OR secondary_head_reviewer_email = ?)
        UNION SELECT management_email FROM incident_workflow_settings WHERE management_email = ?
        UNION SELECT assigned_head_email FROM incident_reports WHERE status <> 'CLOSED' AND assigned_head_email = ?
          AND ? NOT IN ('HEAD', 'ADMIN') LIMIT 1`,
-      [...Array(10).fill(email), role]
+      [...Array(5).fill(email), role]
     );
     if (dependencies.length)
       throw httpError(
-        'Resolve pending forms, reporting assignments, Management duties, or incompatible open incident reviews before changing this account role.',
+        'Resolve pending forms, Management duties, or incompatible open incident reviews before changing this account role.',
         409
       );
   }
