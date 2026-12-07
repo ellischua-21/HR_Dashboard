@@ -63,8 +63,11 @@ async function assertAccountLoginSchemaReady(db = pool) {
     !unique.has('user_roles.employee_record_id') ||
     !unique.has('account_requests.employee_record_id')
   )
-    throw new Error(
-      'Account login migration is incomplete. Back up the database, deploy the canonical EmployeeID migration first, then run the reviewed account-login migration before starting the API.'
+    throw Object.assign(
+      new Error(
+        'Account login migration is incomplete. The startup identity migrations must finish before the API can start.'
+      ),
+      { code: 'ACCOUNT_LOGIN_MIGRATION_REQUIRED' }
     );
 }
 
@@ -1115,7 +1118,7 @@ async function initializeDatabase() {
     PRIMARY KEY (counter_name)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
-  await assertAccountLoginSchemaReady();
+  await require('./StartupIdentityMigration').ensureStartupIdentityReady(pool);
   await require('./IncidentWorkflowSchema').initializeIncidentWorkflowSchema(
     pool
   );
