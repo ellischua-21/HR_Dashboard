@@ -73,7 +73,7 @@ function employeeForForm(form, employees) {
     .toLowerCase();
   const matches = employees.filter(
     (employee) =>
-      String(employee.personal_email || '')
+      String(employee.account_email || '')
         .trim()
         .toLowerCase() === owner
   );
@@ -218,8 +218,9 @@ async function loadInventoryProjection(connection) {
 
 async function loadEmployees(connection) {
   const [employees] = await connection.execute(
-    `SELECT record_id, seq_no, name, emp_no, personal_email, company, department, record_status
-     FROM employees`
+    `SELECT e.record_id, e.seq_no, e.name, e.emp_no, e.company, e.department,
+            e.record_status, u.email AS account_email
+     FROM employees e LEFT JOIN user_roles u ON u.employee_record_id = e.record_id`
   );
   return employees;
 }

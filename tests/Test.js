@@ -248,7 +248,7 @@ test('employee display name uses the original surname-first format', () => {
   );
   assert.equal(
     EMP_FIELDS.find((field) => field[0] === 'personal_email')[1],
-    'Email'
+    'Primary Email'
   );
   assert.equal(
     EMP_FIELDS.some((field) => field[0] === 'email'),
@@ -420,6 +420,10 @@ test('form review enforces reviewer role and assigned account', async (t) => {
       rollback: async () => {},
       release() {},
       execute: async (sql, values) => {
+        if (sql.startsWith('SELECT template_key, user_email FROM user_forms WHERE id = ?'))
+          return [[{ template_key: form.template_key, user_email: form.user_email }]];
+        if (sql.includes('SELECT e.record_id FROM user_roles u JOIN employees e'))
+          return [[{ record_id: 'TEST-SUBMITTER' }]];
         if (sql.startsWith('SELECT template_key FROM user_forms'))
           return [[{ template_key: form.template_key }]];
         // FormService locks this row; TaskService reads it again after review.
@@ -797,9 +801,8 @@ test('accountability forms reject duplicate Tag # values after case and outside-
       { particulars: 'Chair set', quantity: 2, tagNumber: 'CHAIR-1' }
     ]
   });
-  assert.ok(
-    multipleItems.errors.some((message) => /Row 1: Qty must be a valid number/.test(message))
-  );
+  assert.deepEqual(multipleItems.errors, []);
+  assert.equal(multipleItems.data.propertyRecords[0].quantity, 2);
 });
 
 test('Head and HR/Admin approvals require a valid electronic signature', () => {

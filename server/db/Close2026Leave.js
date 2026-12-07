@@ -156,7 +156,9 @@ async function run2026LeaveClosure({ database, db }) {
       const allocation = allocations.find((entry) => entry.year === YEAR);
       if (!allocation) continue;
       const [matches] = await connection.execute(
-        'SELECT record_id FROM employees WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?)) LIMIT 2 FOR UPDATE',
+        `SELECT e.record_id FROM user_roles u JOIN employees e
+           ON e.record_id = u.employee_record_id
+         WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(?)) LIMIT 2 FOR UPDATE`,
         [form.user_email]
       );
       if (matches.length !== 1)

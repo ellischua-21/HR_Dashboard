@@ -112,6 +112,15 @@ function incidentFixture(t, overrides = {}) {
       /WHERE LOWER\(TRIM\(personal_email\)\)/.test(sql)
     )
       return accountIdentityMock(() => state.actor)(sql, values);
+    if (sql.includes('FROM employees WHERE record_id = ? LIMIT 1'))
+      return [[{
+        record_id: values[0],
+        name: state.actor.full_name,
+        personal_email: state.actor.email,
+        emp_no: 'TEST-001',
+        status: 'Regular',
+        record_status: 'Active'
+      }]];
     if (sql.includes('SELECT workflow_version'))
       return [[{ workflow_version: state.row.workflow_version }]];
     if (sql.includes('SELECT r.*, w.report'))
@@ -148,6 +157,8 @@ function incidentFixture(t, overrides = {}) {
       return [[{ management_email: MANAGER }]];
     if (sql.includes('SELECT 1 FROM user_roles u'))
       return [values[0] === MANAGER ? [{ found: 1 }] : []];
+    if (sql.includes('SELECT u.email FROM incident_participants p JOIN user_roles u'))
+      return [[]];
     if (sql.includes('SELECT position FROM employees'))
       return [[{ position: 'Synthetic HEAD' }]];
     if (sql.includes('SELECT id,SHA2(file_data')) return [[]];

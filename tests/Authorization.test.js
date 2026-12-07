@@ -39,6 +39,7 @@ const privileged = [
 function fixture(t, role, extra = privileged.join(',')) {
   const account = {
     email: 'reviewer@example.com',
+    employee_record_id: 'TEST-REVIEWER',
     role,
     active: 1,
     extra_perms: extra
@@ -147,6 +148,7 @@ for (const role of ['HR', 'ADMIN']) {
       'emp.archive',
       'report.run',
       'announcements.manage',
+      'announcements.read',
       'inbox.read',
       'account.password'
     ];
@@ -187,6 +189,7 @@ for (const role of ['HR', 'ADMIN']) {
           ? [[]]
           : accountIdentityMock(() => ({
               email: req.session.userEmail,
+              employee_record_id: 'TEST-REVIEWER',
               role,
               active: 1
             }))(sql, values)
@@ -227,14 +230,17 @@ test('archived accounts lose existing sessions while only setup ADMIN may have n
 
   account.is_setup_admin = 1;
   account.noEmployee = true;
+  account.employee_record_id = null;
   assert.equal((await getCurrentUser(req)).role, 'ADMIN');
 
   account.noEmployee = false;
   account.archived = true;
+  account.employee_record_id = 'TEST-REVIEWER';
   assert.equal(await getCurrentUser(req), null);
 
   account.is_setup_admin = 0;
   account.noEmployee = true;
+  account.employee_record_id = null;
   assert.equal(await getCurrentUser(req), null);
 });
 
@@ -244,8 +250,9 @@ test('login route rejects an archived setup ADMIN but permits setup ADMIN with n
   const originalSecret = process.env.SESSION_SECRET;
   const state = { account: null, employee: null };
   database.initializeDatabase = () => new Promise(() => {});
-  database.pool.execute = async (sql) => {
-    if (sql.includes('FROM user_roles')) return [[state.account]];
+  database.pool.execute = async (sql, values = []) => {
+    if (sql.includes('FROM user_roles'))
+      return state.account?.login_email === values[0] ? [[state.account]] : [[]];
     if (sql.includes('FROM employees'))
       return [state.employee ? [state.employee] : []];
     throw new Error('Unexpected login query: ' + sql);
@@ -264,6 +271,8 @@ test('login route rejects an archived setup ADMIN but permits setup ADMIN with n
     .route.stack[0].handle;
   const account = {
     email: 'setup-admin@example.invalid',
+    login_email: 'setup-admin@example.invalid',
+    employee_record_id: 'TEST-SETUP-ADMIN',
     full_name: 'Setup Admin',
     role: 'ADMIN',
     active: 1,
@@ -272,9 +281,9 @@ test('login route rejects an archived setup ADMIN but permits setup ADMIN with n
     extra_perms: '',
     is_hr_head: 0
   };
-  const callLogin = async () => {
+  const callLogin = async (email = account.login_email) => {
     const req = {
-      body: { email: account.email, password: 'correct horse battery staple' },
+      body: { email, password: 'correct horse battery staple' },
       session: { regenerate: (callback) => callback() }
     };
     let status = 200;
@@ -296,6 +305,22 @@ test('login route rejects an archived setup ADMIN but permits setup ADMIN with n
   assert.equal(setupLogin.status, 200);
   assert.equal(setupLogin.body.role, 'ADMIN');
   assert.equal(setupLogin.body.employee_id, null);
+
+  state.account = {
+    ...account,
+    email: 'primary@example.invalid',
+    login_email: 'corporate@example.invalid',
+    employee_record_id: 'EMP-CORP',
+    role: 'USER',
+    is_setup_admin: 0
+  };
+  state.employee = { record_id: 'EMP-CORP', record_status: 'Active' };
+  assert.equal((await callLogin('primary@example.invalid')).status, 401);
+  assert.equal((await callLogin('corporate@example.invalid')).status, 200);
+
+  state.employee.record_status = 'Archived';
+  assert.equal((await callLogin('corporate@example.invalid')).status, 403);
+  assert.equal((await callLogin('primary@example.invalid')).status, 401);
 });
 
 test('non-privileged extras survive while retired permissions remain ignored', async (t) => {

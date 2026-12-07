@@ -46,7 +46,7 @@ async function source(db, type, id, lock = false) {
          WHERE reviewer.role = 'HR' AND reviewer.active = 1
            AND reviewer.email IN (?, ?)
            AND NOT EXISTS (SELECT 1 FROM employees e
-             WHERE LOWER(TRIM(e.personal_email)) = LOWER(TRIM(reviewer.email))
+             WHERE e.record_id = reviewer.employee_record_id
                AND COALESCE(e.record_status, 'Active') = 'Archived')`,
         [row.head_reviewer_email, row.secondary_head_reviewer_email]
       );
@@ -98,7 +98,8 @@ async function source(db, type, id, lock = false) {
           ? 'Awaiting requested information'
           : '';
   const [participants] = await db.execute(
-    `SELECT e.personal_email FROM incident_participants p JOIN employees e ON e.record_id=p.employee_record_id WHERE p.incident_id=?`,
+    `SELECT u.email FROM incident_participants p JOIN user_roles u
+       ON u.employee_record_id = p.employee_record_id WHERE p.incident_id=?`,
     [id]
   );
   return {
@@ -113,7 +114,7 @@ async function source(db, type, id, lock = false) {
       ![
         row.reporter_email,
         row.reported_employee_email,
-        ...participants.map((p) => p.personal_email)
+        ...participants.map((p) => p.email)
       ]
         .filter(Boolean)
         .some((email) => email.toLowerCase() === user.email.toLowerCase())

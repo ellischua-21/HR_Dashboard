@@ -3,7 +3,10 @@ node_modules/
 /tests/**
 !/tests/**/
 !tests/Assets.test.js
+!tests/AccountLoginMigration.test.js
+!tests/AnnouncementAudience.test.js
 !tests/CanonicalEmployeeIdMigration.test.js
+!tests/ImportLoginIntegrity.test.js
 /docs/**
 !/docs/**/
 .env

@@ -103,8 +103,9 @@ async function access(db, user, row) {
   const assigned = same(user.email, row.assigned_head_email);
   const manager = same(user.email, row.management_email);
   const [[participant]] = await db.execute(
-    `SELECT 1 FROM incident_participants p JOIN employees e ON e.record_id = p.employee_record_id
-    WHERE p.incident_id = ? AND LOWER(e.personal_email) = LOWER(?) LIMIT 1`,
+    `SELECT 1 FROM incident_participants p JOIN user_roles u
+      ON u.employee_record_id = p.employee_record_id
+    WHERE p.incident_id = ? AND LOWER(u.email) = LOWER(?) LIMIT 1`,
     [row.id, user.email]
   );
   const [[requested]] = await db.execute(

@@ -7,11 +7,13 @@ const {
 } = require('../utils/EmployeeIdentityLock');
 const {
   hasDuplicateEmployeeEmail,
-  DUPLICATE_EMAIL
+  DUPLICATE_EMAIL,
+  preferredLoginEmail,
+  validatePreferredLoginEmail
 } = require('./EmployeeEmailService');
 const { logAudit } = require('./AuditService');
 const { hashPassword, verifyPassword } = require('../utils/Password');
-const { sanitize } = require('../utils/Validation');
+const { sanitize, isSeparationDue } = require('../utils/Validation');
 const { getAccountEmployee } = require('../utils/EmployeeIdentity');
 const { canAssignDepartmentHead } = require('../../shared/IncidentWorkflow');
 const {
@@ -112,12 +114,14 @@ async function listAssignableHeads(req) {
     );
   }
   const [rows] = await pool.query(
-    `SELECT email, full_name, role, 'ACTIVE' AS assignment_status
+    `SELECT email, login_email, full_name, role, 'ACTIVE' AS assignment_status
      FROM user_roles WHERE role IN ('HEAD', 'OFFICER', 'HR', 'ADMIN') AND active = 1
      UNION ALL
-     SELECT email, full_name, assigned_role AS role, 'PENDING' AS assignment_status
-     FROM account_requests WHERE assigned_role IN ('HEAD', 'OFFICER', 'HR', 'ADMIN')
-       AND email NOT IN (SELECT email FROM user_roles)
+     SELECT r.email, COALESCE(NULLIF(TRIM(e.corp_email), ''), e.personal_email, r.email) AS login_email,
+       r.full_name, r.assigned_role AS role, 'PENDING' AS assignment_status
+     FROM account_requests r LEFT JOIN employees e ON e.record_id = r.employee_record_id
+     WHERE r.assigned_role IN ('HEAD', 'OFFICER', 'HR', 'ADMIN')
+       AND r.email NOT IN (SELECT email FROM user_roles)
      ORDER BY full_name, email`
   );
   return rows;
@@ -128,7 +132,8 @@ async function createEmployeeAccountRequest(
   employee,
   accountData,
   connection,
-  allowExisting = false
+  allowExisting = false,
+  previousEmployee = null
 ) {
   const user = await requirePerm(req, 'emp.write');
   if (!['HR', 'ADMIN'].includes(user.role)) {
@@ -146,27 +151,31 @@ async function createEmployeeAccountRequest(
     sanitize(accountData && accountData.secondaryHeadEmail).toLowerCase() ||
     null;
   const password = (accountData && accountData.password) ?? '';
-  const email = sanitize(employee.personal_email).toLowerCase();
+  const email = preferredLoginEmail(employee);
   const name = sanitize(employee.name);
+  let account = null;
+  let pending = null;
   let previous = null;
+  let principalEmail = email;
   if (allowExisting) {
-    const linked = await getAccountEmployee(email, connection, true);
-    if (!linked || linked.record_id !== employee.record_id)
-      throw httpError(
-        'A unique employee record with Primary Email is required.',
-        409
-      );
-    if (await hasDuplicateEmployeeEmail(connection, email, employee.record_id))
+    if (
+      await hasDuplicateEmployeeEmail(
+        connection,
+        employee.personal_email,
+        employee.record_id
+      )
+    )
       throw httpError(DUPLICATE_EMAIL, 409);
-    const [[account]] = await connection.execute(
-      'SELECT role, password_hash FROM user_roles WHERE email = ? FOR UPDATE',
-      [email]
+    [[account]] = await connection.execute(
+      'SELECT email, role, password_hash FROM user_roles WHERE employee_record_id = ? FOR UPDATE',
+      [employee.record_id]
     );
-    const [[pending]] = await connection.execute(
-      'SELECT assigned_role AS role, password_hash FROM account_requests WHERE email = ? FOR UPDATE',
-      [email]
+    [[pending]] = await connection.execute(
+      'SELECT email, assigned_role AS role, password_hash FROM account_requests WHERE employee_record_id = ? FOR UPDATE',
+      [employee.record_id]
     );
     previous = pending || account;
+    principalEmail = account?.email || pending?.email || email;
     if (account?.role === 'ADMIN' && user.role !== 'ADMIN')
       throw httpError(
         'Only ADMIN can request changes to an ADMIN account.',
@@ -177,8 +186,14 @@ async function createEmployeeAccountRequest(
     throw httpError('Choose a valid account role.', 400);
   }
   if (!EMAIL_PATTERN.test(email) || email.length > 191) {
-    throw httpError('Enter a valid Primary Email to create an account.', 400);
+    throw httpError('Enter a valid Corporate Email or Primary Email.', 400);
   }
+  const loginError = await validatePreferredLoginEmail(
+    connection,
+    employee,
+    previous ? previousEmployee : null
+  );
+  if (loginError) throw httpError(loginError, 409);
   if (
     typeof password !== 'string' ||
     ((password || !previous) && (password.length < 12 || password.length > 128))
@@ -218,7 +233,7 @@ async function createEmployeeAccountRequest(
        SELECT email FROM account_requests WHERE email = ? AND assigned_role IN (${reviewerPlaceholders})`,
       [headEmail, ...reviewerRoles, headEmail, ...reviewerRoles]
     );
-    if (!headRows.length || headEmail === email) {
+    if (!headRows.length || headEmail === principalEmail) {
       throw httpError(
         `Choose an active or pending ${reviewerRoles.join(', ')} account in Reports To.`,
         400
@@ -229,30 +244,44 @@ async function createEmployeeAccountRequest(
   const [existing] = await connection.execute(
     `SELECT email FROM user_roles WHERE email = ?
      UNION SELECT email FROM account_requests WHERE email = ?`,
-    [email, email]
+    [principalEmail, principalEmail]
   );
-  if (existing.length && !allowExisting) {
+  if (existing.length && !allowExisting && !pending) {
     throw httpError(
-      'An account or pending request already exists for this Primary Email.',
+      'An account or pending request already exists for this employee.',
       409
     );
   }
-  await connection.execute(
-    `INSERT INTO account_requests
-       (full_name, email, assigned_role, assigned_head_email, secondary_head_email, password_hash)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), assigned_role = VALUES(assigned_role),
-       assigned_head_email = VALUES(assigned_head_email), secondary_head_email = VALUES(secondary_head_email),
-       password_hash = VALUES(password_hash)`,
-    [
-      name,
-      email,
-      role,
-      assignedHeadEmail,
-      secondaryHeadEmail,
-      password ? hashPassword(password) : previous.password_hash
-    ]
-  );
+  if (pending) {
+    await connection.execute(
+      `UPDATE account_requests SET full_name = ?, assigned_role = ?,
+         assigned_head_email = ?, secondary_head_email = ?, password_hash = ?
+       WHERE employee_record_id = ?`,
+      [
+        name,
+        role,
+        assignedHeadEmail,
+        secondaryHeadEmail,
+        password ? hashPassword(password) : previous.password_hash,
+        employee.record_id
+      ]
+    );
+  } else {
+    await connection.execute(
+      `INSERT INTO account_requests
+         (full_name, email, employee_record_id, assigned_role, assigned_head_email, secondary_head_email, password_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        name,
+        principalEmail,
+        employee.record_id,
+        role,
+        assignedHeadEmail,
+        secondaryHeadEmail,
+        password ? hashPassword(password) : previous?.password_hash
+      ]
+    );
+  }
   await logAudit(
     user.email,
     allowExisting && previous
@@ -264,8 +293,8 @@ async function createEmployeeAccountRequest(
   );
   if (user.role === 'ADMIN') {
     const [[request]] = await connection.execute(
-      'SELECT id FROM account_requests WHERE email = ? FOR UPDATE',
-      [email]
+      'SELECT id FROM account_requests WHERE employee_record_id = ? FOR UPDATE',
+      [employee.record_id]
     );
     await applyAccountRequest(user, request.id, connection);
     return { accountRequestSubmitted: false, accountAccessApplied: true };
@@ -274,24 +303,25 @@ async function createEmployeeAccountRequest(
 }
 
 async function getEmployeeAccountAccess(employee) {
-  const email = String(employee.personal_email || '')
-    .trim()
-    .toLowerCase();
-  if (!email) return null;
   const [[accounts], [requests]] = await Promise.all([
     pool.execute(
-      'SELECT role, assigned_head_email AS assignedHeadEmail, secondary_head_email AS secondaryHeadEmail FROM user_roles WHERE email = ?',
-      [email]
+      'SELECT email, login_email, role, assigned_head_email AS assignedHeadEmail, secondary_head_email AS secondaryHeadEmail FROM user_roles WHERE employee_record_id = ?',
+      [employee.record_id]
     ),
     pool.execute(
-      'SELECT assigned_role AS role, assigned_head_email AS assignedHeadEmail, secondary_head_email AS secondaryHeadEmail FROM account_requests WHERE email = ?',
-      [email]
+      `SELECT r.email, COALESCE(NULLIF(TRIM(e.corp_email), ''), e.personal_email, r.email) AS login_email,
+         r.assigned_role AS role, r.assigned_head_email AS assignedHeadEmail,
+         r.secondary_head_email AS secondaryHeadEmail
+       FROM account_requests r LEFT JOIN employees e ON e.record_id = r.employee_record_id
+       WHERE r.employee_record_id = ?`,
+      [employee.record_id]
     )
   ]);
   const selected = requests[0] || accounts[0];
   return selected
     ? {
         ...selected,
+        email: selected.email,
         existingRole: accounts[0]?.role || null,
         pending: Boolean(requests.length)
       }
@@ -350,11 +380,14 @@ async function getAccountRequestCount(req) {
 async function getAccountManagement(req) {
   await requirePerm(req, 'admin.manage');
   const [requests] = await pool.query(
-    `SELECT r.id, r.full_name, r.email, r.assigned_role, r.assigned_head_email, r.secondary_head_email,
+    `SELECT r.id, r.full_name, r.email,
+            COALESCE(NULLIF(TRIM(e.corp_email), ''), e.personal_email, r.email) AS login_email,
+            r.assigned_role, r.assigned_head_email, r.secondary_head_email,
             COALESCE(NULLIF(h.full_name, ''), NULLIF(p.full_name, ''), r.assigned_head_email, '') AS assigned_head_name,
             COALESCE(NULLIF(h2.full_name, ''), NULLIF(p2.full_name, ''), r.secondary_head_email, '') AS secondary_head_name,
             r.requested_at
      FROM account_requests r
+     LEFT JOIN employees e ON e.record_id = r.employee_record_id
      LEFT JOIN user_roles h ON h.email = r.assigned_head_email
      LEFT JOIN account_requests p ON p.email = r.assigned_head_email
      LEFT JOIN user_roles h2 ON h2.email = r.secondary_head_email
@@ -362,7 +395,7 @@ async function getAccountManagement(req) {
      ORDER BY r.requested_at, r.id`
   );
   const [accounts] = await pool.query(
-    `SELECT u.email, u.full_name, u.role, u.active, u.created_at, u.assigned_head_email, u.secondary_head_email, u.is_hr_head,
+    `SELECT u.email, u.login_email, u.full_name, u.role, u.active, u.created_at, u.assigned_head_email, u.secondary_head_email, u.is_hr_head,
             h.full_name AS assigned_head_name, h2.full_name AS secondary_head_name
      FROM user_roles u LEFT JOIN user_roles h ON h.email = u.assigned_head_email
      LEFT JOIN user_roles h2 ON h2.email = u.secondary_head_email
@@ -608,7 +641,7 @@ async function saveAccountChanges(req, changes) {
 
 async function applyAccountRequest(admin, requestId, connection) {
   const [requests] = await connection.execute(
-    `SELECT id, full_name, email, assigned_role, assigned_head_email, secondary_head_email, password_hash
+    `SELECT id, full_name, email, employee_record_id, assigned_role, assigned_head_email, secondary_head_email, password_hash
      FROM account_requests WHERE id = ? FOR UPDATE`,
     [requestId]
   );
@@ -627,6 +660,11 @@ async function applyAccountRequest(admin, requestId, connection) {
       'A unique employee record must exist before this account can be approved.',
       409
     );
+  if (isSeparationDue(employee))
+    throw httpError(
+      'This employee is due to be archived and cannot receive account access.',
+      409
+    );
   if (
     await hasDuplicateEmployeeEmail(
       connection,
@@ -642,12 +680,17 @@ async function applyAccountRequest(admin, requestId, connection) {
     ? ACCOUNT_ROLE_MAP[accountRequest.assigned_role]
     : null;
   const [accounts] = await connection.query(
-    'SELECT email, role, active, is_hr_head FROM user_roles FOR UPDATE'
+    'SELECT email, login_email, employee_record_id, role, active, is_hr_head FROM user_roles FOR UPDATE'
   );
   const existingAccount = accounts.find(
-    (account) =>
-      account.email.toLowerCase() === accountRequest.email.toLowerCase()
+    (account) => account.employee_record_id === accountRequest.employee_record_id
   );
+  const principalEmail = existingAccount?.email || accountRequest.email;
+  const loginEmail = existingAccount?.login_email || preferredLoginEmail(employee);
+  const loginError = existingAccount
+    ? null
+    : await validatePreferredLoginEmail(connection, employee);
+  if (loginError) throw httpError(loginError, 409);
   if (!['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN'].includes(role)) {
     throw httpError(
       'This request has no valid assigned role; reject it and recreate it from Employee Registration.',
@@ -670,7 +713,7 @@ async function applyAccountRequest(admin, requestId, connection) {
         'Designate another Head HR before changing this account role.',
         409
       );
-    const email = accountRequest.email;
+    const email = principalEmail;
     const [reportingAssignments] = await connection.execute(
       `SELECT email, role FROM user_roles WHERE assigned_head_email = ? OR secondary_head_email = ?
        UNION SELECT email, assigned_role AS role FROM account_requests WHERE email <> ? AND (assigned_head_email = ? OR secondary_head_email = ?)`,
@@ -733,7 +776,7 @@ async function applyAccountRequest(admin, requestId, connection) {
     accountRequest.assigned_head_email,
     accountRequest.secondary_head_email
   ].filter(Boolean)) {
-    if (headEmail === accountRequest.email)
+    if (headEmail === principalEmail)
       throw httpError('An account cannot be assigned to itself.', 400);
     const [heads] = await connection.execute(
       `SELECT email FROM user_roles WHERE email = ? AND role IN (${reviewerPlaceholders}) AND active = 1`,
@@ -748,13 +791,16 @@ async function applyAccountRequest(admin, requestId, connection) {
   }
   await connection.execute(
     `INSERT INTO user_roles
-       (email, full_name, role, assigned_head_email, secondary_head_email, active, extra_perms, password_hash)
-     VALUES (?, ?, ?, ?, ?, 1, '', ?)
+       (email, login_email, employee_record_id, full_name, role, assigned_head_email, secondary_head_email, active, extra_perms, password_hash)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, '', ?)
      ON DUPLICATE KEY UPDATE full_name = VALUES(full_name),
        extra_perms = IF(role = VALUES(role), extra_perms, ''), role = VALUES(role),
+       login_email = VALUES(login_email), employee_record_id = VALUES(employee_record_id),
        assigned_head_email = VALUES(assigned_head_email), secondary_head_email = VALUES(secondary_head_email), password_hash = VALUES(password_hash)`,
     [
-      accountRequest.email,
+      principalEmail,
+      loginEmail,
+      employee.record_id,
       employee.name,
       role,
       accountRequest.assigned_head_email,

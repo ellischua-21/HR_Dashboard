@@ -201,7 +201,7 @@ async function seedKnownReviewers(pool) {
       FROM user_roles u WHERE u.role = ? AND u.active = 1
       AND (LOWER(SUBSTRING_INDEX(u.email, '@', 1)) IN (${emailMarks})
         OR LOWER(REPLACE(REPLACE(u.full_name, ' ', ''), '.', '')) IN (${nameMarks}))
-      AND EXISTS (SELECT 1 FROM employees e WHERE LOWER(e.personal_email)=LOWER(u.email)
+      AND EXISTS (SELECT 1 FROM employees e WHERE e.record_id=u.employee_record_id
         AND e.record_status <> 'Archived') ORDER BY u.email`,
       [role, ...emailNames, ...fullNames]
     );

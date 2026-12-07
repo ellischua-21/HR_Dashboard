@@ -1384,23 +1384,31 @@ dialog.time-record-dialog {
 }
 .property-accountability-editor .time-record-table,
 .property-accountability-print-table {
-  min-width: 960px;
+  min-width: 1040px;
 }
 .property-accountability-editor .time-record-table th:nth-child(1),
 .property-accountability-editor .time-record-table td:nth-child(1) {
   width: 44px;
   text-align: center;
 }
+.property-accountability-editor .time-record-table th:nth-child(2),
+.property-accountability-editor .time-record-table td:nth-child(2) {
+  width: auto;
+}
 .property-accountability-editor .time-record-table th:nth-child(3),
 .property-accountability-editor .time-record-table td:nth-child(3) {
-  width: 18%;
+  width: 90px;
 }
 .property-accountability-editor .time-record-table th:nth-child(4),
 .property-accountability-editor .time-record-table td:nth-child(4) {
-  width: 210px;
+  width: 180px;
 }
 .property-accountability-editor .time-record-table th:nth-child(5),
 .property-accountability-editor .time-record-table td:nth-child(5) {
+  width: 210px;
+}
+.property-accountability-editor .time-record-table th:nth-child(6),
+.property-accountability-editor .time-record-table td:nth-child(6) {
   width: 24%;
 }
 .property-accountability-print-table th:nth-child(1),
@@ -1413,7 +1421,7 @@ dialog.time-record-dialog {
 }
 .property-accountability-print-table th:nth-child(3),
 .property-accountability-print-table td:nth-child(3) {
-  width: 18%;
+  width: 9%;
 }
 .property-accountability-print-table th:nth-child(4),
 .property-accountability-print-table td:nth-child(4) {
@@ -1421,6 +1429,10 @@ dialog.time-record-dialog {
 }
 .property-accountability-print-table th:nth-child(5),
 .property-accountability-print-table td:nth-child(5) {
+  width: 18%;
+}
+.property-accountability-print-table th:nth-child(6),
+.property-accountability-print-table td:nth-child(6) {
   width: 24%;
 }
 .time-record-row-number {

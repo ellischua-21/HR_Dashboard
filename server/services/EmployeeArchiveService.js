@@ -12,7 +12,7 @@ let reportedAdminBlock = false;
 
 async function archiveEmployeeRecord(connection, recordId, actor, detail) {
   const [rows] = await connection.execute(
-    'SELECT record_id, personal_email, record_status, status, separation_date FROM employees WHERE record_id = ? FOR UPDATE',
+    'SELECT record_id, record_status, status, separation_date FROM employees WHERE record_id = ? FOR UPDATE',
     [recordId]
   );
   if (!rows.length) {
@@ -24,19 +24,16 @@ async function archiveEmployeeRecord(connection, recordId, actor, detail) {
   if (employee.record_status === 'Archived') return false;
 
   const [[account]] = await connection.execute(
-    'SELECT role, active FROM user_roles WHERE email = LOWER(TRIM(?)) LIMIT 1 FOR UPDATE',
-    [employee.personal_email || '']
+    'SELECT role, active FROM user_roles WHERE employee_record_id = ? LIMIT 1 FOR UPDATE',
+    [recordId]
   );
   if (account?.role === 'ADMIN' && account.active) {
     const [[admins]] = await connection.execute(
       `SELECT COUNT(*) AS total FROM user_roles a WHERE a.role = 'ADMIN' AND a.active = 1
-        AND ((a.is_setup_admin = 1 AND NOT EXISTS (SELECT 1 FROM employees any_record
-          WHERE LOWER(TRIM(any_record.personal_email)) = LOWER(TRIM(a.email))))
-          OR ((SELECT COUNT(*) FROM employees linked_record
-            WHERE LOWER(TRIM(linked_record.personal_email)) = LOWER(TRIM(a.email))) = 1
-            AND EXISTS (SELECT 1 FROM employees active_record
-              WHERE LOWER(TRIM(active_record.personal_email)) = LOWER(TRIM(a.email))
-                AND COALESCE(active_record.record_status, 'Active') <> 'Archived')))`
+        AND ((a.is_setup_admin = 1 AND a.employee_record_id IS NULL)
+          OR (a.employee_record_id IS NOT NULL AND EXISTS (SELECT 1 FROM employees active_record
+            WHERE active_record.record_id = a.employee_record_id
+              AND COALESCE(active_record.record_status, 'Active') <> 'Archived')))`
     );
     if (Number(admins.total) <= 1) {
       const error = new Error(

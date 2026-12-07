@@ -12,6 +12,7 @@ const ROLE_PERMS = {
     'forms.self',
     'forms.view',
     'announcements.manage',
+    'announcements.read',
     'inbox.read',
     'account.password'
   ],
@@ -26,6 +27,7 @@ const ROLE_PERMS = {
     'forms.self',
     'forms.review',
     'announcements.manage',
+    'announcements.read',
     'inbox.read',
     'account.password'
   ],

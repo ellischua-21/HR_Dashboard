@@ -580,6 +580,17 @@ $('restore-employment-dialog').addEventListener('cancel', (event) => {
 });
 
 /* ---------- Registration / update form ---------- */
+function registrationAccountIdentityEmail() {
+  return String(
+    CUR?.accountAccess?.email ||
+      $('ff_corp_email')?.value ||
+      $('ff_personal_email')?.value ||
+      ''
+  )
+    .trim()
+    .toLowerCase();
+}
+
 VIEWS.register = guard(async () => {
   registrationReviewerSearch = null;
   if (!registrationSecondarySearch) {
@@ -594,15 +605,14 @@ VIEWS.register = guard(async () => {
             FormStatus.assignedReviewerRoles(
               $('r_account_role').value
             ).includes(head.role) &&
-            head.email.toLowerCase() !==
-              $('ff_personal_email').value.trim().toLowerCase() &&
+            head.email.toLowerCase() !== registrationAccountIdentityEmail() &&
             `${head.full_name} ${head.email}`
               .toLowerCase()
               .includes(query.toLowerCase())
         )
           .slice(0, 8)
           .map((head) => ({ ...head, name: head.full_name || head.email })),
-      details: (head) => [head.email],
+      details: (head) => [head.login_email || head.email],
       onClear: () => {
         $('r_secondary_head').value = '';
       },
@@ -716,9 +726,10 @@ VIEWS.register = guard(async () => {
       }
       if (k === 'emp_no') inp.maxLength = 191;
       if (k === 'personal_email') {
-        inp.placeholder = 'Leave blank for a record without a login account';
         inp.addEventListener('input', updateRegistrationAccountAccess);
       }
+      if (k === 'corp_email')
+        inp.addEventListener('input', updateRegistrationAccountAccess);
       if (k === 'birthday') inp.max = DateUtils.manilaDate();
       if (rec && rec[k] !== undefined)
         inp.value =
@@ -755,7 +766,7 @@ VIEWS.register = guard(async () => {
                   $('r_account_role').value
                 ).includes(head.role) &&
                 head.email.toLowerCase() !==
-                  $('ff_personal_email').value.trim().toLowerCase() &&
+                  registrationAccountIdentityEmail() &&
                 `${head.full_name} ${head.email}`
                   .toLowerCase()
                   .includes(query.toLowerCase())
@@ -763,7 +774,7 @@ VIEWS.register = guard(async () => {
               .slice(0, 8)
               .map((head) => ({ ...head, name: head.full_name || head.email })),
           details: (head) => [
-            head.email,
+            head.login_email || head.email,
             head.assignment_status === 'PENDING' ? 'Pending approval' : ''
           ],
           onClear: () => {
@@ -874,7 +885,9 @@ function updateRegistrationAccountAccess() {
     $('ff_status')?.value,
     $('ff_separation_date')?.value
   );
-  const hasEmail = Boolean($('ff_personal_email').value.trim());
+  const hasEmail = Boolean(
+    $('ff_corp_email')?.value.trim() || $('ff_personal_email').value.trim()
+  );
   $('r_account_access').hidden = due;
   $('r_account_role').dataset.requiredIndicator = String(hasEmail && !due);
   for (const id of ['r_account_password', 'r_account_password_confirm'])
@@ -923,7 +936,9 @@ function updateRegistrationSeparation() {
 }
 function updateRegistrationRoleHelp() {
   const role = $('r_account_role').value;
-  const hasEmail = Boolean($('ff_personal_email').value.trim());
+  const hasEmail = Boolean(
+    $('ff_corp_email')?.value.trim() || $('ff_personal_email').value.trim()
+  );
   const secondary = $('r_secondary_head');
   const supportsReviewers = FormStatus.assignedReviewerRoles(role).length > 0;
   secondary.disabled = !supportsReviewers;
@@ -966,7 +981,10 @@ const formData = () => {
     }
   });
   if (CUR && CUR.record_id) d.record_id = CUR.record_id;
-  if (d.personal_email && !separationDue(d.status, d.separation_date)) {
+  if (
+    (d.corp_email || d.personal_email) &&
+    !separationDue(d.status, d.separation_date)
+  ) {
     const account = {
       role: $('r_account_role').value,
       password: $('r_account_password').value,

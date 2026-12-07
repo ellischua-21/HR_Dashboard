@@ -186,7 +186,7 @@ async function getIncidentCase(req, incidentId) {
     const [participants] = await pool.execute(
       `SELECT 1 FROM incident_participants p
        JOIN employees e ON e.record_id = p.employee_record_id
-       JOIN user_roles u ON LOWER(u.email) = LOWER(e.personal_email) AND u.active = 1
+       JOIN user_roles u ON u.employee_record_id = e.record_id AND u.active = 1
        WHERE p.incident_id = ? AND LOWER(u.email) = LOWER(?) LIMIT 1`,
       [id, user.email]
     );
@@ -486,7 +486,8 @@ async function getIncidentEvidence(req, evidenceId) {
             EXISTS (
               SELECT 1 FROM incident_participants p
               JOIN employees pe ON pe.record_id = p.employee_record_id
-              WHERE p.incident_id = i.id AND LOWER(pe.personal_email) = LOWER(?)
+              JOIN user_roles pu ON pu.employee_record_id = pe.record_id
+              WHERE p.incident_id = i.id AND LOWER(pu.email) = LOWER(?)
             ) AS isParticipant
      FROM incident_evidence e
      JOIN incident_reports i ON i.id = e.incident_id

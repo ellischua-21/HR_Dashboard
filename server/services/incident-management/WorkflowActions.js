@@ -634,7 +634,7 @@ async function management(req, id, input = {}) {
 }
 async function isActiveAdmin(db, email) {
   const [[account]] = await db.execute(
-    "SELECT 1 FROM user_roles u WHERE LOWER(u.email)=LOWER(?) AND u.role='ADMIN' AND u.active=1 AND EXISTS (SELECT 1 FROM employees e WHERE LOWER(e.personal_email)=LOWER(u.email) AND e.record_status<>'Archived') LIMIT 1",
+    "SELECT 1 FROM user_roles u WHERE LOWER(u.email)=LOWER(?) AND u.role='ADMIN' AND u.active=1 AND EXISTS (SELECT 1 FROM employees e WHERE e.record_id=u.employee_record_id AND e.record_status<>'Archived') LIMIT 1",
     [email]
   );
   return Boolean(account);

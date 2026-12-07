@@ -27,6 +27,8 @@ const normalized = (value) =>
     .toLowerCase();
 const admin = {
   email: 'setup@example.invalid',
+  login_email: 'setup@example.invalid',
+  employee_record_id: null,
   role: 'ADMIN',
   active: 1,
   is_setup_admin: 1
@@ -37,7 +39,9 @@ function employee(number, email = '') {
   for (const field of EMP_FIELDS) {
     if (!F.has(field, 'R') || F.has(field, 'C')) continue;
     row[field[0]] =
-      field[2] === 'list'
+      field[2] === 'email'
+        ? ''
+        : field[2] === 'list'
         ? LISTS[field[4]][0]
         : field[2] === 'date'
           ? '2000-01-01'
@@ -58,7 +62,7 @@ function employee(number, email = '') {
 function database(t, initial = []) {
   const state = {
     employees: structuredClone(initial),
-    accounts: [admin],
+    accounts: [structuredClone(admin)],
     requests: [],
     roleChangeBlockers: [],
     events: [],
@@ -74,6 +78,24 @@ function database(t, initial = []) {
     user_forms: [],
     audit_logs: []
   };
+  const employeeIdFor = (row) => {
+    if (row.employee_record_id) return row.employee_record_id;
+    const matches = state.employees.filter(
+      (employee) => normalized(employee.personal_email) === normalized(row.email)
+    );
+    if (matches.length !== 1) return null;
+    row.employee_record_id = matches[0].record_id;
+    return row.employee_record_id;
+  };
+  const accountRow = (row) => ({
+    ...row,
+    login_email: row.login_email || row.email,
+    employee_record_id: employeeIdFor(row)
+  });
+  const requestRow = (row) => ({
+    ...row,
+    employee_record_id: employeeIdFor(row)
+  });
   let holder = null;
   const waiting = [];
   async function execute(sql, values = [], connection = null) {
@@ -92,6 +114,41 @@ function database(t, initial = []) {
       next?.resolve();
       return [[{ released: 1 }]];
     }
+    if (sql.includes('LEFT JOIN employees ue')) {
+      const [email, , , employeeId] = values;
+      const accountConflict = state.accounts.map(accountRow).some((row) => {
+        if (row.employee_record_id === employeeId) return false;
+        const employee = state.employees.find(
+          (item) => item.record_id === row.employee_record_id
+        );
+        return [
+          row.email,
+          row.login_email,
+          employee?.corp_email || employee?.personal_email
+        ].some((value) => normalized(value) === normalized(email));
+      });
+      const requestConflict = state.requests.map(requestRow).some((row) => {
+        if (row.employee_record_id === employeeId) return false;
+        const employee = state.employees.find(
+          (item) => item.record_id === row.employee_record_id
+        );
+        return [row.email, employee?.corp_email || employee?.personal_email].some(
+          (value) => normalized(value) === normalized(email)
+        );
+      });
+      return [accountConflict || requestConflict ? [{ found: 1 }] : []];
+    }
+    if (sql.startsWith('SELECT 1 FROM user_roles WHERE employee_record_id')) {
+      const employeeId = values[0];
+      return [
+        [
+          ...state.accounts.map(accountRow),
+          ...state.requests.map(requestRow)
+        ].some((row) => row.employee_record_id === employeeId)
+          ? [{ found: 1 }]
+          : []
+      ];
+    }
     if (sql.startsWith('SELECT 1 FROM user_roles')) {
       const email = normalized(values[0]);
       return [
@@ -102,20 +159,46 @@ function database(t, initial = []) {
           : []
       ];
     }
-    if (sql.includes('FROM user_roles WHERE email = ? LIMIT 1'))
+    if (sql.startsWith('SELECT employee_record_id FROM user_roles'))
       return [
-        state.accounts.filter(
-          (row) => normalized(row.email) === normalized(values[0])
-        )
+        state.accounts
+          .filter((row) => normalized(row.email) === normalized(values[0]))
+          .map((row) => ({ employee_record_id: employeeIdFor(row) }))
       ];
-    if (sql.startsWith('SELECT record_id, name, personal_email, emp_no'))
+    if (sql.startsWith('SELECT employee_record_id FROM account_requests'))
+      return [
+        state.requests
+          .filter((row) => normalized(row.email) === normalized(values[0]))
+          .map((row) => ({ employee_record_id: employeeIdFor(row) }))
+      ];
+    if (sql.startsWith('SELECT employee_record_id AS record_id FROM user_roles'))
+      return [
+        [
+          ...state.accounts
+            .filter((row) => normalized(row.email) === normalized(values[0]))
+            .map((row) => ({ record_id: employeeIdFor(row) })),
+          ...state.requests
+            .filter((row) => normalized(row.email) === normalized(values[1]))
+            .map((row) => ({ record_id: employeeIdFor(row) }))
+        ].filter((row) => row.record_id)
+      ];
+    if (sql.startsWith('SELECT record_status FROM employees WHERE record_id'))
+      return [state.employees.filter((row) => row.record_id === values[0])];
+    if (sql.includes('COALESCE(NULLIF(TRIM(corp_email), \'\'), personal_email)'))
       return [
         state.employees
           .filter(
-            (row) => normalized(row.personal_email) === normalized(values[0])
+            (row) =>
+              normalized(row.corp_email) || normalized(row.personal_email)
+                ? normalized(row.corp_email || row.personal_email) === normalized(values[0])
+                : false
           )
           .slice(0, 2)
       ];
+    if (sql.startsWith('SELECT record_id, record_status, status, separation_date'))
+      return [state.employees.filter((row) => row.record_id === values[0])];
+    if (sql.startsWith('SELECT record_id, name, personal_email, emp_no'))
+      return [state.employees.filter((row) => row.record_id === values[0])];
     if (sql.startsWith('SELECT record_id, emp_no FROM employees FOR UPDATE'))
       return [state.employees.map(({ record_id, emp_no }) => ({ record_id, emp_no }))];
     if (sql.startsWith('SELECT 1 FROM employees WHERE record_id = ?'))
@@ -126,16 +209,29 @@ function database(t, initial = []) {
       return [state.employees.filter((row) => row.record_id === values[0])];
     if (sql.startsWith('SELECT record_id, personal_email, emp_no, record_status'))
       return [state.employees.filter((row) => row.record_id === values[0])];
-    if (sql.startsWith('SELECT role, active FROM user_roles WHERE email'))
-      return [state.accounts.filter((row) => normalized(row.email) === normalized(values[0]))];
+    if (sql.includes('FROM user_roles WHERE email = ? LIMIT 1'))
+      return [
+        state.accounts
+          .filter((row) => normalized(row.email) === normalized(values[0]))
+          .map(accountRow)
+      ];
+    if (sql.startsWith('SELECT role, active FROM user_roles WHERE employee_record_id'))
+      return [state.accounts.map(accountRow).filter((row) => row.employee_record_id === values[0])];
+    if (sql.startsWith('SELECT email, login_email FROM user_roles WHERE employee_record_id'))
+      return [state.accounts.map(accountRow).filter((row) => row.employee_record_id === values[0])];
+    if (sql.startsWith('SELECT email, login_email, role') && sql.includes('FROM user_roles WHERE employee_record_id'))
+      return [state.accounts.map(accountRow).filter((row) => row.employee_record_id === values[0])];
+    if (sql.includes('FROM user_roles WHERE employee_record_id = ?'))
+      return [state.accounts.map(accountRow).filter((row) => row.employee_record_id === values[0])];
+    if (sql.includes('FROM account_requests WHERE employee_record_id = ?'))
+      return [state.requests.map(requestRow).filter((row) => row.employee_record_id === values[0])];
     if (sql.includes("FROM user_roles a WHERE a.role = 'ADMIN'")) {
       const total = state.accounts.filter((account) => {
         if (account.role !== 'ADMIN' || !account.active) return false;
-        const matches = state.employees.filter(
-          (row) => normalized(row.personal_email) === normalized(account.email)
-        );
-        return (account.is_setup_admin && matches.length === 0) ||
-          (matches.length === 1 && matches[0].record_status !== 'Archived');
+        const recordId = employeeIdFor(account);
+        const employee = state.employees.find((row) => row.record_id === recordId);
+        return (account.is_setup_admin && !recordId) ||
+          (employee && employee.record_status !== 'Archived');
       }).length;
       return [[{ total }]];
     }
@@ -183,7 +279,7 @@ function database(t, initial = []) {
       return [state.employees
         .filter((row) => archived ? row.record_status === 'Archived' : row.record_status !== 'Archived')
         .map((row) => ({ ...row, account_active: Number(state.accounts.some((account) =>
-          normalized(account.email) === normalized(row.personal_email) && account.active
+          employeeIdFor(account) === row.record_id && account.active
         )) }))];
     }
     if (
@@ -233,6 +329,34 @@ function database(t, initial = []) {
       ];
     if (sql.startsWith('SELECT personal_email FROM employees'))
       return [state.employees];
+    if (sql.includes('FROM user_roles u LEFT JOIN employees e'))
+      return [
+        state.accounts.map((account) => {
+          const row = accountRow(account);
+          const employee = state.employees.find(
+            (item) => item.record_id === row.employee_record_id
+          );
+          return {
+            ...row,
+            personal_email: employee?.personal_email || null,
+            corp_email: employee?.corp_email || null
+          };
+        })
+      ];
+    if (sql.includes('FROM account_requests r LEFT JOIN employees e'))
+      return [
+        state.requests.map((request) => {
+          const row = requestRow(request);
+          const employee = state.employees.find(
+            (item) => item.record_id === row.employee_record_id
+          );
+          return {
+            ...row,
+            personal_email: employee?.personal_email || null,
+            corp_email: employee?.corp_email || null
+          };
+        })
+      ];
     if (sql.startsWith('SELECT emp_no FROM employees'))
       return [state.employees];
     if (sql.startsWith('SELECT * FROM employees WHERE record_id'))
@@ -349,14 +473,27 @@ function database(t, initial = []) {
         id: state.requests.length + 1,
         full_name: values[0],
         email: values[1],
-        assigned_role: values[2],
-        assigned_head_email: values[3],
-        password_hash: values[4]
+        employee_record_id: values[2],
+        assigned_role: values[3],
+        assigned_head_email: values[4],
+        secondary_head_email: values[5],
+        password_hash: values[6]
       });
       return [{ affectedRows: 1 }];
     }
+    if (sql.startsWith('UPDATE account_requests SET full_name')) {
+      const row = state.requests.find((item) => item.employee_record_id === values[5]);
+      if (row) {
+        row.full_name = values[0];
+        row.assigned_role = values[1];
+        row.assigned_head_email = values[2];
+        row.secondary_head_email = values[3];
+        row.password_hash = values[4];
+      }
+      return [{ affectedRows: row ? 1 : 0 }];
+    }
     if (sql.includes('FROM account_requests WHERE id = ? FOR UPDATE'))
-      return [state.requests.filter((row) => row.id === values[0])];
+      return [state.requests.filter((row) => row.id === values[0]).map(requestRow)];
     if (sql.includes('FROM user_roles WHERE assigned_head_email = ?'))
       return [[...state.accounts, ...state.requests.filter((row) => row.email !== values[2])]
         .filter((row) => [row.assigned_head_email, row.secondary_head_email].includes(values[0]))
@@ -366,17 +503,53 @@ function database(t, initial = []) {
     if (sql.startsWith('SELECT department FROM incident_department_reviewers'))
       return [[]];
     if (sql.startsWith('INSERT INTO user_roles')) {
-      const saved = {
-        email: values[0],
-        full_name: values[1],
-        role: values[2],
-        active: 1,
-        is_setup_admin: values.length === 5 ? values[4] : 0
-      };
+      const setupAdminInsert = sql.includes('is_setup_admin');
+      const saved = setupAdminInsert
+        ? {
+            email: values[0],
+            login_email: values[1],
+            employee_record_id: values[2],
+            full_name: values[3],
+            role: values[4],
+            active: 1,
+            password_hash: values[5],
+            is_setup_admin: values[6]
+          }
+        : {
+            email: values[0],
+            login_email: values[1],
+            employee_record_id: values[2],
+            full_name: values[3],
+            role: values[4],
+            assigned_head_email: values[5],
+            secondary_head_email: values[6],
+            active: 1,
+            is_setup_admin: 0,
+            password_hash: values[7]
+          };
       const existing = state.accounts.find((row) => row.email === saved.email);
       if (existing) Object.assign(existing, saved);
       else state.accounts.push(saved);
       return [{ affectedRows: 1 }];
+    }
+    if (sql.startsWith('UPDATE user_roles SET employee_record_id = ?, login_email = ?')) {
+      const row = state.accounts.find(
+        (item) =>
+          item.email === values[2] &&
+          item.role === 'ADMIN' &&
+          Number(item.is_setup_admin) === 1 &&
+          !item.employee_record_id
+      );
+      if (row) {
+        row.employee_record_id = values[0];
+        row.login_email = values[1];
+      }
+      return [{ affectedRows: row ? 1 : 0 }];
+    }
+    if (sql.startsWith('UPDATE user_roles SET login_email = ? WHERE employee_record_id = ?')) {
+      const row = state.accounts.find((item) => employeeIdFor(item) === values[1]);
+      if (row) row.login_email = values[0];
+      return [{ affectedRows: row ? 1 : 0 }];
     }
     if (sql.startsWith('DELETE FROM account_requests')) {
       state.requests = state.requests.filter((row) => row.id !== values[0]);
@@ -403,7 +576,7 @@ function database(t, initial = []) {
       execute: (sql, values) => execute(sql, values, connection),
       query: async (sql) => {
         assert.ok(sql.includes('FROM user_roles FOR UPDATE'));
-        return [state.accounts];
+        return [state.accounts.map(accountRow)];
       },
       beginTransaction: async () => {
         state.events.push('begin');
@@ -495,7 +668,11 @@ test('registration and editing reject duplicate employee emails', async (t) => {
   const create = await saveEmployee(req, {
     ...employee('C', 'USED@example.invalid'),
     record_id: undefined,
-    accountAccess: { role: 'HEAD', password: 'Synthetic-password-123' }
+    accountAccess: {
+      role: 'HEAD',
+      password: 'Synthetic-password-123',
+      assignedHeadEmail: admin.email
+    }
   });
   assert.equal(create.ok, false);
   const edit = await saveEmployee(req, {
@@ -505,18 +682,27 @@ test('registration and editing reject duplicate employee emails', async (t) => {
   assert.equal(edit.ok, false);
 });
 
-test('corporate email persists through registration, editing and import without changing login identity', async (t) => {
+test('corporate email is the account login while its principal and history stay stable', async (t) => {
   const state = database(t);
   const created = await saveEmployee(req, {
     ...employee('CORP-1', 'login@example.invalid'),
     record_id: undefined,
     corp_email: 'work@example.invalid',
-    accountAccess: { role: 'HEAD', password: 'Synthetic-password-123' }
+    accountAccess: {
+      role: 'HEAD',
+      password: 'Synthetic-password-123',
+      assignedHeadEmail: admin.email
+    }
   });
   assert.equal(created.ok, true);
   assert.equal(state.employees[0].corp_email, 'work@example.invalid');
-  assert.equal(state.requests[0].email, 'login@example.invalid');
-  await approveAccountRequest(req, state.requests[0].id);
+  assert.equal(state.requests.length, 0);
+  const createdAccount = state.accounts.find(
+    (account) => account.employee_record_id === 'CORP1'
+  );
+  assert.ok(createdAccount, JSON.stringify(state.accounts));
+  assert.equal(createdAccount.email, 'work@example.invalid');
+  assert.equal(createdAccount.login_email, 'work@example.invalid');
   const edited = await saveEmployee(req, {
     ...state.employees[0],
     corp_email: 'new-work@example.invalid'
@@ -525,7 +711,11 @@ test('corporate email persists through registration, editing and import without 
   assert.equal(state.employees[0].corp_email, 'new-work@example.invalid');
   assert.equal(state.employees[0].personal_email, 'login@example.invalid');
   assert.ok(
-    state.accounts.some((account) => account.email === 'login@example.invalid')
+    state.accounts.some((account) => account.email === 'work@example.invalid')
+  );
+  assert.equal(
+    state.accounts.find((account) => account.email === 'work@example.invalid').login_email,
+    'new-work@example.invalid'
   );
   assert.ok(
     !state.accounts.some(
@@ -550,8 +740,32 @@ test('corporate email persists through registration, editing and import without 
   );
 });
 
+test('adding the first account to an existing employee still checks reserved logins', async (t) => {
+  const state = database(t, [employee('A', 'primary@example.invalid')]);
+  state.employees[0].corp_email = 'reserved@example.invalid';
+  state.accounts.push({
+    email: 'other@example.invalid',
+    login_email: 'reserved@example.invalid',
+    employee_record_id: null,
+    role: 'USER',
+    active: 1
+  });
+  await assert.rejects(
+    saveEmployee(req, {
+      ...state.employees[0],
+      accountAccess: {
+        role: 'HEAD',
+        password: 'Synthetic-password-123',
+        assignedHeadEmail: admin.email
+      }
+    }),
+    { status: 409, message: /already reserved/ }
+  );
+  assert.equal(state.requests.length, 0);
+});
+
 for (const relationship of ['active', 'inactive', 'pending']) {
-  test(`email changes cannot disconnect the ${relationship} account relationship`, async (t) => {
+  test(`email changes preserve the ${relationship} account relationship`, async (t) => {
     const state = database(t, [employee('A', 'linked@example.invalid')]);
     if (relationship === 'pending')
       state.requests.push({ id: 1, email: 'LINKED@example.invalid' });
@@ -565,8 +779,16 @@ for (const relationship of ['active', 'inactive', 'pending']) {
       ...state.employees[0],
       personal_email: 'new@example.invalid'
     });
-    assert.equal(result.ok, false);
-    assert.equal(state.employees[0].personal_email, 'linked@example.invalid');
+    assert.equal(result.ok, true);
+    assert.equal(state.employees[0].personal_email, 'new@example.invalid');
+    if (relationship === 'pending') {
+      assert.equal(state.requests[0].email, 'LINKED@example.invalid');
+      assert.equal(state.requests[0].employee_record_id, 'A');
+    } else {
+      assert.equal(state.accounts[1].email, 'LINKED@example.invalid');
+      assert.equal(state.accounts[1].employee_record_id, 'A');
+      assert.equal(state.accounts[1].login_email, 'new@example.invalid');
+    }
   });
 }
 
@@ -651,7 +873,11 @@ test('equivalent edits preserve existing spelling; blanking is allowed only when
 const registration = (number, email) => ({
   ...employee(number, email),
   record_id: undefined,
-  accountAccess: { role: 'HEAD', password: 'Synthetic-password-123' }
+  accountAccess: {
+    role: 'HEAD',
+    password: 'Synthetic-password-123',
+    assignedHeadEmail: admin.email
+  }
 });
 
 test('simulated concurrent registrations allow only one normalized email', async (t) => {
@@ -662,7 +888,11 @@ test('simulated concurrent registrations allow only one normalized email', async
   ]);
   assert.equal(result.filter((row) => row.ok).length, 1);
   assert.equal(state.employees.length, 1);
-  assert.equal(state.requests.length, 1);
+  assert.equal(state.requests.length, 0);
+  assert.equal(
+    state.accounts.filter((account) => account.employee_record_id).length,
+    1
+  );
   assert.equal(state.events.filter((event) => event === 'unlock').length, 2);
 });
 
@@ -712,6 +942,18 @@ test('300-row import chunks retain partial error reporting and cross-chunk uniqu
   assert.equal(first.imported, 300);
   assert.equal(second.imported, 0);
   assert.equal(second.errors.length, 1);
+});
+
+test('import links the first setup ADMIN to its unique employee and current login', async (t) => {
+  const state = database(t);
+  state.accounts[0].password_hash = 'existing-password-hash';
+  const row = employee('IMPORT-SETUP', 'setup@example.invalid');
+  row.corp_email = 'setup@company.invalid';
+  const result = await importEmployees(req, [row], true);
+  assert.equal(result.imported, 1);
+  assert.equal(state.accounts[0].employee_record_id, 'IMPORTSETUP');
+  assert.equal(state.accounts[0].login_email, 'setup@company.invalid');
+  assert.equal(state.accounts[0].password_hash, 'existing-password-hash');
 });
 
 test('HEAD can become OFFICER while retaining compatible USER and OFFICER reporting assignments', async (t) => {
@@ -777,12 +1019,13 @@ test('HEAD demotion still rejects unresolved form, Management, or incident depen
   assert.ok(state.events.includes('rollback'));
 });
 
-test('account approval and email edits serialize without disconnecting the account', async (t) => {
+test('account approval and email edits serialize while keeping the linked account', async (t) => {
   const state = database(t, [employee('A', 'pending@example.invalid')]);
   state.requests.push({
     id: 1,
     email: 'pending@example.invalid',
     assigned_role: 'HEAD',
+    assigned_head_email: admin.email,
     password_hash: 'synthetic-hash'
   });
   const [approved, edited] = await Promise.all([
@@ -793,8 +1036,11 @@ test('account approval and email edits serialize without disconnecting the accou
     })
   ]);
   assert.equal(approved.ok, true);
-  assert.equal(edited.ok, false);
-  assert.equal(state.employees[0].personal_email, approved.email);
+  assert.equal(edited.ok, true);
+  assert.equal(state.employees[0].personal_email, 'changed@example.invalid');
+  const savedAccount = state.accounts.find((row) => row.employee_record_id === 'A');
+  assert.equal(savedAccount.email, approved.email);
+  assert.equal(savedAccount.login_email, 'changed@example.invalid');
   assert.equal(
     (await getCurrentUser({ session: { userEmail: approved.email } }))
       .employee_id,
@@ -807,6 +1053,35 @@ test('account approval and email edits serialize without disconnecting the accou
     'unlock'
   ]);
   assert.equal(state.events.filter((event) => event === 'release').length, 2);
+});
+
+test('account role approval preserves an existing conflict-held login', async (t) => {
+  const state = database(t, [employee('A', 'primary@example.invalid')]);
+  state.employees[0].corp_email = 'reserved@example.invalid';
+  state.accounts.push({
+    email: 'primary@example.invalid',
+    login_email: 'held-login@example.invalid',
+    employee_record_id: 'A',
+    full_name: 'Synthetic Employee',
+    role: 'USER',
+    active: 1,
+    password_hash: 'preserved-hash'
+  });
+  state.requests.push({
+    id: 1,
+    email: 'primary@example.invalid',
+    employee_record_id: 'A',
+    assigned_role: 'HEAD',
+    assigned_head_email: admin.email,
+    password_hash: 'preserved-hash'
+  });
+
+  const result = await approveAccountRequest(req, 1);
+  assert.equal(result.ok, true);
+  const account = state.accounts.find((row) => row.employee_record_id === 'A');
+  assert.equal(account.email, 'primary@example.invalid');
+  assert.equal(account.login_email, 'held-login@example.invalid');
+  assert.equal(account.password_hash, 'preserved-hash');
 });
 
 test('ambiguous legacy employee identities still block account approval without repair', async (t) => {

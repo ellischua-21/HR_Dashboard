@@ -173,10 +173,14 @@ test('all three time-record editors delete rows safely and preserve numbering an
       );
       assert.deepEqual(
         editor.querySelectorAll('th').map((cell) => cell.textContent),
-        ['#', 'Particulars / Property Description', 'Tag #', 'Date Issued', 'Remarks']
+        ['#', 'Particulars / Property Description', 'Qty', 'Tag #', 'Date Issued', 'Remarks']
       );
-      assert.equal(editor.querySelector('[data-time-record-field="quantity"]'), null);
-      assert.equal(editor.querySelector('tbody').querySelector('tr').children.length, 5);
+      const quantity = editor.querySelector('[data-time-record-field="quantity"]');
+      assert.equal(Number(quantity.value), 1);
+      assert.equal(quantity.min, '1');
+      assert.equal(quantity.max, '1000000');
+      assert.equal(quantity.step, '1');
+      assert.equal(editor.querySelector('tbody').querySelector('tr').children.length, 6);
     }
     confirmResult = false;
     const beforeBlankDelete = confirmations;
@@ -707,6 +711,7 @@ test('employee dashboard shows current leave balances and held or pending assets
           formId: 10,
           rowIndex: 0,
           particulars: 'Laptop',
+          quantity: 5,
           tagNumber: 'TAG-10',
           dateIssued: '2026-10-01',
           available: true
@@ -715,6 +720,7 @@ test('employee dashboard shows current leave balances and held or pending assets
           formId: 11,
           rowIndex: 2,
           particulars: 'Phone',
+          quantity: 2,
           tagNumber: 'TAG-11',
           dateIssued: '2026-10-02',
           available: false
@@ -749,8 +755,14 @@ test('employee dashboard shows current leave balances and held or pending assets
     .getElementById('employee-assets-body')
     .querySelectorAll('tr');
   assert.equal(rows.length, 2);
-  assert.match(rows[0].textContent, /LaptopTAG-1010\/01\/2026Held/);
-  assert.match(rows[1].textContent, /PhoneTAG-1110\/02\/2026Pending return/);
+  assert.deepEqual(
+    [rows[0].children[0].textContent, rows[0].children[1].textContent, rows[0].children[2].textContent, rows[0].children[4].textContent],
+    ['Laptop', '5', 'TAG-10', 'Held']
+  );
+  assert.deepEqual(
+    [rows[1].children[0].textContent, rows[1].children[1].textContent, rows[1].children[2].textContent, rows[1].children[4].textContent],
+    ['Phone', '2', 'TAG-11', 'Pending return']
+  );
   assert.equal(rows[1].dataset.source, '11:2');
   assert.deepEqual(
     calls.find((call) => call.method === 'getMyLeaveBalances').args,
@@ -1454,10 +1466,10 @@ test('registration exposes the supplied workbook headers without moving existing
     'YouTube',
     'Twitter/X'
   ];
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
     if (sql.includes('FROM user_roles'))
-      return [[{ email: 'qa@example.invalid', role: 'ADMIN', active: 1 }]];
-    if (sql.includes('LOWER(TRIM(personal_email))'))
+      return [[{ email: 'qa@example.invalid', employee_record_id: 'SYNTHETIC-ACTOR', role: 'ADMIN', active: 1 }]];
+    if (sql.includes('FROM employees') && values[0] === 'SYNTHETIC-ACTOR')
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'QA Actor' }]];
     throw new Error('Unexpected query: ' + sql);
   });

@@ -145,8 +145,8 @@ async function getInbox(req) {
                 AND LOWER(i.reported_employee_email) = LOWER(n.recipient_email) THEN 1
               WHEN n.notification_type = 'EXPLANATION_SENT' AND w.phase = 'HR' AND ${user.role === 'HR' ? 1 : 0} = 1
                 AND LOWER(i.reporter_email) <> LOWER(n.recipient_email) AND LOWER(i.reported_employee_email) <> LOWER(n.recipient_email)
-                AND NOT EXISTS (SELECT 1 FROM incident_participants ip JOIN employees pe ON pe.record_id=ip.employee_record_id
-                  WHERE ip.incident_id=i.id AND LOWER(pe.personal_email)=LOWER(n.recipient_email)) THEN 1
+                AND NOT EXISTS (SELECT 1 FROM incident_participants ip JOIN user_roles pu ON pu.employee_record_id=ip.employee_record_id
+                  WHERE ip.incident_id=i.id AND LOWER(pu.email)=LOWER(n.recipient_email)) THEN 1
               WHEN n.notification_type LIKE 'MANAGEMENT_%' AND w.phase = 'MANAGEMENT' AND LOWER(w.management_email) = LOWER(n.recipient_email) THEN 1
               WHEN n.notification_type LIKE 'INFO_REQ_%' AND information_request.status = 'PENDING' THEN 1
               ELSE 0
@@ -232,7 +232,7 @@ async function getInbox(req) {
             : notificationTitle(notification.notificationType),
       message:
         notification.notificationType === 'NTE_ISSUED'
-          ? `${notification.caseNumber} has advanced. Open HRIS to view information available to your account.`
+          ? `${notification.caseNumber} has advanced. Open NexSyncHR to view information available to your account.`
           : `${notification.caseNumber}: ${notification.subject} — ${notification.reportedEmployeeName}`,
       createdAt: notification.createdAt,
       notificationId: notification.notificationId,

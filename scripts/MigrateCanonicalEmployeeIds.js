@@ -2,6 +2,7 @@ require('dotenv').config();
 const crypto = require('node:crypto');
 const {
   REFERENCE_COLUMNS,
+  OPTIONAL_REFERENCE_COLUMNS,
   EMPLOYEE_AUDIT_ACTIONS,
   planCanonicalEmployeeIds,
   applyCanonicalEmployeeIdMappings,
@@ -98,6 +99,9 @@ function schemaProblems(schema) {
     ['user_forms', 'form_data']
   ];
   const missing = required
+    .filter(([table, column]) =>
+      !OPTIONAL_REFERENCE_COLUMNS.has(`${table}.${column}`)
+    )
     .filter(([table, column]) => !columns.has(`${table}.${column}`))
     .map(([table, column]) => `${table}.${column}`);
   const knownForeignKeys = schema.foreignKeys.filter(
@@ -529,7 +533,17 @@ async function applyData(connection, report, approval) {
         throw new Error(
           'Database data changed after preview; preview it again.'
         );
-      await applyCanonicalEmployeeIdMappings(connection, current.mappings);
+      const schema = await inspectSchema(connection, report.database);
+      const availableReferences = new Set(
+        schema.columns.map(
+          (column) => `${column.TABLE_NAME}.${column.COLUMN_NAME}`
+        )
+      );
+      await applyCanonicalEmployeeIdMappings(
+        connection,
+        current.mappings,
+        availableReferences
+      );
       if (current.legacyEmployeeIdPresent)
         await clearLegacyEmployeeNumbers(
           connection,
@@ -552,12 +566,12 @@ async function applyData(connection, report, approval) {
         return targetId && String(employee.record_id) !== targetId;
       }))
         throw new Error('Canonical employee identity verification failed.');
-      const schema = await inspectSchema(connection, report.database);
+      const finalSchema = await inspectSchema(connection, report.database);
       const { orphans } = await referenceCounts(
         connection,
         employees,
         [],
-        new Set(schema.columns.map((column) => `${column.TABLE_NAME}.${column.COLUMN_NAME}`))
+        new Set(finalSchema.columns.map((column) => `${column.TABLE_NAME}.${column.COLUMN_NAME}`))
       );
       if (Object.keys(orphans).length)
         throw new Error('Employee reference verification failed after conversion.');

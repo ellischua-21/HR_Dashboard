@@ -15,8 +15,8 @@ async function rows(req) {
     r.assigned_head_email AS assignedHeadEmail,r.date_reported AS dateFiled,r.created_at AS createdAt,r.updated_at AS updatedAt,
     r.status,r.workflow_version AS workflowVersion,r.group_id AS groupId,w.phase,w.head_pool AS headPool,w.management_email AS managementEmail,
     CASE WHEN r.workflow_version=2 AND (LOWER(r.reporter_email)=LOWER(?) OR LOWER(r.reported_employee_email)=LOWER(?) OR
-      EXISTS (SELECT 1 FROM incident_participants ip JOIN employees ie ON ie.record_id=ip.employee_record_id
-        WHERE ip.incident_id=r.id AND LOWER(ie.personal_email)=LOWER(?))) THEN 1 ELSE 0 END AS userInvolved,
+      EXISTS (SELECT 1 FROM incident_participants ip JOIN user_roles iu ON iu.employee_record_id=ip.employee_record_id
+        WHERE ip.incident_id=r.id AND LOWER(iu.email)=LOWER(?))) THEN 1 ELSE 0 END AS userInvolved,
     w.nte_issued_at AS nteIssuedAt,COALESCE(w.closed_at,(SELECT MAX(d.closed_at) FROM incident_decisions d WHERE d.incident_id=r.id),
       (SELECT MAX(a.created_at) FROM incident_activity a WHERE a.incident_id=r.id AND a.action IN ('CLOSED_FOR_DOCUMENTATION','INVESTIGATION_CLOSED','DECISION_CASE_CLOSED'))) AS closedAt,
     JSON_UNQUOTE(JSON_EXTRACT(w.decision,'$.outcome')) AS decisionOutcome,
@@ -190,8 +190,8 @@ async function badges(req) {
   } else if (user.role === 'HR') {
     reviewSql = `(w.nte_issued_at IS NOT NULL OR LOWER(r.assigned_head_email) = LOWER(?))
       AND LOWER(r.reporter_email) <> LOWER(?) AND LOWER(r.reported_employee_email) <> LOWER(?)
-      AND NOT EXISTS (SELECT 1 FROM incident_participants hp JOIN employees he ON he.record_id=hp.employee_record_id
-        WHERE hp.incident_id=r.id AND LOWER(he.personal_email)=LOWER(?))`;
+      AND NOT EXISTS (SELECT 1 FROM incident_participants hp JOIN user_roles hu ON hu.employee_record_id=hp.employee_record_id
+        WHERE hp.incident_id=r.id AND LOWER(hu.email)=LOWER(?))`;
     values.push(user.email);
     values.push(user.email, user.email, user.email);
   } else if (user.role === 'ADMIN') {

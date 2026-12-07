@@ -77,7 +77,7 @@ app.post('/api/login', async (req, res, next) => {
       .toLowerCase();
     const password = req.body.password;
     const [rows] = await pool.execute(
-      'SELECT email, role, active, password_hash, is_setup_admin FROM user_roles WHERE email = ? LIMIT 1',
+      'SELECT email, login_email, employee_record_id, role, active, password_hash, is_setup_admin FROM user_roles WHERE login_email = ? LIMIT 1',
       [email]
     );
     const user = rows[0];
@@ -391,7 +391,7 @@ initializeDatabase()
       15 * 60 * 1000
     ).unref();
     app.listen(port, '127.0.0.1', () => {
-      console.log(`HR Dashboard API ready at http://127.0.0.1:${port}`);
+      console.log(`NexSyncHR API ready at http://127.0.0.1:${port}`);
     });
   })
   .catch(async (error) => {

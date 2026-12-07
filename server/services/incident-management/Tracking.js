@@ -34,7 +34,7 @@ function incidentAccessScope(user, alias = '') {
       ? { sql: '1 = 1', values: [] }
       : {
           sql: `(LOWER(${prefix}reporter_email) = LOWER(?) OR LOWER(${prefix}reported_employee_email) = LOWER(?) OR LOWER(${prefix}assigned_head_email) = LOWER(?) OR ${prefix}id IN (
-      SELECT lp.incident_id FROM incident_participants lp JOIN employees le ON le.record_id = lp.employee_record_id WHERE LOWER(le.personal_email) = LOWER(?)))`,
+      SELECT lp.incident_id FROM incident_participants lp JOIN user_roles lu ON lu.employee_record_id = lp.employee_record_id WHERE LOWER(lu.email) = LOWER(?)))`,
           values: Array(4).fill(user.email)
         };
   if (['HR', 'ADMIN', 'HEAD', 'OFFICER', 'USER'].includes(user.role)) {
@@ -50,7 +50,7 @@ function incidentAccessScope(user, alias = '') {
             SELECT 1 FROM incident_department_reviewers ad JOIN user_roles au ON au.email = ad.reviewer_email AND au.active = 1 AND au.role = 'ADMIN' WHERE LOWER(ad.department) = LOWER('Heads') AND LOWER(au.email) = LOWER(?)))`
               : ''
           }))
-        OR EXISTS (SELECT 1 FROM incident_participants ap JOIN employees ae ON ae.record_id = ap.employee_record_id WHERE ap.incident_id = ${prefix}id AND LOWER(ae.personal_email) = LOWER(?))
+        OR EXISTS (SELECT 1 FROM incident_participants ap JOIN user_roles au ON au.employee_record_id = ap.employee_record_id WHERE ap.incident_id = ${prefix}id AND LOWER(au.email) = LOWER(?))
         OR EXISTS (SELECT 1 FROM incident_information_requests ar WHERE ar.incident_id = ${prefix}id AND LOWER(ar.recipient_email) = LOWER(?))
       )))`,
       values: [

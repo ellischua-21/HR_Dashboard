@@ -29,9 +29,41 @@ const {
   matrixActionForOccurrence
 } = require('../server/services/incident-management/Conduct');
 
+function identityRows(sql, values = [], role) {
+  if (sql.includes('SELECT employee_record_id AS record_id FROM user_roles'))
+    return [[{ record_id: `TEST-${String(values[0]).toLowerCase()}` }]];
+  if (sql.includes('SELECT record_status FROM employees'))
+    return [[{ record_status: 'Active' }]];
+  if (sql.includes('FROM employees WHERE record_id = ?')) {
+    const recordId = values[0];
+    return [[{
+      record_id: recordId,
+      name: 'Synthetic Actor',
+      personal_email: String(recordId).slice(5),
+      emp_no: 'TEST-001',
+      status: 'Regular',
+      record_status: 'Active'
+    }]];
+  }
+  if (sql.includes('FROM user_roles WHERE email = ? LIMIT 1')) {
+    const email = values[0];
+    return [[{
+      email,
+      login_email: email,
+      employee_record_id: `TEST-${String(email).toLowerCase()}`,
+      role,
+      active: 1,
+      extra_perms: 'emp.read,emp.write,emp.sensitive'
+    }]];
+  }
+  return null;
+}
+
 test('employee reports return all sorted rows when requested and keep role checks and ordinary paging', async (t) => {
   let role = 'HR';
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    const identity = identityRows(sql, values, role);
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     if (sql.includes('FROM user_roles'))
@@ -72,7 +104,9 @@ test('employee reports return all sorted rows when requested and keep role check
 });
 
 test('employee outputs omit removed FTE data and keep grouped report columns aligned', async (t) => {
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    const identity = identityRows(sql, values, 'HR');
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     if (sql.includes('FROM user_roles'))
@@ -116,6 +150,8 @@ test('employee outputs omit removed FTE data and keep grouped report columns ali
 test('employee list keeps filtered access while allowing all rows for scrolling', async (t) => {
   const calls = [];
   t.mock.method(pool, 'execute', async (sql, values) => {
+    const identity = identityRows(sql, values, 'HR');
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     calls.push({ sql, values });
@@ -138,6 +174,8 @@ test('employee list keeps filtered access while allowing all rows for scrolling'
 test('scrolling incident histories keeps case and employee access restrictions', async (t) => {
   const calls = [];
   t.mock.method(pool, 'execute', async (sql, values) => {
+    const identity = identityRows(sql, values, 'USER');
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     calls.push({ sql, values });
@@ -177,7 +215,9 @@ test('scrolling incident histories keeps case and employee access restrictions',
 
 test('HR and ADMIN can search another employee violation history while USER and HEAD cannot', async (t) => {
   let role = 'ADMIN';
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    const identity = identityRows(sql, values, role);
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     if (sql.includes('FROM user_roles'))
@@ -225,12 +265,13 @@ test('HR and ADMIN can search another employee violation history while USER and 
 test('HR and ADMIN share full employee fields, records and updates without a sensitive permission', async (t) => {
   let role = 'HR';
   const record = {
-    record_id: 'EMP-000001',
-    emp_no: 'T-1',
+    record_id: 'T1',
+    emp_no: 'T1',
+    personal_email: 'employee@example.com',
     first_name: 'Test',
     last_name: 'Employee',
-    company: 'Company A',
-    location: 'Head Office',
+    company: LISTS.Company_List[0],
+    location: LISTS.Location_List[0],
     position: 'Staff',
     department: 'IT',
     rank: 'Rank and File',
@@ -242,20 +283,19 @@ test('HR and ADMIN share full employee fields, records and updates without a sen
     siblings: '[{"name":"Sibling"}]',
     emergency_name: 'Emergency Contact'
   };
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    if (sql.startsWith('SELECT * FROM employees')) return [[record]];
+    const identity = identityRows(sql, values, role);
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
+    if (sql.includes('FROM user_roles WHERE employee_record_id = ?'))
+      return [[]];
+    if (sql.includes('FROM account_requests r LEFT JOIN employees e'))
+      return [[]];
     if (sql.includes('FROM user_roles'))
-      return [
-        [
-          {
-            email: 'employee@example.com',
-            role,
-            active: 1,
-            extra_perms: 'emp.read,emp.write,emp.sensitive'
-          }
-        ]
-      ];
+      return [[{ email: 'employee@example.com', role, active: 1,
+        extra_perms: 'emp.read,emp.write,emp.sensitive' }]];
     if (sql.startsWith('SELECT * FROM employees')) return [[record]];
     if (sql.includes('INSERT INTO audit_logs')) return [{ affectedRows: 1 }];
     throw new Error('Unexpected query: ' + sql);
@@ -275,6 +315,8 @@ test('HR and ADMIN share full employee fields, records and updates without a sen
       if (sql.includes('GET_LOCK(')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK(')) return [[{ released: 1 }]];
       if (sql.startsWith('SELECT record_id')) return [[]];
+      if (sql.includes('FROM user_roles u LEFT JOIN employees')) return [[]];
+      if (sql.startsWith('SELECT email, login_email FROM user_roles')) return [[]];
       if (sql.startsWith('SELECT * FROM employees')) return [[record]];
       if (sql.startsWith('UPDATE employees')) {
         updates.push({ sql, values });
@@ -300,10 +342,11 @@ test('HR and ADMIN share full employee fields, records and updates without a sen
     assert.equal(employee.salary_structure, record.salary_structure);
     assert.equal(employee.siblings, record.siblings);
     assert.equal(employee.emergency_name, record.emergency_name);
-    assert.equal(
-      (await saveEmployee(req, { ...record, address: 'Updated Address' })).ok,
-      true
-    );
+    const saved = await saveEmployee(req, {
+      ...record,
+      address: 'Updated Address'
+    });
+    assert.equal(saved.ok, true, JSON.stringify(saved));
     assert.ok(updates.at(-1).values.includes('Updated Address'));
     assert.ok(!(await getSession(req)).perms.includes('emp.sensitive'));
   }
@@ -334,6 +377,8 @@ test('form review date filters preserve the authorized queue and badge totals wi
   const calls = [];
   let role = 'HR';
   t.mock.method(pool, 'execute', async (sql, values) => {
+    const identity = identityRows(sql, values, role);
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     calls.push({ sql, values });
@@ -360,6 +405,9 @@ test('form review date filters preserve the authorized queue and badge totals wi
   );
   assert.doesNotMatch(list.sql, /LIMIT 500/);
   assert.deepEqual(list.values, [
+    'hr@example.com',
+    'hr@example.com',
+    'hr@example.com',
     'hr@example.com',
     '2026-10-01 00:00:00',
     '2026-10-29 00:00:00'
@@ -394,6 +442,8 @@ test('saving the COC matrix immediately changes the guide for all roles', async 
     execute: (...args) => pool.execute(...args)
   }));
   t.mock.method(pool, 'execute', async (sql, values) => {
+    const identity = identityRows(sql, values, role);
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     if (sql.includes('FROM user_roles'))
@@ -429,7 +479,9 @@ test('COC matrix saves still reject invalid rows and unauthorized users', async 
     release() {},
     execute: (...args) => pool.execute(...args)
   }));
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    const identity = identityRows(sql, values, role);
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR', name: 'Synthetic Actor' }]];
     if (sql.includes('FROM user_roles'))
@@ -462,7 +514,9 @@ test('COC matrix saves still reject invalid rows and unauthorized users', async 
 });
 
 test('HR imports validate the same complete employee fields as ADMIN', async (t) => {
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    const identity = identityRows(sql, values, 'HR');
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR' }]];
     assert.match(sql, /FROM user_roles/);
@@ -481,6 +535,9 @@ test('HR imports validate the same complete employee fields as ADMIN', async (t)
     execute: async (sql) => {
       if (sql.includes('GET_LOCK(')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK(')) return [[{ released: 1 }]];
+      if (sql.includes('FROM user_roles u LEFT JOIN employees e')) return [[]];
+      if (sql.includes('FROM account_requests r LEFT JOIN employees e')) return [[]];
+      if (sql.startsWith('SELECT personal_email FROM employees')) return [[]];
       assert.match(sql, /SELECT (record_id, emp_no|personal_email) FROM employees/);
       return [[]];
     }
@@ -537,7 +594,9 @@ test('HR imports validate the same complete employee fields as ADMIN', async (t)
 
 test('single Head assignments reuse bulk assignment validation and preserve HR designation', async (t) => {
   const calls = [];
-  t.mock.method(pool, 'execute', async (sql) => {
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    const identity = identityRows(sql, values, 'ADMIN');
+    if (identity) return identity;
     if (sql.includes('LOWER(TRIM(personal_email))'))
       return [[{ record_id: 'SYNTHETIC-ACTOR' }]];
     assert.match(sql, /FROM user_roles/);
@@ -562,7 +621,7 @@ test('single Head assignments reuse bulk assignment validation and preserve HR d
   }));
   const result = await assignAccountHead(
     { session: { userEmail: 'admin@example.com' } },
-    'USER@example.com',
+    'staff@example.com',
     'HEAD@example.com'
   );
   assert.deepEqual(result, {

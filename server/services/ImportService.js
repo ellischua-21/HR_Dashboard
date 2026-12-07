@@ -20,7 +20,60 @@ const { normalizeEmail } = require('../utils/EmployeeIdentity');
 const {
   acquireEmployeeIdentityLock
 } = require('../utils/EmployeeIdentityLock');
-const { DUPLICATE_EMAIL } = require('./EmployeeEmailService');
+const {
+  DUPLICATE_EMAIL,
+  preferredLoginEmail
+} = require('./EmployeeEmailService');
+
+function importedLoginIssue(employee, accounts, requests, seenLogins, allowSetupAttachment) {
+  const login = preferredLoginEmail(employee);
+  if (!login) return { setupAdmin: null, error: '' };
+  if (seenLogins.has(login))
+    return { setupAdmin: null, error: 'Duplicate login email in file.' };
+
+  const setupMatches = [];
+  for (const account of accounts) {
+    const values = [
+      normalizeEmail(account.email),
+      normalizeEmail(account.login_email),
+      preferredLoginEmail(account)
+    ].filter(Boolean);
+    const setupMatch =
+      account.role === 'ADMIN' &&
+      Number(account.is_setup_admin) === 1 &&
+      !account.employee_record_id &&
+      normalizeEmail(account.email) === normalizeEmail(employee.personal_email);
+    if (setupMatch) {
+      if (!allowSetupAttachment)
+        return {
+          setupAdmin: null,
+          error: 'This login email is already reserved for another account or request.'
+        };
+      setupMatches.push(account);
+      continue;
+    }
+    if (values.includes(login))
+      return {
+        setupAdmin: null,
+        error: 'This login email is already reserved for another account or request.'
+      };
+  }
+  for (const request of requests) {
+    if (
+      [
+        normalizeEmail(request.email),
+        preferredLoginEmail(request)
+      ].filter(Boolean).includes(login)
+    )
+      return {
+        setupAdmin: null,
+        error: 'This login email is already reserved for another account or request.'
+      };
+  }
+  if (setupMatches.length > 1)
+    return { setupAdmin: null, error: 'More than one setup ADMIN matches this employee.' };
+  return { setupAdmin: setupMatches[0] || null, error: '' };
+}
 
 async function importEmployees(req, records, commit) {
   const user = await requireEmployeeAccess(req, 'emp.write');
@@ -32,6 +85,7 @@ async function importEmployees(req, records, commit) {
   try {
     unlock = await acquireEmployeeIdentityLock(connection);
     await connection.beginTransaction();
+    const asOf = manilaDate();
     const [existingRows] = await connection.execute(
       'SELECT record_id, emp_no FROM employees FOR UPDATE'
     );
@@ -49,17 +103,29 @@ async function importEmployees(req, records, commit) {
     const existingEmails = new Set(
       emailRows.map((row) => normalizeEmail(row.personal_email)).filter(Boolean)
     );
+    const [accounts] = await connection.execute(
+      `SELECT u.email, u.login_email, u.employee_record_id, u.role,
+              u.is_setup_admin, e.personal_email, e.corp_email
+       FROM user_roles u LEFT JOIN employees e ON e.record_id = u.employee_record_id
+       FOR UPDATE`
+    );
+    const [requests] = await connection.execute(
+      `SELECT r.email, r.employee_record_id, e.personal_email, e.corp_email
+       FROM account_requests r LEFT JOIN employees e ON e.record_id = r.employee_record_id
+       FOR UPDATE`
+    );
     const seenEmails = new Set();
+    const seenLogins = new Set();
     const good = [];
     const errors = [];
 
-    records.forEach((record, index) => {
+    for (const [index, record] of records.entries()) {
       if (!record || typeof record !== 'object' || Array.isArray(record)) {
         errors.push({
           row: index + 2,
           errors: ['Enter a valid employee record.']
         });
-        return;
+        continue;
       }
       const values = Object.fromEntries(
         Object.entries(record).map(([key, value]) => [
@@ -90,21 +156,30 @@ async function importEmployees(req, records, commit) {
         rowErrors.push('EmployeeID already exists');
       if (employeeNumber && seen.has(employeeNumber))
         rowErrors.push('Duplicate EmployeeID in file');
+      const login = preferredLoginEmail(clean);
+      const loginResult = importedLoginIssue(
+        clean,
+        accounts,
+        requests,
+        seenLogins,
+        !isSeparationDue(clean, asOf)
+      );
+      if (loginResult.error) rowErrors.push(loginResult.error);
       if (rowErrors.length)
         errors.push({ row: record._line || index + 2, errors: rowErrors });
       else {
         if (employeeNumber) seen.add(employeeNumber);
         if (email) seenEmails.add(email);
-        good.push(clean);
+        if (login) seenLogins.add(login);
+        good.push({ clean, setupAdmin: loginResult.setupAdmin });
       }
-    });
+    }
 
     let imported = 0;
     if (commit && good.length) {
       const keys = F.keys();
       const now = new Date();
-      const asOf = manilaDate();
-      for (const clean of good) {
+      for (const { clean, setupAdmin } of good) {
         const sequence = await nextSequence(connection);
         const record = {
           ...clean,
@@ -120,6 +195,23 @@ async function importEmployees(req, records, commit) {
           `INSERT INTO employees (${keys.map(quote).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`,
           keys.map((key) => dbValue(F.get(key), record[key]))
         );
+        if (setupAdmin) {
+          const [attached] = await connection.execute(
+            `UPDATE user_roles SET employee_record_id = ?, login_email = ?
+             WHERE email = ? AND role = 'ADMIN' AND is_setup_admin = 1
+               AND employee_record_id IS NULL`,
+            [record.record_id, preferredLoginEmail(record), setupAdmin.email]
+          );
+          if (attached.affectedRows !== 1)
+            throw new Error('The setup ADMIN could not be safely linked to the imported employee.');
+          await logAudit(
+            user.email,
+            'ACCOUNT_LINKED',
+            '',
+            'First setup ADMIN linked to its imported employee.',
+            connection
+          );
+        }
         if (record.record_status === 'Archived')
           await logAudit(
             user.email,
@@ -151,4 +243,4 @@ async function importEmployees(req, records, commit) {
   }
 }
 
-module.exports = { importEmployees };
+module.exports = { importEmployees, importedLoginIssue };

@@ -386,8 +386,9 @@
               name: 'quantity',
               label: 'Qty',
               type: 'number',
+              default: 1,
               min: 1,
-              max: 1,
+              max: 1000000,
               step: 1,
               required: true
             },

@@ -45,6 +45,8 @@ test('HEAD and OFFICER filing creates grouped version 2 reports and notifies inv
         ];
       if (sql.includes('SELECT record_id FROM employees') && sql.includes('LOWER(TRIM(personal_email))'))
         return [[{ record_id: 'REPORTER' }]];
+      if (sql.includes('SELECT e.record_id FROM employees e JOIN user_roles u'))
+        return [[{ record_id: 'REPORTER' }]];
       if (sql.includes('SELECT e.record_id, e.name, e.emp_no'))
         return [
           [
@@ -201,21 +203,15 @@ test('a case participant cannot download evidence submitted for another informat
   const { pool } = require('../server/db/database');
   const incidents = require('../server/services/IncidentService');
   const statements = [];
-  t.mock.method(pool, 'execute', async (sql) => {
+  const identity = accountIdentityMock(() => ({
+    email: 'participant@example.com',
+    role: 'HEAD',
+    active: 1
+  }));
+  t.mock.method(pool, 'execute', async (sql, values) => {
     statements.push(sql);
-    if (sql.includes('LOWER(TRIM(personal_email))'))
-      return [[{ record_id: 'SYNTHETIC', name: 'Synthetic Employee' }]];
-    if (sql.includes('FROM user_roles'))
-      return [
-        [
-          {
-            email: 'participant@example.com',
-            role: 'HEAD',
-            active: 1,
-            extra_perms: ''
-          }
-        ]
-      ];
+    if (sql.includes('FROM user_roles') || sql.includes('FROM employees WHERE record_id'))
+      return identity(sql, values);
     if (sql.includes('FROM incident_evidence e'))
       return [
         [
@@ -253,21 +249,15 @@ test('the recipient of an information request can download its submitted evidenc
   const { pool } = require('../server/db/database');
   const incidents = require('../server/services/IncidentService');
   const statements = [];
-  t.mock.method(pool, 'execute', async (sql) => {
+  const identity = accountIdentityMock(() => ({
+    email: 'employee@example.com',
+    role: 'USER',
+    active: 1
+  }));
+  t.mock.method(pool, 'execute', async (sql, values) => {
     statements.push(sql);
-    if (sql.includes('LOWER(TRIM(personal_email))'))
-      return [[{ record_id: 'SYNTHETIC', name: 'Synthetic Employee' }]];
-    if (sql.includes('FROM user_roles'))
-      return [
-        [
-          {
-            email: 'employee@example.com',
-            role: 'USER',
-            active: 1,
-            extra_perms: ''
-          }
-        ]
-      ];
+    if (sql.includes('FROM user_roles') || sql.includes('FROM employees WHERE record_id'))
+      return identity(sql, values);
     if (sql.includes('FROM incident_evidence e'))
       return [
         [

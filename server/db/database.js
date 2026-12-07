@@ -16,6 +16,58 @@ const pool = mysql.createPool({
 
 const quote = (name) => '`' + name.replace(/`/g, '``') + '`';
 
+async function assertAccountLoginSchemaReady(db = pool) {
+  const [[tableCount]] = await db.execute(
+    `SELECT COUNT(*) AS total FROM information_schema.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'`
+  );
+  if (!Number(tableCount.total)) return;
+  const [columns] = await db.execute(
+    `SELECT TABLE_NAME, COLUMN_NAME, IS_NULLABLE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME IN ('user_roles', 'account_requests')`
+  );
+  const present = new Map(
+    columns.map((column) => [
+      `${column.TABLE_NAME}.${column.COLUMN_NAME}`,
+      column
+    ])
+  );
+  const [indexes] = await db.execute(
+    `SELECT TABLE_NAME, COLUMN_NAME, NON_UNIQUE FROM information_schema.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME IN ('user_roles', 'account_requests')`
+  );
+  const groupedIndexes = new Map();
+  for (const index of indexes) {
+    const key = `${index.TABLE_NAME}.${index.INDEX_NAME}`;
+    groupedIndexes.set(key, [...(groupedIndexes.get(key) || []), index]);
+  }
+  const unique = new Set(
+    [...groupedIndexes.values()]
+      .filter(
+        (columns) =>
+          columns.length === 1 && Number(columns[0].NON_UNIQUE) === 0
+      )
+      .map((columns) => `${columns[0].TABLE_NAME}.${columns[0].COLUMN_NAME}`)
+  );
+  const required = [
+    'user_roles.login_email',
+    'user_roles.employee_record_id',
+    'account_requests.employee_record_id'
+  ];
+  if (
+    required.some((key) => !present.has(key)) ||
+    present.get('user_roles.login_email')?.IS_NULLABLE !== 'NO' ||
+    !unique.has('user_roles.login_email') ||
+    !unique.has('user_roles.employee_record_id') ||
+    !unique.has('account_requests.employee_record_id')
+  )
+    throw new Error(
+      'Account login migration is incomplete. Back up the database, deploy the canonical EmployeeID migration first, then run the reviewed account-login migration before starting the API.'
+    );
+}
+
 async function migrateAccountRoles(db = pool) {
   const [columns] = await db.query(
     "SHOW COLUMNS FROM account_requests LIKE 'assigned_role'"
@@ -156,6 +208,8 @@ async function initializeDatabase() {
 
   await pool.query(`CREATE TABLE IF NOT EXISTS user_roles (
     email VARCHAR(191) NOT NULL,
+    login_email VARCHAR(191) NOT NULL,
+    employee_record_id VARCHAR(191) NULL,
     full_name VARCHAR(191) NOT NULL DEFAULT '',
     role VARCHAR(40) NOT NULL,
     is_setup_admin TINYINT(1) NOT NULL DEFAULT 0,
@@ -165,7 +219,9 @@ async function initializeDatabase() {
     saved_signature MEDIUMTEXT NULL,
     saved_signature_updated_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (email)
+    PRIMARY KEY (email),
+    UNIQUE KEY uq_user_roles_login_email (login_email),
+    UNIQUE KEY uq_user_roles_employee (employee_record_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
   const [userColumns] = await pool.query(
@@ -225,12 +281,14 @@ async function initializeDatabase() {
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     full_name VARCHAR(191) NOT NULL,
     email VARCHAR(191) NOT NULL,
+    employee_record_id VARCHAR(191) NULL,
     assigned_role VARCHAR(16) NOT NULL DEFAULT 'USER',
     assigned_head_email VARCHAR(191) NULL,
     password_hash VARCHAR(255) NOT NULL,
     requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_account_request_email (email),
+    UNIQUE KEY uq_account_request_employee (employee_record_id),
     KEY idx_account_request_date (requested_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   const accountRequestColumns = [
@@ -979,10 +1037,18 @@ async function initializeDatabase() {
     title VARCHAR(160) NOT NULL,
     message TEXT NOT NULL,
     created_by VARCHAR(191) NOT NULL,
+    global_popup TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_announcement_created (created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  const [globalPopupColumn] = await pool.query(
+    "SHOW COLUMNS FROM hr_announcements LIKE 'global_popup'"
+  );
+  if (!globalPopupColumn.length)
+    await pool.query(
+      'ALTER TABLE hr_announcements ADD COLUMN global_popup TINYINT(1) NOT NULL DEFAULT 0 AFTER created_by'
+    );
 
   await pool.query(`CREATE TABLE IF NOT EXISTS announcement_views (
     announcement_id BIGINT UNSIGNED NOT NULL,
@@ -1049,6 +1115,7 @@ async function initializeDatabase() {
     PRIMARY KEY (counter_name)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
+  await assertAccountLoginSchemaReady();
   await require('./IncidentWorkflowSchema').initializeIncidentWorkflowSchema(
     pool
   );

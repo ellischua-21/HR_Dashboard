@@ -12,11 +12,11 @@ async function get(req) {
       A.pool
         .execute(`SELECT email, COALESCE(NULLIF(full_name, ''), email) AS name, role, is_hr_head FROM user_roles
       WHERE (role IN ('HEAD','ADMIN') OR (role = 'HR' AND is_hr_head = 1)) AND active = 1 AND EXISTS
-      (SELECT 1 FROM employees e WHERE LOWER(e.personal_email) = LOWER(user_roles.email) AND e.record_status <> 'Archived') ORDER BY full_name, email`),
+      (SELECT 1 FROM employees e WHERE e.record_id = user_roles.employee_record_id AND e.record_status <> 'Archived') ORDER BY full_name, email`),
       A.pool
         .execute(`SELECT email, COALESCE(NULLIF(full_name, ''), email) AS name FROM user_roles
       WHERE role = 'ADMIN' AND active = 1 AND EXISTS
-      (SELECT 1 FROM employees e WHERE LOWER(e.personal_email) = LOWER(user_roles.email) AND e.record_status <> 'Archived') ORDER BY full_name, email`),
+      (SELECT 1 FROM employees e WHERE e.record_id = user_roles.employee_record_id AND e.record_status <> 'Archived') ORDER BY full_name, email`),
       A.pool.execute(
         "SELECT `value` AS department FROM lookup_values WHERE list_name = 'Department_List' AND active = 1 UNION SELECT DISTINCT department FROM employees WHERE record_status <> 'Archived' AND department <> '' ORDER BY department"
       ),
@@ -83,7 +83,7 @@ async function save(req, input = {}, executor = null) {
       seen.add(assignmentKey);
       departmentCounts.set(departmentKey, assignmentCount);
       const [[account]] = await db.execute(
-        "SELECT email,role,is_hr_head FROM user_roles WHERE LOWER(email) = LOWER(?) AND (role IN ('HEAD','ADMIN') OR (role = 'HR' AND is_hr_head = 1)) AND active = 1 AND EXISTS (SELECT 1 FROM employees e WHERE LOWER(e.personal_email)=LOWER(user_roles.email) AND e.record_status<>'Archived') FOR UPDATE",
+        "SELECT email,role,is_hr_head FROM user_roles WHERE LOWER(email) = LOWER(?) AND (role IN ('HEAD','ADMIN') OR (role = 'HR' AND is_hr_head = 1)) AND active = 1 AND EXISTS (SELECT 1 FROM employees e WHERE e.record_id=user_roles.employee_record_id AND e.record_status<>'Archived') FOR UPDATE",
         [email]
       );
       A.assert(
@@ -103,7 +103,7 @@ async function save(req, input = {}, executor = null) {
     const manager = String(input.managementEmail || '').trim();
     if (manager) {
       const [[account]] = await db.execute(
-        "SELECT email FROM user_roles WHERE LOWER(email) = LOWER(?) AND role = 'ADMIN' AND active = 1 AND EXISTS (SELECT 1 FROM employees e WHERE LOWER(e.personal_email)=LOWER(user_roles.email) AND e.record_status<>'Archived')",
+        "SELECT email FROM user_roles WHERE LOWER(email) = LOWER(?) AND role = 'ADMIN' AND active = 1 AND EXISTS (SELECT 1 FROM employees e WHERE e.record_id=user_roles.employee_record_id AND e.record_status<>'Archived')",
         [manager]
       );
       A.assert(account, 'Choose an active ADMIN as Management Approver.');

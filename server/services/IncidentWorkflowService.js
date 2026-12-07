@@ -79,7 +79,7 @@ async function searchIncidentEmployees(req, query, purpose) {
   const idTerm = normalizeEmployeeId(rawTerm).replace(/[!%_]/g, '!$&');
   const [rows] = await A.pool.execute(
     `SELECT e.record_id AS employeeId,e.personal_email AS email,e.name,e.emp_no AS employeeNo,e.department,e.position,h.full_name AS supervisorName
-    FROM employees e JOIN user_roles u ON LOWER(u.email)=LOWER(e.personal_email) AND u.active=1
+    FROM employees e JOIN user_roles u ON u.employee_record_id=e.record_id AND u.active=1
     LEFT JOIN user_roles h ON h.email=u.assigned_head_email
     WHERE e.record_status<>'Archived' AND (LOWER(e.name) LIKE ? ESCAPE '!' OR REPLACE(LOWER(e.emp_no), '-', '') LIKE ? ESCAPE '!' OR LOWER(e.personal_email) LIKE ? ESCAPE '!') ORDER BY e.name LIMIT 15`,
     [`%${term}%`, `%${idTerm}%`, `%${term}%`]

@@ -289,6 +289,16 @@ function fixture(
         state.audit.push(values);
       } else if (sql.startsWith('DELETE FROM inbox_views')) {
         assert.deepEqual(values, [NEXT, 2]);
+      } else if (sql.startsWith('SELECT template_key, user_email FROM user_forms WHERE id = ?')) {
+        const form = state.forms.find((item) => item.id === values[0]);
+        return [form ? [{ template_key: candidateTemplate || form.template_key, user_email: form.user_email }] : []];
+      } else if (sql.includes('SELECT e.record_id FROM user_roles u JOIN employees e')) {
+        return [[{ record_id: `TEST-${String(values[0]).toLowerCase()}` }]];
+      } else if (sql.includes('FROM employees e LEFT JOIN user_roles u ON u.employee_record_id')) {
+        return [[
+          { record_id: 'EMP-000001', seq_no: 1, name: 'Synthetic One', emp_no: 'ID1', company: 'NEXUS', department: 'IT', record_status: 'Active', account_email: null },
+          { record_id: 'EMP-000002', seq_no: 2, name: 'Synthetic Two', emp_no: 'ID2', company: 'NEXUS', department: 'IT', record_status: 'Active', account_email: null }
+        ]];
       } else if (sql.includes('FROM user_forms f')) {
         const form = state.forms.find((form) => form.id === values[0]);
         const applicant = state.accounts.find((account) => account.email === form.user_email);

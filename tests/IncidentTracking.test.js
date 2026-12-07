@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { accountIdentityMock } = require('./helpers/AccountFixtures');
 const {
   canViewIncident,
   incidentAccessScope,
@@ -278,11 +279,18 @@ test('current badges use unresolved case scope independently of notification rea
 test('knowing a case ID cannot bypass the tracking endpoint or case-document permissions', async (t) => {
   const { pool } = require('../server/db/database');
   const incidents = require('../server/services/IncidentService');
+  const identity = accountIdentityMock(() => ({
+    email: 'outsider@example.com',
+    role: 'USER',
+    active: 1
+  }));
   t.mock.method(pool, 'execute', async (sql, values) => {
-    if (sql.includes('LOWER(TRIM(personal_email))'))
-      return [[{ record_id: 'SYNTHETIC', name: 'Synthetic Employee' }]];
-    if (sql.includes('FROM user_roles WHERE email'))
-      return [[{ email: 'outsider@example.com', role: 'USER', active: 1 }]];
+    if (
+      sql.includes('FROM user_roles WHERE email = ? LIMIT 1') ||
+      sql.includes('SELECT employee_record_id AS record_id FROM user_roles') ||
+      sql.includes('FROM employees WHERE record_id')
+    )
+      return identity(sql, values);
     if (sql.includes('AS version')) {
       assert.match(sql, /workflow_version/);
       assert.deepEqual(values, [12, ...Array(10).fill('outsider@example.com')]);
@@ -304,11 +312,18 @@ test('knowing a case ID cannot bypass the tracking endpoint or case-document per
 test('tracking versions use the signature table timestamp key', async (t) => {
   const { pool } = require('../server/db/database');
   const incidents = require('../server/services/IncidentService');
-  t.mock.method(pool, 'execute', async (sql) => {
-    if (sql.includes('LOWER(TRIM(personal_email))'))
-      return [[{ record_id: 'SYNTHETIC', name: 'Synthetic Employee' }]];
-    if (sql.includes('FROM user_roles WHERE email'))
-      return [[{ email: 'head@example.com', role: 'HEAD', active: 1 }]];
+  const identity = accountIdentityMock(() => ({
+    email: 'head@example.com',
+    role: 'HEAD',
+    active: 1
+  }));
+  t.mock.method(pool, 'execute', async (sql, values) => {
+    if (
+      sql.includes('FROM user_roles WHERE email = ? LIMIT 1') ||
+      sql.includes('SELECT employee_record_id AS record_id FROM user_roles') ||
+      sql.includes('FROM employees WHERE record_id')
+    )
+      return identity(sql, values);
     if (sql.includes('AS version')) {
       assert.match(sql, /MAX\(s\.signed_at\)/);
       assert.doesNotMatch(sql, /MAX\(s\.id\)/);

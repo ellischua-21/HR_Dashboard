@@ -77,8 +77,15 @@ function fixture(t) {
             .filter((row) => row.employee_id === values[0])
             .map(({ leave_type, eligible }) => ({ leave_type, eligible }))
         ]];
-      if (sql.startsWith('SELECT * FROM employees WHERE record_id'))
+      if (sql.includes('SELECT e.record_id FROM user_roles u JOIN employees e'))
+        return [[{ record_id: employee.record_id }]];
+      if (
+        sql.startsWith('SELECT * FROM employees WHERE record_id') ||
+        (sql.includes('FROM employees') && sql.includes('COALESCE(record_status'))
+      )
         return [[{ ...employee }]];
+      if (sql.includes('SELECT employee_record_id FROM user_roles'))
+        return [[{ employee_record_id: employee.record_id }]];
       if (sql.startsWith('SELECT template_key, user_email FROM user_forms WHERE id = ?')) {
         const form = state.forms.find((item) => item.id === values[0]);
         return [form ? [{ template_key: form.template_key, user_email: form.user_email }] : []];
@@ -276,7 +283,11 @@ test('leave allowance returns dashless EmployeeIDs and searches them without cha
   const calls = [];
   const authenticate = accountIdentityMock(() => ({ email: HR, role: 'HR', active: 1 }));
   t.mock.method(pool, 'execute', async (sql, values = []) => {
-    if (sql.includes('FROM user_roles') || sql.includes('LOWER(TRIM(personal_email))'))
+    if (
+      sql.includes('FROM user_roles') ||
+      sql.includes('LOWER(TRIM(personal_email))') ||
+      sql.includes('FROM employees WHERE record_id')
+    )
       return authenticate(sql, values);
     calls.push({ sql, values });
     if (sql.startsWith('SELECT record_id, name, emp_no')) return [people];
@@ -435,6 +446,8 @@ function closureFixture({ database = 'qa_hris', auditFails = false } = {}) {
           ? [state.setting ? [{ setting_value: state.setting }] : []]
           : [state.cutover ? [{ setting_value: state.cutover }] : []];
       if (sql.includes('FROM employees WHERE LOWER(TRIM(personal_email))'))
+        return [[{ record_id: employeeRow.record_id }]];
+      if (sql.includes('SELECT e.record_id FROM user_roles u JOIN employees e'))
         return [[{ record_id: employeeRow.record_id }]];
       if (sql.includes('LEFT JOIN employees')) return [[]];
       if (sql.includes("FROM user_forms WHERE template_key = 'leave-2026'"))
@@ -744,7 +757,7 @@ test('final HR approval locks employee identity, deducts once, persists balances
   assert.equal(JSON.parse(f.state().forms[0].form_data).slBalance, 5);
   assert.equal(f.state().tasks[0].state, 'COMPLETED');
   const locks = f.calls.filter((call) =>
-    call.sql.includes('LOWER(TRIM(personal_email))')
+    call.sql.includes('SELECT e.record_id FROM user_roles u JOIN employees e')
   );
   assert.ok(
     locks.length > 0 && locks.every((call) => call.sql.endsWith('FOR UPDATE'))

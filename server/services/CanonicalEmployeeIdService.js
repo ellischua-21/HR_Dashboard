@@ -9,8 +9,14 @@ const REFERENCE_COLUMNS = [
   ['incident_reports', 'reporter_employee_id'],
   ['incident_reports', 'reported_employee_id'],
   ['incident_participants', 'employee_record_id'],
-  ['incident_case_subjects', 'employee_record_id']
+  ['incident_case_subjects', 'employee_record_id'],
+  ['user_roles', 'employee_record_id'],
+  ['account_requests', 'employee_record_id']
 ];
+const OPTIONAL_REFERENCE_COLUMNS = new Set([
+  'user_roles.employee_record_id',
+  'account_requests.employee_record_id'
+]);
 
 const EMPLOYEE_AUDIT_ACTIONS = [
   'CREATE',
@@ -122,7 +128,11 @@ async function clearLegacyEmployeeNumbers(connection, nullable) {
   return result.affectedRows;
 }
 
-async function applyCanonicalEmployeeIdMappings(connection, mappings) {
+async function applyCanonicalEmployeeIdMappings(
+  connection,
+  mappings,
+  availableReferences = null
+) {
   const uniqueSources = new Set();
   const uniqueTargets = new Set();
   for (const mapping of mappings) {
@@ -152,7 +162,12 @@ async function applyCanonicalEmployeeIdMappings(connection, mappings) {
       throw new Error('An employee changed during the identity update.');
   }
   for (const row of staged) {
-    for (const [table, column] of REFERENCE_COLUMNS)
+    for (const [table, column] of REFERENCE_COLUMNS) {
+      const key = `${table}.${column}`;
+      if (availableReferences && !availableReferences.has(key)) {
+        if (OPTIONAL_REFERENCE_COLUMNS.has(key)) continue;
+        throw new Error(`Employee reference column is missing: ${key}.`);
+      }
       await updateReference(
         connection,
         table,
@@ -160,6 +175,7 @@ async function applyCanonicalEmployeeIdMappings(connection, mappings) {
         row.sourceId,
         row.temporaryId
       );
+    }
     await updateAssetOwner(connection, row.sourceId, row.temporaryId);
     await updateEmployeeAuditReferences(
       connection,
@@ -168,7 +184,12 @@ async function applyCanonicalEmployeeIdMappings(connection, mappings) {
     );
   }
   for (const row of staged) {
-    for (const [table, column] of REFERENCE_COLUMNS)
+    for (const [table, column] of REFERENCE_COLUMNS) {
+      const key = `${table}.${column}`;
+      if (availableReferences && !availableReferences.has(key)) {
+        if (OPTIONAL_REFERENCE_COLUMNS.has(key)) continue;
+        throw new Error(`Employee reference column is missing: ${key}.`);
+      }
       await updateReference(
         connection,
         table,
@@ -176,6 +197,7 @@ async function applyCanonicalEmployeeIdMappings(connection, mappings) {
         row.temporaryId,
         row.targetId
       );
+    }
     await updateAssetOwner(connection, row.temporaryId, row.targetId);
     await updateEmployeeAuditReferences(
       connection,
@@ -213,6 +235,7 @@ async function rekeyEmployee(connection, previousId, nextId) {
 
 module.exports = {
   REFERENCE_COLUMNS,
+  OPTIONAL_REFERENCE_COLUMNS,
   EMPLOYEE_AUDIT_ACTIONS,
   planCanonicalEmployeeIds,
   applyCanonicalEmployeeIdMappings,

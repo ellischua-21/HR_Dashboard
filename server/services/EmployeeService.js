@@ -28,7 +28,12 @@ const { manilaDate } = require('../../shared/DateUtils');
 const {
   acquireEmployeeIdentityLock
 } = require('../utils/EmployeeIdentityLock');
-const { validateEmailChange } = require('./EmployeeEmailService');
+const {
+  validateEmailChange,
+  validatePreferredLoginEmail,
+  updateLinkedAccountLogin,
+  preferredLoginEmail
+} = require('./EmployeeEmailService');
 const { archiveEmployeeRecord } = require('./EmployeeArchiveService');
 const { rekeyEmployee } = require('./CanonicalEmployeeIdService');
 
@@ -84,7 +89,7 @@ async function listEmployees(req, params = {}) {
   const direction = params.sortDir === 'desc' ? 'DESC' : 'ASC';
   const [rows] = await pool.execute(
     `SELECT ${EMPLOYEE_LIST_FIELDS.map(quote).join(', ')},
-       EXISTS(SELECT 1 FROM user_roles account WHERE account.email = LOWER(TRIM(employees.personal_email))
+       EXISTS(SELECT 1 FROM user_roles account WHERE account.employee_record_id = employees.record_id
          AND account.active = 1) AS account_active
      FROM employees WHERE ${where} ORDER BY ${quote(sortKey)} ${direction}${params.allRows === true ? '' : ' LIMIT ? OFFSET ?'}`,
     params.allRows === true ? values : [...values, size, offset]
@@ -152,7 +157,7 @@ async function getMyEmployeeProfile(req) {
     `SELECT COALESCE(NULLIF(e.name, ''), NULLIF(manager.full_name, ''), manager.email) AS name
      FROM user_roles account JOIN user_roles manager
        ON manager.email IN (account.assigned_head_email, account.secondary_head_email)
-     LEFT JOIN employees e ON LOWER(TRIM(e.personal_email)) = LOWER(TRIM(manager.email))
+     LEFT JOIN employees e ON e.record_id = manager.employee_record_id
        AND COALESCE(e.record_status, 'Active') <> 'Archived'
      WHERE account.email = ?
      ORDER BY manager.email = account.assigned_head_email DESC`,
@@ -220,7 +225,7 @@ async function saveEmployee(req, data = {}) {
           'A separation date on or before today cannot have new account access.'
         ]
       };
-    if (!due && clean.personal_email && !data.accountAccess) {
+    if (!due && preferredLoginEmail(clean) && !data.accountAccess) {
       return {
         ok: false,
         errors: ['Complete the account access section for this employee.']
@@ -311,11 +316,23 @@ async function saveEmployee(req, data = {}) {
           ]
         };
       }
-      if (Object.prototype.hasOwnProperty.call(data, 'personal_email')) {
+      if (
+        Object.prototype.hasOwnProperty.call(data, 'personal_email') ||
+        Object.prototype.hasOwnProperty.call(data, 'corp_email')
+      ) {
         const emailError = await validateEmailChange(connection, next, old);
         if (emailError) {
           await connection.rollback();
           return { ok: false, errors: [emailError] };
+        }
+        const loginError = await validatePreferredLoginEmail(
+          connection,
+          next,
+          old
+        );
+        if (loginError) {
+          await connection.rollback();
+          return { ok: false, errors: [loginError] };
         }
       }
       updateFields.forEach((key) => {
@@ -334,6 +351,11 @@ async function saveEmployee(req, data = {}) {
         `UPDATE employees SET ${updateKeys.map((key) => `${quote(key)} = ?`).join(', ')} WHERE record_id = ?`,
         [...updateKeys.map((key) => dbValue(F.get(key), next[key])), recordId]
       );
+      if (
+        updateFields.has('personal_email') ||
+        updateFields.has('corp_email')
+      )
+        await updateLinkedAccountLogin(connection, next, old);
       if (old.status !== 'Regular' && next.status === 'Regular')
         await connection.execute(
           'UPDATE employees SET regularized_on = ? WHERE record_id = ?',
@@ -376,7 +398,8 @@ async function saveEmployee(req, data = {}) {
             next,
             data.accountAccess,
             connection,
-            true
+            true,
+            old
           )
         : { accountRequestSubmitted: false, accountAccessApplied: false };
       await connection.commit();
@@ -412,6 +435,11 @@ async function saveEmployee(req, data = {}) {
     if (emailError) {
       await connection.rollback();
       return { ok: false, errors: [emailError] };
+    }
+    const loginError = await validatePreferredLoginEmail(connection, clean);
+    if (loginError) {
+      await connection.rollback();
+      return { ok: false, errors: [loginError] };
     }
     const sequence = await nextSequence(connection);
     const recordId = clean.emp_no;
@@ -454,7 +482,7 @@ async function saveEmployee(req, data = {}) {
         'EMPLOYEE'
       );
     const accountResult =
-      clean.personal_email && !due
+      preferredLoginEmail(clean) && !due
         ? await createEmployeeAccountRequest(
             req,
             record,
@@ -468,7 +496,7 @@ async function saveEmployee(req, data = {}) {
       record_id: recordId,
       archived: due,
       ...accountResult,
-      accountEmail: clean.personal_email || null
+      accountEmail: preferredLoginEmail(clean) || null
     };
   } catch (error) {
     if (unlock) await connection.rollback();

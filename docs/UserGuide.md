@@ -1,6 +1,6 @@
-# HR Dashboard User Guide
+# NexSyncHR User Guide
 
-Updated: 12/04/2026
+Updated: 12/07/2026
 
 ## Contents
 
@@ -19,12 +19,10 @@ Updated: 12/04/2026
 ## 1. Sign in and get started
 
 1. Open the dashboard link provided by your company.
-2. Enter your account email and password, then select **Sign in**. Your account
-   email is the **Primary Email** recorded when your account was requested. **Corporate Email**
-   and **Secondary Email** are optional contact addresses and do not change your login.
+2. Enter your account email and password, then select **Sign in**. Use **Corporate Email** when the employee record has one; otherwise use **Primary Email**. Primary Email cannot be used as a second login while Corporate Email is active.
 3. Use the menu on the left to open a page. Select a group name to show its pages.
    On a small screen, select **Menu** to open the menu.
-4. Check your **Inbox** for announcements and requests that need your attention.
+4. Check your **Inbox** for announcements and requests that need your attention. New Admin announcements also pop up for every other role, including HR and ADMIN; the author does not get their own popup. Older posts and HR announcements keep their existing popup audience.
 
 Accounts created by ADMIN can sign in immediately. HR-created accounts need ADMIN approval. If you need an account
 or cannot remember your password, contact HR or the system administrator.
@@ -102,7 +100,7 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 
 ### Signatures and confirmations
 
-All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in the HRIS, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. After drawing, select **Accept** to lock it; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
+All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in NexSyncHR, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. After drawing, select **Accept** to lock it; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
 
 ### Notification marks
 
@@ -139,8 +137,8 @@ Leave Application, use **Add** or **Delete** to manage rows. Deleting a populate
 row asks for confirmation; at least one row remains. Leave days are totaled for
 you, and overlapping date periods are not accepted.
 
-Each new Company Property Accountability row represents one item, with no Qty
-column. Tag # is required, and Date Returned is recorded through Company Property
+Each Company Property Accountability row can represent one item or a bulk quantity
+under a single required Tag #. Date Returned is recorded through Company Property
 Returns. Open **Company Property Returns** to see your currently held assets.
 Nothing is selected automatically; check each item you are returning. Items
 already included in another pending Returns form remain visible but unavailable.
@@ -277,12 +275,12 @@ return receives final approval.
 ### Register an employee and request account access
 
 1. Open **Employees → Registration**.
-2. Complete the employee details. EmployeeID and Primary Email are optional;
-   leave it blank to save a record without a login account. Secondary Email and
-   Corporate Email do not create accounts.
-3. If Primary Email is entered, select the correct **Reports To** suggestion:
+2. Complete the employee details. Corporate Email is used for login when present;
+   otherwise Primary Email is used. Leave both blank to save a record without a
+   login account. Secondary Email is contact information only.
+3. If either login email is entered, select the correct **Reports To** suggestion:
    an Officer or ADMIN for USER; another Officer, Head, or ADMIN for OFFICER; or another Head or ADMIN for HEAD.
-   Optionally select a second reviewer under Account Access Request. Without Primary Email,
+   Optionally select a second reviewer under Account Access Request. Without either login email,
    Reports To can be recorded as optional text.
 4. **Account access request** stays visible and can be filled in any order. Choose USER,
    OFFICER, HEAD, or HR, then enter and confirm the initial password.
@@ -336,8 +334,10 @@ Required fields still need real values. EmployeeIDs are stored without hyphens;
 hyphens in names, phone numbers, and other text are preserved. Leaving a cell
 empty works too.
 
-Primary Email is the login/account-linking address. Secondary Email is optional
-and accepts one valid email address. Corporate Email remains separate. Landline
+Corporate Email is the login when present; otherwise Primary Email is used.
+Changing either updates the same account and keeps its password and history. Primary
+Email is not a second login while Corporate Email is active. Secondary Email is optional
+and accepts one valid email address. Landline
 Number is no longer available. Mobile Number accepts multiple numbers as text.
 
 Salary Structure is optional in Registration, editing, and import. New values can
@@ -571,7 +571,7 @@ matrix changes do not rewrite previously approved findings.
 ### Approve or reject a new account
 
 1. Open **Manage Accounts → Account Requests**.
-2. Check the name, Primary Email, assigned role, and assigned reviewer.
+2. Check the name, Login Email, assigned role, and assigned reviewer.
 3. Select **Approve** or **Reject** and confirm the action.
 4. Use **Refresh** to update the request list.
 

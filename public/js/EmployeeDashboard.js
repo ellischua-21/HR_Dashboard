@@ -182,6 +182,7 @@
         row.dataset.source = `${asset.formId}:${asset.rowIndex}`;
         [
           asset.particulars,
+          asset.quantity,
           asset.tagNumber,
           DateUtils.formatDate(asset.dateIssued),
           asset.available ? 'Held' : 'Pending return'

@@ -591,9 +591,7 @@ function createTimeRecordEditor(field, formData) {
   const checksAssetTags =
     field.name === 'propertyRecords' &&
     field.columns.some((column) => column.name === 'tagNumber');
-  const columns = field.columns.filter(
-    (column) => !checksAssetTags || column.name !== 'quantity'
-  );
+  const columns = field.columns;
   const editorId = checksAssetTags ? ++assetTagEditorSequence : 0;
   const heading = document.createElement('h3');
   heading.textContent = field.label;
@@ -764,7 +762,7 @@ function createTimeRecordEditor(field, formData) {
       const cell = document.createElement('td');
       const input = document.createElement('input');
       input.type = column.type;
-      input.value = record[column.name] || '';
+      input.value = String(record[column.name] ?? column.default ?? '');
       if (column.required) input.required = true;
       if (column.min !== undefined) input.min = String(column.min);
       if (column.max !== undefined) input.max = String(column.max);
@@ -815,7 +813,15 @@ function createTimeRecordEditor(field, formData) {
     if (!row || tbody.rows.length <= 1) return;
     const populated = Array.from(
       row.querySelectorAll('[data-time-record-field]')
-    ).some((input) => input.value.trim());
+    ).some((input) => {
+      const column = columns.find(
+        (item) => item.name === input.dataset.timeRecordField
+      );
+      return (
+        input.value.trim() &&
+        input.value !== String(column?.default ?? '')
+      );
+    });
     deleteButton.disabled = true;
     try {
       if (
@@ -2261,7 +2267,7 @@ async function loadPendingAnnouncementsPopup() {
       : notification.type === 'INVESTIGATION_STARTED'
         ? `A further investigation has started for ${notification.caseNumber}. Review the case in TRACK and respond to any information request addressed to you.`
         : notification.type === 'NTE_ISSUED'
-          ? `${notification.caseNumber} has advanced. Open HRIS to view information available to your account.`
+          ? `${notification.caseNumber} has advanced. Open NexSyncHR to view information available to your account.`
           : `${notification.caseNumber}: ${notification.subject} — ${notification.reportedEmployeeName}`;
     const open = document.createElement('button');
     open.type = 'button';

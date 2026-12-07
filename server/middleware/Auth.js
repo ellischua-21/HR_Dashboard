@@ -13,7 +13,7 @@ async function getCurrentUser(req) {
     .toLowerCase();
   if (!email) return null;
   const [rows] = await pool.execute(
-    'SELECT email, full_name, role, active, extra_perms, is_hr_head, is_setup_admin FROM user_roles WHERE email = ? LIMIT 1',
+    'SELECT email, login_email, employee_record_id, full_name, role, active, extra_perms, is_hr_head, is_setup_admin FROM user_roles WHERE email = ? LIMIT 1',
     [email]
   );
   const row = rows[0];
@@ -38,6 +38,7 @@ async function getCurrentUser(req) {
   const perms = [...basePermissions, ...extra];
   return {
     email: row.email,
+    login_email: row.login_email,
     full_name: employee?.name || row.full_name || row.email,
     employee_id: employee?.record_id || null,
     role: row.role,
@@ -66,6 +67,7 @@ async function getSession(req) {
   return user
     ? {
         email: user.email,
+        login_email: user.login_email,
         full_name: user.full_name,
         employee_id: user.employee_id,
         role: user.role,

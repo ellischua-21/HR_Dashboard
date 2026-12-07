@@ -129,7 +129,7 @@ async function initializeTaskSchema(pool) {
         AND EXISTS (SELECT 1 FROM user_roles reviewer WHERE reviewer.role = 'HR' AND reviewer.active = 1
           AND reviewer.email IN (f.head_reviewer_email, f.secondary_head_reviewer_email)
           AND NOT EXISTS (SELECT 1 FROM employees e
-            WHERE LOWER(TRIM(e.personal_email)) = LOWER(TRIM(reviewer.email))
+            WHERE e.record_id = reviewer.employee_record_id
               AND COALESCE(e.record_status, 'Active') = 'Archived'))))`,
     [now]
   );

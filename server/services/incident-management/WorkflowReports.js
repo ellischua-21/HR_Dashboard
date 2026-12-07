@@ -9,9 +9,9 @@ async function reporterDetails(db, email) {
       e.emp_no AS employeeNo, e.department, e.position,
       COALESCE(NULLIF(manager.full_name, ''), u.assigned_head_email, '') AS supervisorName
     FROM employees e
-    JOIN user_roles u ON LOWER(u.email) = LOWER(e.personal_email) AND u.active = 1
+    JOIN user_roles u ON u.employee_record_id = e.record_id AND u.active = 1
     LEFT JOIN user_roles manager ON manager.email = u.assigned_head_email
-    WHERE LOWER(e.personal_email) = LOWER(?) AND e.record_status <> 'Archived'
+    WHERE LOWER(u.email) = LOWER(?) AND e.record_status <> 'Archived'
     LIMIT 1`,
     [email]
   );
@@ -72,7 +72,7 @@ async function employee(db, employeeId) {
   const [[row]] = await db.execute(
     `SELECT e.record_id, e.name, e.emp_no, e.department, e.position,
     u.email, u.role, u.is_hr_head, u.assigned_head_email, h.full_name AS supervisor_name
-    FROM employees e JOIN user_roles u ON LOWER(u.email) = LOWER(e.personal_email) AND u.active = 1
+    FROM employees e JOIN user_roles u ON u.employee_record_id = e.record_id AND u.active = 1
     LEFT JOIN user_roles h ON h.email = u.assigned_head_email
     WHERE e.record_id = ? AND e.record_status <> 'Archived' FOR UPDATE`,
     [String(employeeId)]
@@ -103,8 +103,9 @@ async function submit(req, input = {}) {
   try {
     await db.beginTransaction();
     const [reporterRows] = await db.execute(
-      `SELECT record_id FROM employees
-       WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?))
+      `SELECT e.record_id FROM employees e JOIN user_roles u
+       ON u.employee_record_id = e.record_id
+       WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(?))
        LIMIT 2 FOR UPDATE`,
       [user.email]
     );
@@ -254,7 +255,7 @@ async function submit(req, input = {}) {
         const [admins] = await db.execute(
           `SELECT DISTINCT u.email FROM incident_department_reviewers d JOIN user_roles u
           ON u.email = d.reviewer_email AND u.role = 'ADMIN' AND u.active = 1
-          WHERE LOWER(d.department)=LOWER('Heads') AND EXISTS (SELECT 1 FROM employees e WHERE LOWER(e.personal_email) = LOWER(u.email)
+          WHERE LOWER(d.department)=LOWER('Heads') AND EXISTS (SELECT 1 FROM employees e WHERE e.record_id = u.employee_record_id
           AND e.record_status <> 'Archived')`
         );
         const involved = [
@@ -478,9 +479,9 @@ async function view(req, incidentId) {
     A.pool.execute(
       `SELECT DISTINCT u.email,COALESCE(NULLIF(u.full_name,''),u.email) AS name FROM user_roles u
       WHERE u.role='ADMIN' AND u.active=1 AND LOWER(u.email) NOT IN (LOWER(?),LOWER(?))
-      AND EXISTS (SELECT 1 FROM employees e WHERE LOWER(e.personal_email)=LOWER(u.email) AND e.record_status<>'Archived')
-      AND NOT EXISTS (SELECT 1 FROM incident_participants p JOIN employees pe ON pe.record_id=p.employee_record_id
-        WHERE p.incident_id=? AND LOWER(pe.personal_email)=LOWER(u.email)) ORDER BY name`,
+      AND EXISTS (SELECT 1 FROM employees e WHERE e.record_id=u.employee_record_id AND e.record_status<>'Archived')
+      AND NOT EXISTS (SELECT 1 FROM incident_participants p
+        WHERE p.incident_id=? AND p.employee_record_id=u.employee_record_id) ORDER BY name`,
       [row.reporter_email, row.reported_employee_email, row.id]
     ),
     A.pool.execute(

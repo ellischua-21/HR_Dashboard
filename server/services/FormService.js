@@ -318,7 +318,6 @@ function validateUserForm(templateKey, data = {}) {
           cleanRecord[column.name] = value;
         }
       });
-      if (templateKey === AssetService.TEMPLATE_KEY) cleanRecord.quantity = 1;
       const substantiveColumns = timeRecordField.columns.filter(
         (column) =>
           templateKey !== AssetService.TEMPLATE_KEY ||
@@ -673,8 +672,11 @@ function addWorkflowPolicy(data, policy, role) {
 
 async function lockApplicantIdentity(connection, email, expectedId = '') {
   const [rows] = await connection.execute(
-    `SELECT record_id FROM employees
-     WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?)) LIMIT 2 FOR UPDATE`,
+    `SELECT e.record_id FROM user_roles u JOIN employees e
+       ON e.record_id = u.employee_record_id
+     WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(?))
+       AND COALESCE(e.record_status, 'Active') <> 'Archived'
+     LIMIT 2 FOR UPDATE`,
     [email]
   );
   if (expectedId && (rows.length !== 1 || rows[0].record_id !== expectedId))

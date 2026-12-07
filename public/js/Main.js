@@ -15,7 +15,7 @@ const guard =
   };
 
 const $ = (id) => document.getElementById(id);
-const API_BASE = window.HR_API_BASE || 'http://localhost:3001/api';
+const API_BASE = window.HR_API_BASE || '/api';
 const apiBackground = async (fn, ...args) => {
   const response = await fetch(API_BASE + '/' + encodeURIComponent(fn), {
     method: 'POST',
@@ -183,7 +183,7 @@ async function init() {
       return;
     }
     hideLogin();
-    $('uemail').textContent = session.email;
+    $('uemail').textContent = session.login_email || session.email;
     $('urole').textContent = session.role.replaceAll('_', ' ').toUpperCase();
     const isFormSubmitter = ['USER', 'OFFICER', 'HEAD'].includes(session.role);
     const isHead = ['OFFICER', 'HEAD'].includes(session.role);
@@ -530,7 +530,7 @@ function showLogin(message = '', isError = false) {
   const render = () => {
     card.replaceChildren();
     const title = document.createElement('h1');
-    title.textContent = 'HR Management System';
+    title.textContent = 'NexSyncHR';
     card.append(title);
     const email = addLoginInput(
       card,

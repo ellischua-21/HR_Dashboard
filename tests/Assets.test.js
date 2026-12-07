@@ -10,6 +10,7 @@ test('approved asset projection sums current quantities and retains returned and
       name: 'A Employee',
       emp_no: '00123456',
       personal_email: 'a@example.invalid',
+      account_email: 'a@example.invalid',
       record_status: 'Active'
     },
     {
@@ -217,10 +218,8 @@ test('return selection copies trusted source details and honors pending reservat
         sql.includes("status = 'APPROVED'")
       )
         return [[source]];
-      if (
-        sql.startsWith('SELECT record_id, seq_no, name, emp_no, personal_email')
-      )
-        return [[employee]];
+      if (sql.startsWith('SELECT e.record_id'))
+        return [[{ ...employee, account_email: 'a@example.invalid' }]];
       if (sql.includes("'$.propertyRecords') AS property_records"))
         return [pending];
       assert.fail(`Unexpected return-selection query: ${sql}`);

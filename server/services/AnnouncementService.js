@@ -22,8 +22,8 @@ async function createAnnouncement(req, title, message) {
   const cleanTitle = normalizeAnnouncementText(title, 'title', 160);
   const cleanMessage = normalizeAnnouncementText(message, 'message', 5000);
   const [result] = await pool.execute(
-    'INSERT INTO hr_announcements (title, message, created_by) VALUES (?, ?, ?)',
-    [cleanTitle, cleanMessage, user.email]
+    'INSERT INTO hr_announcements (title, message, created_by, global_popup) VALUES (?, ?, ?, ?)',
+    [cleanTitle, cleanMessage, user.email, user.role === 'ADMIN' ? 1 : 0]
   );
   await logAudit(
     user.email,
@@ -48,12 +48,7 @@ async function listAnnouncementsForManagement(req) {
 
 async function listUnseenAnnouncements(req) {
   const user = await requirePerm(req, 'announcements.read');
-  if (!['USER', 'OFFICER', 'HEAD'].includes(user.role)) {
-    throw httpError(
-      'Only USER, OFFICER, and HEAD accounts can read announcements.',
-      403
-    );
-  }
+  const globalOnly = ['HR', 'ADMIN'].includes(user.role);
   const [rows] = await pool.execute(
     `SELECT a.id, a.title, a.message, a.created_by, a.created_at,
             COALESCE(NULLIF(u.full_name, ''), a.created_by) AS created_by_name
@@ -61,21 +56,17 @@ async function listUnseenAnnouncements(req) {
      LEFT JOIN user_roles u ON u.email = a.created_by
      LEFT JOIN announcement_views v
        ON v.announcement_id = a.id AND v.user_email = ?
-     WHERE v.announcement_id IS NULL
+     WHERE v.announcement_id IS NULL AND a.created_by <> ?
+       AND (? = 0 OR a.global_popup = 1)
      ORDER BY a.created_at ASC, a.id ASC LIMIT 500`,
-    [user.email]
+    [user.email, user.email, globalOnly ? 1 : 0]
   );
   return rows;
 }
 
 async function markAnnouncementsSeen(req, announcementIds) {
   const user = await requirePerm(req, 'announcements.read');
-  if (!['USER', 'OFFICER', 'HEAD'].includes(user.role)) {
-    throw httpError(
-      'Only USER, OFFICER, and HEAD accounts can acknowledge announcements.',
-      403
-    );
-  }
+  const globalOnly = ['HR', 'ADMIN'].includes(user.role);
   if (
     !Array.isArray(announcementIds) ||
     announcementIds.length > 500 ||
@@ -90,8 +81,10 @@ async function markAnnouncementsSeen(req, announcementIds) {
   const placeholders = ids.map(() => '?').join(', ');
   const [result] = await pool.execute(
     `INSERT IGNORE INTO announcement_views (announcement_id, user_email)
-     SELECT id, ? FROM hr_announcements WHERE id IN (${placeholders})`,
-    [user.email, ...ids]
+     SELECT id, ? FROM hr_announcements
+     WHERE id IN (${placeholders}) AND created_by <> ?
+       AND (? = 0 OR global_popup = 1)`,
+    [user.email, ...ids, user.email, globalOnly ? 1 : 0]
   );
   return { ok: true, count: result.affectedRows };
 }

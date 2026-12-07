@@ -1,10 +1,10 @@
-# HR Management System — XAMPP and MySQL
+# NexSyncHR — XAMPP and MySQL
 
 This version keeps the existing dashboard screens and browser behavior, serves the HTML/CSS/JavaScript through XAMPP Apache, and replaces Apps Script RPC and Google Sheets storage with a local Node.js API and MySQL.
 
 ## Using the dashboard
 
-See the [HR Dashboard User Guide](docs/UserGuide.md) for plain-language instructions
+See the [NexSyncHR User Guide](docs/UserGuide.md) for plain-language instructions
 for USER, OFFICER, HEAD, HR, and ADMIN, including forms, attendance, incidents, reports,
 notifications, and account management.
 
@@ -24,7 +24,7 @@ notifications, and account management.
 - `public/js/UI.js`, `AppConfirm.js`, `EmployeeSearch.js`, and `SignaturePad.js` provide reusable browser behavior. `Main.js` owns navigation, route setup, session initialization, and page action guards.
 - The Employees group for HR and ADMIN is ordered Registration, Master List, Attendance, Leave Allowance, Assets, and Archive.
 - Resigned, Terminated, and Retired employees need a separation date. Their status changes when saved; a future-dated employee keeps access until midnight Manila time on that date, then is archived automatically. A date due today or earlier archives on save. Restore asks HR to choose an active employment status and does not enable a disabled account.
-- Assets shows No., Name of Employee, EmployeeID, and No. of Assets. It sums currently held items from finally approved Company Property Accountability forms, including Executive Approval. Company Property Returns moves selected items to returned history only after final approval; pending returns reserve the items, and returned or archived history stays available. Each new accountability row is one item with a required Tag #.
+- Assets shows No., Name of Employee, EmployeeID, and No. of Assets. It sums currently held quantities from finally approved Company Property Accountability forms, including Executive Approval. Company Property Returns moves selected rows to returned history only after final approval; pending returns reserve the full row, and returned or archived history stays available. Each row has one required Tag # and can contain a quantity greater than one.
 - USER, OFFICER, and HEAD dashboards show each enabled leave balance and available Offset days, plus a read-only list of held assets. Items awaiting return approval remain marked Pending return; finally returned items stay in Assets history.
 - Leave balances use employee rank and Regular status: Rank and File receive 5 SIL days after one year; Supervisors receive 3 SL and 3 VL days; Managers and Directors receive 5 SL and 5 VL days. HR/ADMIN can correct current-year balances and eligibility in Leave Allowance. Extra types are manually funded. Offset is awarded by finally approved business/travel forms marked For Offset?, expires after 60 counted days excluding Sundays, and is reserved when a paid Offset leave is submitted.
 - Saved signing images are self-managed from **My Signature** and stored on the signed-in account in `user_roles`; signing pads fetch only that account's image and keep it in page memory. Document signatures remain snapshots of the image used when each document was submitted.
@@ -45,6 +45,8 @@ notifications, and account management.
 
 The verified Hik-Connect EmployeeID is the canonical employee key: `employees.record_id` and `employees.emp_no` use the same value, including leading zeros. New registrations and imports require an EmployeeID; existing records without one stay linked under their current key until HR corrects them. Run `npm.cmd run migrate-employee-ids -- --database hr_dashboard` for the read-only preview. Review the preview and back up the intended database, stop the API and background writers, prepare the reviewed schema changes, then run a fresh preview and use only its approval value for `--apply`. Do not apply the data conversion until the migration scope and backup are approved. Signed incident snapshots and historical form contents remain unchanged; they are preserved as history, not used as employee links.
 
+Account login uses a separate reviewed migration after canonical EmployeeIDs are in place. Run `npm.cmd run migrate-account-logins -- --database hr_dashboard` for the read-only preview. Back up the intended database, stop the API and other writers, review the safe and held counts, prepare the reviewed schema, run a fresh preview, and apply only with its approval value. Existing database startup stops until the account migration is complete. Do not run this migration against production without its backup and reviewed approval.
+
 Apache uses the root `.htaccess` file to redirect `http://localhost/HR_Dashboard/` to `public/` and block access to server-side code and dependencies.
 
 ## Code organization
@@ -59,16 +61,15 @@ Keep page components inside the isolated `#main` stacking context and use the sh
 
 ## First-time setup
 
-Login requires exactly one non-archived record in the central `employees` table whose Primary Email matches the account email. The sole exception is the first setup ADMIN created by `create-user` when the accounts table is empty. That account can sign in without an employee record to import the master list and set up the system. The exception is stored on that specific account and applies only while its role is ADMIN; creating other accounts never grants it. Login and existing sessions both enforce these rules.
+Login uses Corporate Email when present and Primary Email otherwise. Once Corporate Email is active, Primary Email cannot be used as an alternate login. Each account points to one central employee record; archived employees cannot sign in and existing sessions are blocked. The sole unlinked exception is the first setup ADMIN created by `create-user` when the accounts table is empty. That account can sign in without an employee record to import the master list and set up the system. The exception is stored on that specific account and applies only while its role is ADMIN; creating other accounts never grants it.
 
 Credentials and permissions stay in `user_roles`; Master List, HR Reports, form autofill and leave eligibility use the central employee records. Setup does not create a placeholder employee. If a matching employee record is imported later, the setup ADMIN uses that employee's details automatically. All subsequent accounts, including additional ADMIN and HR accounts, need a genuine employee record first. Importing a profile does not replace its account password or role.
 
-Nonblank Primary Emails are reserved across current and archived employees,
-ignoring case and surrounding whitespace. Linked account emails (including inactive
-accounts) and pending-request emails cannot be changed through employee editing.
-Equivalent edits retain the stored spelling. Imports still permit blank emails;
-unrelated edits do not repair or reject pre-existing duplicate emails.
-See [Employee Email Integrity](docs/EmployeeEmailIntegrity.md) for locking limits
+Nonblank Primary Emails remain unique across current and archived employees,
+ignoring case and surrounding whitespace. Corporate Email takes priority for
+login. If a new login conflicts with another account or pending request, the
+existing account keeps its current login until HR corrects the conflict. See
+[Employee Email Integrity](docs/EmployeeEmailIntegrity.md) for locking limits
 and isolated QA scenarios.
 
 1. Start **Apache** and **MySQL** in the XAMPP Control Panel.
@@ -120,7 +121,7 @@ and isolated QA scenarios.
 
 ## Account registration and management
 
-There is no public account-request option on the sign-in screen. HR and ADMIN create account requests through **Registration** using the employee's Primary Email, role and initial password. USER requires an assigned OFFICER, HEAD, or ADMIN, and OFFICER may report to another OFFICER, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts created by ADMIN are available immediately; HR-created accounts need ADMIN approval. Registration without Primary Email saves an employee record without an account request, role, password or reviewer requirement. Secondary Email and Corporate Email do not create accounts. Imports also retain employees without Primary Email in records and reports.
+There is no public account-request option on the sign-in screen. HR and ADMIN create account requests through **Registration** using Corporate Email when present, otherwise Primary Email, plus the role and initial password. USER requires an assigned OFFICER, HEAD, or ADMIN, OFFICER may report to another OFFICER, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts created by ADMIN are available immediately; HR-created accounts need ADMIN approval. Registration without either login email saves the employee record without account access. Secondary Email is contact information only. Imports can also save employees without login email.
 
 All users can change their own password by entering the current password and a new password (12–128 characters) in **Change Password**. ADMIN manages registration requests and accounts in **Manage Accounts**.
 
@@ -164,8 +165,8 @@ A USER form goes to its assigned Officer or ADMIN; an OFFICER form goes to anoth
 
 Time In/Out, Time-In/Out Correction, and Company Property Accountability forms let
 the user select Add or Delete; deleting a populated row requires confirmation and
-each form keeps at least one row. Accountability rows represent one item, have a
-fixed quantity of 1 and require a Tag #. Company Property Returns lists the signed-in
+each form keeps at least one row. Each accountability row requires a Tag # and can
+record a whole-number quantity from 1 to 1,000,000 under that tag. Company Property Returns lists the signed-in
 employee's held assets for selection. The assets stay current until the final approver
 approves the return; pending returns reserve the selected items. Signature pads lock after a saved signature loads
 or the user selects **Accept**; **Clear** unlocks the pad. Archived employees
@@ -184,9 +185,12 @@ and HMO Details and Secondary Email added, for 64 columns.
 Tenure follows Date of Employment, Age follows Birthday, and the internal
 Record ID is excluded from the report columns. Employee details remain accessible
 through the row action.
-**Primary Email** is the former **Personal Email** / **Email** label and continues using `personal_email`
-for login/account linking. **Corporate Email** is an independent optional validated
-address stored in `corp_email`; it does not replace a login or change an account.
+**Primary Email** is the former **Personal Email** / **Email** label and continues using `personal_email`.
+**Corporate Email** is a separate optional validated address stored in `corp_email`.
+It becomes the account login when present; otherwise Primary Email is used. Email
+changes update the same account and keep its password and history. Once Corporate
+Email is active, Primary Email is not a second login. Archived employees and their
+existing sessions cannot access the site.
 Secondary Email is optional, email-validated, and stored in `secondary_email`;
 it is not used for login or account linking. Landline Number is removed from the
 field definitions and database; startup drops the legacy `landline_no` column.
@@ -229,9 +233,9 @@ For manual account provisioning, bootstrap or recovery administrators can use `n
   saves record audit events in the same transaction as their changes. An audit
   failure rolls back the save. Event details contain assignment/row counts and
   approver-selection status, without copying employee details or policy text.
-- Only HR and ADMIN can create accounts, using Registration. Primary Email is the login email; HR/ADMIN select USER, OFFICER, HEAD, or HR and set an initial password. ADMIN can also assign ADMIN during registration or editing; HR cannot submit an ADMIN role request. ADMIN account saves apply immediately; HR account saves remain pending until an ADMIN approves them. USER needs an Officer or ADMIN; OFFICER needs another Officer, Head, or ADMIN; HEAD needs another Head or ADMIN selected in Reports To; pending reviewers must be approved first.
-- HR and ADMIN can publish announcements from the Announcements tab. USER, OFFICER and HEAD see unacknowledged announcements in a blurred modal after login; acknowledging records that announcement as seen for that account.
-- All roles have an Inbox. USER, OFFICER and HEAD see new and previously acknowledged HR announcements. Officers and Heads see forms assigned to them; HR and ADMIN see forms at the HR review stage; the Head HR also sees forms submitted by other HR accounts. When another HR reviewer approves an HR form, Head HR receives one informational Inbox notice, with no popup or new approval task. Reviewed form notifications remain in the Inbox. Inbox filters support item type and status, and form items open the shared Manage Forms tab.
+- Only HR and ADMIN can create accounts, using Registration. Corporate Email is the login when present; otherwise Primary Email is used. HR/ADMIN select USER, OFFICER, HEAD, or HR and set an initial password. ADMIN can also assign ADMIN during registration or editing; HR cannot submit an ADMIN role request. ADMIN account saves apply immediately; HR account saves remain pending until an ADMIN approves them. USER needs an Officer or ADMIN; OFFICER needs another Officer, Head, or ADMIN; HEAD needs another Head or ADMIN selected in Reports To; pending reviewers must be approved first.
+- HR and ADMIN can publish announcements from the Announcements tab. New Admin posts pop up for every other role, including HR and ADMIN; the author is excluded. HR-created and older announcements keep their existing popup audience. Acknowledging records the announcement as seen for that account.
+- All roles have an Inbox. USER, OFFICER and HEAD see new and previously acknowledged announcements. HR and ADMIN retain their existing Inbox access. Officers and Heads see forms assigned to them; HR and ADMIN see forms at the HR review stage; the Head HR also sees forms submitted by other HR accounts. When another HR reviewer approves an HR form, Head HR receives one informational Inbox notice, with no popup or new approval task. Reviewed form notifications remain in the Inbox. Inbox filters support item type and status, and form items open the shared Manage Forms tab.
 - Existing report, import, export, employee privacy, audit, and role-permission rules are enforced by the API, not by the browser.
 
 ## Incident Management workflow

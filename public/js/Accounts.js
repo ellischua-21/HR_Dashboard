@@ -124,7 +124,7 @@ function renderAccountRequests(requestList) {
     const row = document.createElement('tr');
     row.append(
       accountCell(request.full_name),
-      accountCell(request.email),
+      accountCell(request.login_email || request.email),
       accountCell(request.assigned_role),
       accountCell(
         [
@@ -237,7 +237,7 @@ function renderAccountManagement(result) {
       const row = document.createElement('tr');
       row.append(
         accountCell(account.full_name || ''),
-        accountCell(account.email),
+        accountCell(account.login_email || account.email),
         accountCell(account.role)
       );
       if (canAssignHead === 'hr') {

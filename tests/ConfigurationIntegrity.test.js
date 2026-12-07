@@ -226,7 +226,10 @@ function fixture(t) {
   async function execute(sql, values = []) {
     calls.push({ sql, values });
     if (
-      sql.startsWith('SELECT email, full_name, role') ||
+      sql.includes('FROM user_roles WHERE email = ? LIMIT 1') ||
+      sql.includes('SELECT employee_record_id AS record_id FROM user_roles') ||
+      sql.includes('FROM employees WHERE record_id = ?') ||
+      sql.includes('SELECT record_status FROM employees') ||
       sql.includes('LOWER(TRIM(personal_email))')
     )
       return accountIdentityMock(() =>
@@ -234,6 +237,10 @@ function fixture(t) {
       )(sql, values);
     if (sql.includes('SELECT id FROM incident_workflow_settings'))
       return [[{ id: 1 }]];
+    if (
+      sql.includes('SELECT email,role,is_hr_head FROM user_roles')
+    )
+      return [accounts.filter((account) => account.email === values[0])];
     if (
       sql.startsWith('SELECT email,role FROM user_roles') ||
       sql.startsWith('SELECT email FROM user_roles')
@@ -259,7 +266,7 @@ function fixture(t) {
     else if (sql.startsWith('UPDATE hr_task_revision')) state.revision++;
     else if (sql.startsWith('UPDATE user_roles SET assigned_head_email'))
       state.accounts.find(
-        (account) => account.email === values[1]
+        (account) => account.email === values[2]
       ).assigned_head_email = values[0];
     else if (sql.startsWith('INSERT INTO audit_logs')) {
       if (values[1] === failAction) throw new Error('Synthetic audit failure');
