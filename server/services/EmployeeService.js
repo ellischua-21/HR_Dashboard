@@ -30,6 +30,7 @@ const {
 } = require('../utils/EmployeeIdentityLock');
 const { validateEmailChange } = require('./EmployeeEmailService');
 const { archiveEmployeeRecord } = require('./EmployeeArchiveService');
+const { rekeyEmployee } = require('./CanonicalEmployeeIdService');
 
 const EMPLOYEE_LIST_FIELDS = EMP_FIELDS.filter(
   (field) => field[0] !== 'docs'
@@ -101,7 +102,8 @@ async function getEmployee(req, recordId) {
   if (
     typeof recordId !== 'string' ||
     !recordId.trim() ||
-    recordId.trim().length > 20
+    recordId.trim().length > 191 ||
+    /[\u0000-\u001f\u007f]/.test(recordId)
   )
     throw httpError('Choose a valid employee record.', 400);
   recordId = recordId.trim();
@@ -115,13 +117,14 @@ async function getEmployee(req, recordId) {
     user.email,
     'VIEW_SENSITIVE',
     recordId,
-    'Employee profile viewed'
+    'Employee profile viewed',
+    'EMPLOYEE'
   );
   const detail = {
     ...withCalc(employee),
     accountAccess: await getEmployeeAccountAccess(employee)
   };
-  if (!['HR', 'ADMIN'].includes(user.role)) delete detail.legacy_emp_no;
+  delete detail.legacy_emp_no;
   return detail;
 }
 
@@ -295,6 +298,19 @@ async function saveEmployee(req, data = {}) {
           return { ok: false, errors: ['EmployeeID already exists'] };
         }
       }
+      if (
+        old.emp_no &&
+        Object.prototype.hasOwnProperty.call(data, 'emp_no') &&
+        !next.emp_no
+      ) {
+        await connection.rollback();
+        return {
+          ok: false,
+          errors: [
+            'An EmployeeID cannot be cleared. Enter the verified Hik-Connect ID.'
+          ]
+        };
+      }
       if (Object.prototype.hasOwnProperty.call(data, 'personal_email')) {
         const emailError = await validateEmailChange(connection, next, old);
         if (emailError) {
@@ -308,24 +324,25 @@ async function saveEmployee(req, data = {}) {
       });
       next.modified_at = new Date();
       next.modified_by = user.email;
+      const recordId = next.emp_no || old.record_id;
+      if (recordId !== old.record_id)
+        await rekeyEmployee(connection, old.record_id, recordId);
+      next.record_id = recordId;
       const updateKeys = keys.filter((key) => updateFields.has(key));
       updateKeys.push('modified_at', 'modified_by');
       await connection.execute(
         `UPDATE employees SET ${updateKeys.map((key) => `${quote(key)} = ?`).join(', ')} WHERE record_id = ?`,
-        [
-          ...updateKeys.map((key) => dbValue(F.get(key), next[key])),
-          old.record_id
-        ]
+        [...updateKeys.map((key) => dbValue(F.get(key), next[key])), recordId]
       );
       if (old.status !== 'Regular' && next.status === 'Regular')
         await connection.execute(
           'UPDATE employees SET regularized_on = ? WHERE record_id = ?',
-          [manilaDate(), old.record_id]
+          [manilaDate(), recordId]
         );
       else if (old.status === 'Regular' && next.status !== 'Regular')
         await connection.execute(
           'UPDATE employees SET regularized_on = NULL WHERE record_id = ?',
-          [old.record_id]
+          [recordId]
         );
       if (String(old.rank || '') !== String(next.rank || ''))
         await require('./LeaveService').recalculateRankChange(
@@ -336,19 +353,20 @@ async function saveEmployee(req, data = {}) {
       await logAudit(
         user.email,
         'UPDATE',
-        old.record_id,
+        recordId,
         'Fields changed: ' +
           changed.join(',') +
           (old.status !== next.status ||
           old.separation_date !== next.separation_date
             ? `; Employment status/separation date: ${old.status || 'blank'} (${old.separation_date || 'blank'}) -> ${next.status || 'blank'} (${next.separation_date || 'blank'}).`
             : ''),
-        connection
+        connection,
+        'EMPLOYEE'
       );
       if (due && old.record_status !== 'Archived')
         await archiveEmployeeRecord(
           connection,
-          old.record_id,
+          recordId,
           user.email,
           'Automatically archived when the separation date was saved.'
         );
@@ -364,12 +382,21 @@ async function saveEmployee(req, data = {}) {
       await connection.commit();
       return {
         ok: true,
-        record_id: old.record_id,
+        record_id: recordId,
         archived: due || old.record_status === 'Archived',
         ...accountResult
       };
     }
 
+    if (!clean.emp_no) {
+      await connection.rollback();
+      return {
+        ok: false,
+        errors: [
+          'EmployeeID is required and must match the verified Hik-Connect ID.'
+        ]
+      };
+    }
     if (clean.emp_no) {
       const [duplicates] = await connection.execute(
         "SELECT record_id FROM employees WHERE REPLACE(TRIM(emp_no), '-', '') = ? LIMIT 1",
@@ -387,7 +414,7 @@ async function saveEmployee(req, data = {}) {
       return { ok: false, errors: [emailError] };
     }
     const sequence = await nextSequence(connection);
-    const recordId = 'EMP-' + String(sequence).padStart(6, '0').slice(-6);
+    const recordId = clean.emp_no;
     const now = new Date();
     const record = {
       ...clean,
@@ -413,7 +440,8 @@ async function saveEmployee(req, data = {}) {
       'CREATE',
       recordId,
       'Employee created',
-      connection
+      connection,
+      'EMPLOYEE'
     );
     const due = isSeparationDue(clean);
     if (due)
@@ -422,13 +450,14 @@ async function saveEmployee(req, data = {}) {
         'ARCHIVE',
         recordId,
         'Automatically archived at registration because the separation date was due.',
-        connection
+        connection,
+        'EMPLOYEE'
       );
     const accountResult =
       clean.personal_email && !due
         ? await createEmployeeAccountRequest(
             req,
-            clean,
+            record,
             data.accountAccess,
             connection
           )
@@ -456,7 +485,9 @@ async function archiveEmployee(req, recordId) {
   const user = await requireEmployeeAccess(req, 'emp.archive');
   if (
     typeof recordId !== 'string' ||
-    !/^EMP-[A-Za-z0-9-]{1,16}$/.test(recordId.trim())
+    !recordId.trim() ||
+    recordId.trim().length > 191 ||
+    /[\u0000-\u001f\u007f]/.test(recordId)
   )
     throw httpError('Choose a valid employee record.', 400);
   recordId = recordId.trim();
@@ -486,7 +517,9 @@ async function restoreEmployee(req, recordId, activeStatus) {
   const user = await requireEmployeeAccess(req, 'emp.archive');
   if (
     typeof recordId !== 'string' ||
-    !/^EMP-[A-Za-z0-9-]{1,16}$/.test(recordId.trim())
+    !recordId.trim() ||
+    recordId.trim().length > 191 ||
+    /[\u0000-\u001f\u007f]/.test(recordId)
   )
     throw httpError('Choose a valid employee record.', 400);
   recordId = recordId.trim();
@@ -563,7 +596,8 @@ async function restoreEmployee(req, recordId, activeStatus) {
       requiresActiveStatus
         ? `Separated employee restored: ${employee.status} (${employee.separation_date || 'blank'}) -> ${activeStatus} (separation date cleared).`
         : 'Employee record restored',
-      connection
+      connection,
+      'EMPLOYEE'
     );
     await connection.commit();
     return { ok: true, archived: false };

@@ -3,6 +3,7 @@ node_modules/
 /tests/**
 !/tests/**/
 !tests/Assets.test.js
+!tests/CanonicalEmployeeIdMigration.test.js
 /docs/**
 !/docs/**/
 .env

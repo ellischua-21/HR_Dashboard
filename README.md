@@ -43,6 +43,8 @@ notifications, and account management.
 - [Codebase audit](docs/CodebaseAudit.md) records cleanup changes, verification coverage, and remaining engineering limits.
 - `node_modules/` contains installed dependencies and can be recreated with `npm.cmd install`.
 
+The verified Hik-Connect EmployeeID is the canonical employee key: `employees.record_id` and `employees.emp_no` use the same value, including leading zeros. New registrations and imports require an EmployeeID; existing records without one stay linked under their current key until HR corrects them. Run `npm.cmd run migrate-employee-ids -- --database hr_dashboard` for the read-only preview. Review the preview and back up the intended database, stop the API and background writers, prepare the reviewed schema changes, then run a fresh preview and use only its approval value for `--apply`. Do not apply the data conversion until the migration scope and backup are approved. Signed incident snapshots and historical form contents remain unchanged; they are preserved as history, not used as employee links.
+
 Apache uses the root `.htaccess` file to redirect `http://localhost/HR_Dashboard/` to `public/` and block access to server-side code and dependencies.
 
 ## Code organization

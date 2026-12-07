@@ -407,7 +407,8 @@ async function changeOwner(
         'FORM_REVIEWERS_UPDATED',
         String(id),
         'Updated pending HR form reviewers to the employee reporting assignments during task reassignment.',
-        db
+        db,
+        'FORM'
       );
     }
     const now = Date.now(),
@@ -440,7 +441,8 @@ async function changeOwner(
       reassign ? 'HR_TASK_REASSIGNED' : 'HR_TASK_TAKEN',
       `${type}:${id}`,
       `${previous || 'Unassigned'} -> ${owner.email}${remarks ? ': ' + remarks : ''}`,
-      db
+      db,
+      type === 'FORM' ? 'FORM' : 'INCIDENT'
     );
     if (reassign && owner.email !== user.email) {
       if (type === 'FORM')

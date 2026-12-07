@@ -67,7 +67,7 @@ async function assertClosed(connection) {
            OR (t.transaction_type = 'DEDUCTION' AND (t.days >= 0 OR t.form_id IS NULL OR NOT EXISTS (
              SELECT 1 FROM user_forms f WHERE f.id = t.form_id
                AND f.template_key = 'leave-2026' AND f.status = 'APPROVED'
-           )))`,
+           ))))`,
       [YEAR, ...TYPES, cutover.setting_value]
     );
     if (Number(invalid.total))

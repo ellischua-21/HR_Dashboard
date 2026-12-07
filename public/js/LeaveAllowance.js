@@ -41,7 +41,7 @@
         };
         cell(index + 1);
         cell(employee.name);
-        cell(employee.emp_no);
+        cell(AppUI.employeeId(employee.emp_no));
         for (const [type] of types) {
           const td = document.createElement('td');
           const wrap = document.createElement('div');

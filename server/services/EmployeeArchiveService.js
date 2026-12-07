@@ -51,7 +51,7 @@ async function archiveEmployeeRecord(connection, recordId, actor, detail) {
     'UPDATE employees SET record_status = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',
     ['Archived', actor, recordId]
   );
-  await logAudit(actor, 'ARCHIVE', recordId, detail, connection);
+  await logAudit(actor, 'ARCHIVE', recordId, detail, connection, 'EMPLOYEE');
   return true;
 }
 

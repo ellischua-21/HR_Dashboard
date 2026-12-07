@@ -54,7 +54,7 @@ async function migrateAccountRoles(db = pool) {
 
 function employeeColumn(field) {
   const [key, , type] = field;
-  if (key === 'record_id') return `${quote(key)} VARCHAR(20) NOT NULL`;
+  if (key === 'record_id') return `${quote(key)} VARCHAR(191) NOT NULL`;
   if (key === 'seq_no') return `${quote(key)} INT NULL`;
   if (type === 'json') return `${quote(key)} JSON NULL`;
   if (type === 'date') return `${quote(key)} DATE NULL`;
@@ -89,12 +89,12 @@ async function initializeDatabase() {
     provider_account VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
     scanner_no VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
     scanner_name VARCHAR(500) NOT NULL,
-    employee_id VARCHAR(20) NOT NULL,
+    employee_id VARCHAR(191) NOT NULL,
     confirmed_by VARCHAR(191) NOT NULL,
     confirmed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (provider_account, scanner_no),
     KEY idx_attendance_employee (employee_id),
-    CONSTRAINT fk_attendance_employee FOREIGN KEY (employee_id) REFERENCES employees(record_id)
+    CONSTRAINT fk_attendance_employee FOREIGN KEY (employee_id) REFERENCES employees(record_id) ON UPDATE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
   const [regularizedColumn] = await pool.query(
@@ -275,7 +275,7 @@ async function initializeDatabase() {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
   await pool.query(`CREATE TABLE IF NOT EXISTS leave_accounts (
-    employee_id VARCHAR(20) NOT NULL,
+    employee_id VARCHAR(191) NOT NULL,
     leave_year SMALLINT UNSIGNED NOT NULL,
     leave_type VARCHAR(16) NOT NULL,
     allowance DECIMAL(8,2) NOT NULL DEFAULT 0,
@@ -284,7 +284,7 @@ async function initializeDatabase() {
 
   await pool.query(`CREATE TABLE IF NOT EXISTS leave_transactions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    employee_id VARCHAR(20) NOT NULL,
+    employee_id VARCHAR(191) NOT NULL,
     leave_year SMALLINT UNSIGNED NOT NULL,
     leave_type VARCHAR(16) NOT NULL,
     transaction_type VARCHAR(16) NOT NULL,
@@ -304,15 +304,22 @@ async function initializeDatabase() {
     ['leave_transactions', 'leave_type', 'VARCHAR(32) NOT NULL'],
     ['leave_transactions', 'transaction_type', 'VARCHAR(24) NOT NULL']
   ]) {
-    const [columns] = await pool.query(`SHOW COLUMNS FROM ${table} LIKE ?`, [column]);
-    if (columns.length && !String(columns[0].Type).includes(type.match(/VARCHAR\((\d+)\)/)[1]))
+    const [columns] = await pool.query(`SHOW COLUMNS FROM ${table} LIKE ?`, [
+      column
+    ]);
+    if (
+      columns.length &&
+      !String(columns[0].Type).includes(type.match(/VARCHAR\((\d+)\)/)[1])
+    )
       await pool.query(`ALTER TABLE ${table} MODIFY ${column} ${type}`);
   }
   const [leaveAllowanceColumn] = await pool.query(
     "SHOW COLUMNS FROM leave_accounts LIKE 'allowance'"
   );
   if (String(leaveAllowanceColumn[0]?.Default) !== '0')
-    await pool.query('ALTER TABLE leave_accounts ALTER COLUMN allowance SET DEFAULT 0');
+    await pool.query(
+      'ALTER TABLE leave_accounts ALTER COLUMN allowance SET DEFAULT 0'
+    );
 
   await pool.query(`CREATE TABLE IF NOT EXISTS leave_eligibility_overrides (
     employee_id VARCHAR(191) NOT NULL,
@@ -387,11 +394,11 @@ async function initializeDatabase() {
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     case_number VARCHAR(20) NOT NULL,
     reporter_email VARCHAR(191) NOT NULL,
-    reporter_employee_id VARCHAR(20) NULL,
+    reporter_employee_id VARCHAR(191) NULL,
     reporter_name VARCHAR(191) NOT NULL,
     department VARCHAR(191) NOT NULL DEFAULT '',
     position VARCHAR(191) NOT NULL DEFAULT '',
-    reported_employee_id VARCHAR(20) NOT NULL,
+    reported_employee_id VARCHAR(191) NOT NULL,
     reported_employee_email VARCHAR(191) NOT NULL,
     reported_employee_name VARCHAR(191) NOT NULL,
     assigned_head_email VARCHAR(191) NULL,
@@ -421,7 +428,7 @@ async function initializeDatabase() {
     incidentReporterIdColumn[0].Null === 'NO'
   ) {
     await pool.query(
-      'ALTER TABLE incident_reports MODIFY COLUMN reporter_employee_id VARCHAR(20) NULL'
+      'ALTER TABLE incident_reports MODIFY COLUMN reporter_employee_id VARCHAR(191) NULL'
     );
   }
 
@@ -444,7 +451,7 @@ async function initializeDatabase() {
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     incident_id BIGINT UNSIGNED NOT NULL,
     participant_type VARCHAR(16) NOT NULL,
-    employee_record_id VARCHAR(20) NULL,
+    employee_record_id VARCHAR(191) NULL,
     full_name VARCHAR(191) NOT NULL,
     sort_order TINYINT UNSIGNED NOT NULL,
     PRIMARY KEY (id),
@@ -476,7 +483,7 @@ async function initializeDatabase() {
   await pool.query(`CREATE TABLE IF NOT EXISTS incident_case_subjects (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     incident_id BIGINT UNSIGNED NOT NULL,
-    employee_record_id VARCHAR(20) NOT NULL,
+    employee_record_id VARCHAR(191) NOT NULL,
     employee_email VARCHAR(191) NOT NULL,
     employee_name VARCHAR(191) NOT NULL,
     subject_role VARCHAR(24) NOT NULL DEFAULT 'REPORTED_EMPLOYEE',
@@ -944,12 +951,20 @@ async function initializeDatabase() {
     event_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     user_email VARCHAR(191) NOT NULL,
     action VARCHAR(40) NOT NULL,
-    record_id VARCHAR(20) NOT NULL DEFAULT '',
+    record_id VARCHAR(191) NOT NULL DEFAULT '',
+    record_type VARCHAR(16) NOT NULL DEFAULT 'OTHER',
     detail VARCHAR(500) NOT NULL DEFAULT '',
     PRIMARY KEY (id),
     KEY idx_audit_time (event_time),
     KEY idx_audit_user_time (user_email, event_time)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  const [auditTypeColumn] = await pool.query(
+    "SHOW COLUMNS FROM audit_logs LIKE 'record_type'"
+  );
+  if (!auditTypeColumn.length)
+    await pool.query(
+      "ALTER TABLE audit_logs ADD COLUMN record_type VARCHAR(16) NOT NULL DEFAULT 'OTHER' AFTER record_id"
+    );
   const [auditUserTimeIndexes] = await pool.query(
     "SHOW INDEX FROM audit_logs WHERE Key_name = 'idx_audit_user_time'"
   );
@@ -1064,7 +1079,11 @@ async function initializeDatabase() {
   );
   await pool.execute(
     'INSERT IGNORE INTO system_settings (setting_key, setting_value, description) VALUES (?, ?, ?)',
-    ['leave_accounting_cutover_date', manilaDate(), 'First day of the rank-based leave accounting rules']
+    [
+      'leave_accounting_cutover_date',
+      manilaDate(),
+      'First day of the rank-based leave accounting rules'
+    ]
   );
   await pool.execute(
     'INSERT IGNORE INTO counters (counter_name, counter_value) VALUES (?, ?)',

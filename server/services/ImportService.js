@@ -33,10 +33,14 @@ async function importEmployees(req, records, commit) {
     unlock = await acquireEmployeeIdentityLock(connection);
     await connection.beginTransaction();
     const [existingRows] = await connection.execute(
-      'SELECT emp_no FROM employees WHERE emp_no IS NOT NULL FOR UPDATE'
+      'SELECT record_id, emp_no FROM employees FOR UPDATE'
     );
     const existing = new Set(
-      existingRows.map((row) => employeeIdKey(row.emp_no))
+      existingRows.flatMap((row) =>
+        [row.record_id, row.emp_no]
+          .map((value) => employeeIdKey(value))
+          .filter(Boolean)
+      )
     );
     const seen = new Set();
     const [emailRows] = await connection.execute(
@@ -77,6 +81,7 @@ async function importEmployees(req, records, commit) {
       });
       const rowErrors = validateEmployee(clean, lists);
       const employeeNumber = employeeIdKey(clean.emp_no);
+      if (!employeeNumber) rowErrors.push('EmployeeID is required');
       const email = normalizeEmail(clean.personal_email);
       if (email && existingEmails.has(email)) rowErrors.push(DUPLICATE_EMAIL);
       if (email && seenEmails.has(email))
@@ -103,7 +108,7 @@ async function importEmployees(req, records, commit) {
         const sequence = await nextSequence(connection);
         const record = {
           ...clean,
-          record_id: 'EMP-' + String(sequence).padStart(6, '0').slice(-6),
+          record_id: clean.emp_no,
           seq_no: sequence,
           record_status: isSeparationDue(clean, asOf) ? 'Archived' : 'Active',
           created_at: now,
@@ -121,7 +126,8 @@ async function importEmployees(req, records, commit) {
             'ARCHIVE',
             record.record_id,
             'Automatically archived at import because the separation date was due.',
-            connection
+            connection,
+            'EMPLOYEE'
           );
       }
       imported = good.length;

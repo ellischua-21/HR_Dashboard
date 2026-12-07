@@ -671,6 +671,22 @@ function addWorkflowPolicy(data, policy, role) {
   return data;
 }
 
+async function lockApplicantIdentity(connection, email, expectedId = '') {
+  const [rows] = await connection.execute(
+    `SELECT record_id FROM employees
+     WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?)) LIMIT 2 FOR UPDATE`,
+    [email]
+  );
+  if (expectedId && (rows.length !== 1 || rows[0].record_id !== expectedId))
+    throw httpError(
+      'Your employee record changed. Reload the page and try again.',
+      409
+    );
+  if (rows.length > 1)
+    throw httpError('Your employee record is ambiguous. Contact HR.', 409);
+  return rows[0]?.record_id || '';
+}
+
 async function checkPaidLeave(email, data) {
   const connection = await pool.getConnection();
   try {
@@ -707,9 +723,7 @@ async function submitLeaveForm(req, data = {}) {
     employeeNo: normalizeEmployeeId(formData.employeeNo),
     leaveType: sanitize(formData.leaveType),
     otherLeaveType:
-      formData.leaveType === 'Others'
-        ? sanitize(formData.otherLeaveType)
-        : '',
+      formData.leaveType === 'Others' ? sanitize(formData.otherLeaveType) : '',
     periods: canonicalLeavePeriods(formData),
     reason: sanitize(formData.reason),
     payType: formData.payType,
@@ -727,7 +741,8 @@ async function submitLeaveForm(req, data = {}) {
     headEmails,
     'leave-2026',
     cleanData,
-    'Leave Application'
+    'Leave Application',
+    identity.recordId
   );
 }
 
@@ -785,7 +800,8 @@ async function submitUserForm(req, templateKey, data = {}) {
     headEmails,
     templateKey,
     cleanData,
-    template.title
+    template.title,
+    identity.recordId
   );
 }
 
@@ -852,6 +868,7 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
     transactionStarted = true;
+    await lockApplicantIdentity(connection, user.email, identity.recordId);
     const [rows] = await connection.execute(
       `SELECT id, control_no, template_key, form_data, status, review_stage, head_reviewer_email,
         EXISTS (SELECT 1 FROM hr_tasks task WHERE task.resource_type = 'FORM' AND task.resource_id = user_forms.id AND task.owner_email IS NOT NULL) AS task_taken
@@ -944,7 +961,8 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       'FORM_UPDATED',
       String(existingForm.id),
       `${existingForm.control_no} updated before reviewer approval`,
-      connection
+      connection,
+      'FORM'
     );
     await connection.commit();
     transactionStarted = false;
@@ -969,7 +987,8 @@ async function persistUserForm(
   headEmails,
   templateKey,
   formData,
-  description
+  description,
+  employeeId
 ) {
   const [headEmail = null, secondaryHeadEmail = null] = headEmails;
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
@@ -986,6 +1005,12 @@ async function persistUserForm(
       releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
     transactionStarted = true;
+    if (!employeeId)
+      throw httpError(
+        'Your employee record is unavailable. Contact HR before submitting a form.',
+        409
+      );
+    await lockApplicantIdentity(connection, email, employeeId);
     if (templateKey === AssetService.TEMPLATE_KEY)
       await AssetService.assertAccountabilityTagsAvailable(
         connection,
@@ -1013,8 +1038,17 @@ async function persistUserForm(
     );
     const id = result.insertId;
     if (templateKey === 'leave-2026' && formData.leaveType === 'Offset') {
-      const employee = await LeaveService.employeeForEmail(connection, email, true);
-      await LeaveService.reserveOffset(connection, employee, Number(id), formData);
+      const employee = await LeaveService.employeeForEmail(
+        connection,
+        email,
+        true
+      );
+      await LeaveService.reserveOffset(
+        connection,
+        employee,
+        Number(id),
+        formData
+      );
     }
     const year = currentSerialYear();
     const [[existingSequence]] = await connection.execute(
@@ -1051,7 +1085,8 @@ async function persistUserForm(
       'FORM_SUBMITTED',
       String(id),
       `${description} submitted: ${serialNumber}`,
-      connection
+      connection,
+      'FORM'
     );
     await Tasks.sync(connection, 'FORM', Number(id), email);
     await connection.commit();
@@ -1218,7 +1253,8 @@ async function getPerformanceForm(req, formId) {
     user.email,
     'READ',
     String(id),
-    'Viewed form from HR Performance.'
+    'Viewed form from HR Performance.',
+    'FORM'
   );
   return parseForm(row);
 }
@@ -1247,7 +1283,7 @@ async function reviewUserForm(
   let transactionStarted = false;
   try {
     const [candidate] = await connection.execute(
-      'SELECT template_key FROM user_forms WHERE id = ?',
+      'SELECT template_key, user_email FROM user_forms WHERE id = ?',
       [formId]
     );
     if (
@@ -1258,6 +1294,8 @@ async function reviewUserForm(
       releaseAssetTagLock = await AssetService.acquireAssetTagLock(connection);
     await connection.beginTransaction();
     transactionStarted = true;
+    if (candidate[0]?.user_email)
+      await lockApplicantIdentity(connection, candidate[0].user_email);
     const [rows] = await connection.execute(
       `SELECT f.id, f.control_no, f.status, f.review_stage, f.head_reviewer_email, f.secondary_head_reviewer_email,
               f.user_email, f.template_key, f.form_data, applicant.role AS submitter_role
@@ -1338,7 +1376,11 @@ async function reviewUserForm(
         connection,
         employee,
         rows[0].user_email,
-        Number(String(LeaveRules.periods(calculatedLeaveData)[0]?.dateFrom || '').slice(0, 4))
+        Number(
+          String(
+            LeaveRules.periods(calculatedLeaveData)[0]?.dateFrom || ''
+          ).slice(0, 4)
+        )
       );
       calculatedLeaveData.slBalance = balances.SL;
       calculatedLeaveData.vlBalance = balances.VL;
@@ -1404,7 +1446,8 @@ async function reviewUserForm(
         'FORM_HEAD_SIGNED',
         String(formId),
         `${rows[0].control_no} forwarded to HR`,
-        connection
+        connection,
+        'FORM'
       );
       await Tasks.sync(
         connection,
@@ -1499,7 +1542,8 @@ async function reviewUserForm(
       'FORM_REVIEWED',
       String(formId),
       `${rows[0].control_no} ${isExecutiveFinal ? 'Executive Approval ' : 'marked '}${decision}`,
-      connection
+      connection,
+      'FORM'
     );
     await Tasks.sync(
       connection,

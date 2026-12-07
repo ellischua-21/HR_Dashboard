@@ -74,7 +74,7 @@ async function employee(db, employeeId) {
     u.email, u.role, u.is_hr_head, u.assigned_head_email, h.full_name AS supervisor_name
     FROM employees e JOIN user_roles u ON LOWER(u.email) = LOWER(e.personal_email) AND u.active = 1
     LEFT JOIN user_roles h ON h.email = u.assigned_head_email
-    WHERE e.record_id = ? AND e.record_status <> 'Archived'`,
+    WHERE e.record_id = ? AND e.record_status <> 'Archived' FOR UPDATE`,
     [String(employeeId)]
   );
   A.assert(
@@ -102,6 +102,16 @@ async function submit(req, input = {}) {
   const db = await A.pool.getConnection();
   try {
     await db.beginTransaction();
+    const [reporterRows] = await db.execute(
+      `SELECT record_id FROM employees
+       WHERE LOWER(TRIM(personal_email)) = LOWER(TRIM(?))
+       LIMIT 2 FOR UPDATE`,
+      [user.email]
+    );
+    A.assert(
+      reporterRows.length === 1,
+      'Your employee record changed. Reload the page and try again.'
+    );
     const reporter = await reporterDetails(db, user.email);
     A.assert(
       reporter?.department,

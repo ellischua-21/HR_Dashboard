@@ -481,7 +481,7 @@ test('HR imports validate the same complete employee fields as ADMIN', async (t)
     execute: async (sql) => {
       if (sql.includes('GET_LOCK(')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK(')) return [[{ released: 1 }]];
-      assert.match(sql, /SELECT (emp_no|personal_email) FROM employees/);
+      assert.match(sql, /SELECT (record_id, emp_no|personal_email) FROM employees/);
       return [[]];
     }
   }));

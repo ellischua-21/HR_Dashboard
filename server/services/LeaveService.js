@@ -1,6 +1,7 @@
 const { pool } = require('../db/database');
 const { requirePerm } = require('../middleware/Auth');
 const { httpError } = require('../utils/HttpError');
+const { normalizeEmployeeId } = require('../utils/Validation');
 const { manilaDate } = require('../../shared/DateUtils');
 const { getAccountEmployee } = require('../utils/EmployeeIdentity');
 const { logAudit } = require('./AuditService');
@@ -369,7 +370,7 @@ async function listLeaveAllowance(req, filters = {}) {
   for (const [key, column] of [['company', 'company'], ['department', 'department'], ['rank', '`rank`']])
     if (filters[key]) { where.push(`${column} = ?`); values.push(String(filters[key]).slice(0, 191)); }
   const search = String(filters.search || '').trim().slice(0, 191);
-  if (search) { where.push('(name LIKE ? OR emp_no LIKE ?)'); values.push(`%${search}%`, `%${search}%`); }
+  if (search) { where.push("(name LIKE ? OR REPLACE(emp_no, '-', '') LIKE ?)"); values.push(`%${search}%`, `%${normalizeEmployeeId(search)}%`); }
   const [employees] = await pool.execute(
     `SELECT record_id, name, emp_no, company, department, \`rank\`, record_status, status FROM employees WHERE ${where.map((part) => `(${part})`).join(' AND ')} ORDER BY name, record_id`, values
   );
@@ -419,7 +420,7 @@ async function listLeaveAllowance(req, filters = {}) {
       const eligibility = {};
       for (const type of Rules.ANNUAL_TYPES) eligibility[type] = overrideMap.get(person.record_id)?.[type] ?? Boolean(defaults[type]);
       const balances = Object.fromEntries(Rules.ANNUAL_TYPES.map((type) => [type, ledgerMap.get(`${person.record_id}|${type}`) || 0]));
-      return { ...person, eligibility, balances, offset: offsetMap.get(person.record_id) || 0 };
+      return { ...person, emp_no: normalizeEmployeeId(person.emp_no), eligibility, balances, offset: offsetMap.get(person.record_id) || 0 };
     })
   };
 }
@@ -453,7 +454,14 @@ async function saveLeaveAllowances(req, changes) {
         );
       await connection.execute('INSERT INTO leave_eligibility_overrides (employee_id, leave_type, eligible, updated_by) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE eligible = VALUES(eligible), updated_by = VALUES(updated_by)', [item.employeeId, item.type, item.eligible ? 1 : 0, user.email]);
       if (delta || beforeEligible !== item.eligible)
-        await logAudit(user.email, 'LEAVE_BALANCE_UPDATED', item.employeeId, `${item.type} ${year}: ${before} -> ${after}; eligibility ${beforeEligible} -> ${item.eligible}.`, connection);
+        await logAudit(
+          user.email,
+          'LEAVE_BALANCE_UPDATED',
+          item.employeeId,
+          `${item.type} ${year}: ${before} -> ${after}; eligibility ${beforeEligible} -> ${item.eligible}.`,
+          connection,
+          'EMPLOYEE'
+        );
     }
     await connection.commit();
     return { ok: true };

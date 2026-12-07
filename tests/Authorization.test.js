@@ -203,13 +203,13 @@ test('employee audit references use current EmployeeID while other record refere
     if (!sql.includes('FROM audit_logs')) return identity(sql, values);
     return [
       [
-        { record_id: 'EMP-000006', employee_id: '00123456', action: 'VIEW_SENSITIVE' },
-        { record_id: 'EMP-000035', employee_id: '02-12345', action: 'ARCHIVE' },
-        { record_id: 'EMP-000003', employee_id: '', action: 'UPDATE' },
-        { record_id: 'EMP-000099', employee_id: null, action: 'UPDATE' },
-        { record_id: 'IR-2026-00001', action: 'READ' },
-        { record_id: '2', action: 'FORM_SUBMITTED' },
-        { record_id: '', action: 'LOGIN' }
+        { record_id: '00123456', record_type: 'EMPLOYEE', employee_id: '00123456', action: 'VIEW_SENSITIVE' },
+        { record_id: '0212345', record_type: 'EMPLOYEE', employee_id: '02-12345', action: 'ARCHIVE' },
+        { record_id: 'HOLD-3', record_type: 'EMPLOYEE', employee_id: '', action: 'UPDATE' },
+        { record_id: 'HOLD-4', record_type: 'EMPLOYEE', employee_id: null, action: 'UPDATE' },
+        { record_id: 'IR-2026-00001', record_type: 'OTHER', action: 'READ' },
+        { record_id: '2', record_type: 'FORM', action: 'FORM_SUBMITTED' },
+        { record_id: '', record_type: 'OTHER', action: 'LOGIN' }
       ]
     ];
   });

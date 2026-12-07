@@ -703,7 +703,7 @@ VIEWS.register = guard(async () => {
         if (f.type === 'number') inp.step = '0.01';
       }
       inp.id = 'ff_' + k;
-      inp.required = Boolean(f.required);
+      inp.required = Boolean(f.required || (k === 'emp_no' && !rec?.record_id));
       if (k === 'salary_structure') {
         inp.addEventListener('change', () => {
           inp.dataset.explicitlyChanged = 'true';

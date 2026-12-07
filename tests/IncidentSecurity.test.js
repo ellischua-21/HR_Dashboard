@@ -43,6 +43,8 @@ test('HEAD and OFFICER filing creates grouped version 2 reports and notifies inv
             }
           ]
         ];
+      if (sql.includes('SELECT record_id FROM employees') && sql.includes('LOWER(TRIM(personal_email))'))
+        return [[{ record_id: 'REPORTER' }]];
       if (sql.includes('SELECT e.record_id, e.name, e.emp_no'))
         return [
           [

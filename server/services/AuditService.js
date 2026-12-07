@@ -59,14 +59,20 @@ async function logAudit(
   action,
   recordId,
   detail,
-  connection = pool
+  connection = pool,
+  recordType = 'OTHER'
 ) {
+  if (typeof connection === 'string') {
+    recordType = connection;
+    connection = pool;
+  }
   await connection.execute(
-    'INSERT INTO audit_logs (user_email, action, record_id, detail) VALUES (?, ?, ?, ?)',
+    'INSERT INTO audit_logs (user_email, action, record_id, record_type, detail) VALUES (?, ?, ?, ?, ?)',
     [
       userEmail || 'unknown',
       action,
       recordId || '',
+      recordType,
       String(detail || '').slice(0, 500)
     ]
   );
@@ -84,9 +90,10 @@ async function getAuditLogs(req, limit, filters) {
   );
   const normalizedFilters = normalizeAuditFilters(filters);
   const [rows] = await pool.execute(
-    `SELECT a.event_time, a.user_email, a.action, a.record_id, a.detail,
+    `SELECT a.event_time, a.user_email, a.action, a.record_id, a.record_type, a.detail,
             e.emp_no AS employee_id
-     FROM audit_logs a LEFT JOIN employees e ON e.record_id = a.record_id
+     FROM audit_logs a
+     LEFT JOIN employees e ON a.record_type = 'EMPLOYEE' AND e.record_id = a.record_id
      ${normalizedFilters.where} ORDER BY a.id DESC${filters?.allRows === true ? '' : ` LIMIT ${take}`}`,
     normalizedFilters.values
   );
@@ -94,8 +101,8 @@ async function getAuditLogs(req, limit, filters) {
     row.event_time,
     row.user_email,
     row.action,
-    /^EMP-\d+$/.test(row.record_id)
-      ? normalizeEmployeeId(row.employee_id)
+    row.record_type === 'EMPLOYEE'
+      ? normalizeEmployeeId(row.employee_id || '')
       : row.record_id,
     row.detail
   ]);

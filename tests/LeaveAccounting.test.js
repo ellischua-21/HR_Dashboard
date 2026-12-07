@@ -79,6 +79,10 @@ function fixture(t) {
         ]];
       if (sql.startsWith('SELECT * FROM employees WHERE record_id'))
         return [[{ ...employee }]];
+      if (sql.startsWith('SELECT template_key, user_email FROM user_forms WHERE id = ?')) {
+        const form = state.forms.find((item) => item.id === values[0]);
+        return [form ? [{ template_key: form.template_key, user_email: form.user_email }] : []];
+      }
       if (sql.includes('FROM offset_leave_lots'))
         return [state.offsetLots.filter((lot) => lot.employee_id === values[0]).map((lot) => ({ ...lot }))];
       if (sql.includes('SUM(a.amount)') && sql.includes('offset_leave_allocations')) {
@@ -263,6 +267,38 @@ function fixture(t) {
   };
 }
 
+test('leave allowance returns dashless EmployeeIDs and searches them without changing ledger keys', async (t) => {
+  const people = [
+    { ...employee, record_id: 'EMP-SYNTHETIC', emp_no: '04-06092', name: 'Sample One' },
+    { ...employee, record_id: '00123456', emp_no: '00123456', name: 'Sample Two' },
+    { ...employee, record_id: 'EMP-UNMATCHED', emp_no: null, name: 'Sample Three' }
+  ];
+  const calls = [];
+  const authenticate = accountIdentityMock(() => ({ email: HR, role: 'HR', active: 1 }));
+  t.mock.method(pool, 'execute', async (sql, values = []) => {
+    if (sql.includes('FROM user_roles') || sql.includes('LOWER(TRIM(personal_email))'))
+      return authenticate(sql, values);
+    calls.push({ sql, values });
+    if (sql.startsWith('SELECT record_id, name, emp_no')) return [people];
+    if (sql.startsWith('SELECT employee_id, leave_type, SUM(days)'))
+      return [[{ employee_id: 'EMP-SYNTHETIC', leave_type: 'VL', balance: 2.5 }]];
+    return [[]];
+  });
+
+  const result = await Leave.listLeaveAllowance(
+    { session: { userEmail: HR } }, { year: 2026, search: '0406092' }
+  );
+  assert.deepEqual(result.employees.map((person) => person.emp_no), ['0406092', '00123456', '']);
+  assert.equal(result.employees[0].record_id, 'EMP-SYNTHETIC');
+  assert.equal(result.employees[0].balances.VL, 2.5);
+  const search = calls.find(({ sql }) => sql.startsWith('SELECT record_id, name, emp_no'));
+  assert.match(search.sql, /REPLACE\(emp_no, '-', ''\) LIKE \?/);
+  assert.deepEqual(search.values.slice(-2), ['%0406092%', '%0406092%']);
+  const ledger = calls.find(({ sql }) => sql.startsWith('SELECT employee_id, leave_type, SUM(days)'));
+  assert.deepEqual(ledger.values, [2026, ...people.map((person) => person.record_id)]);
+  assert.ok(calls.every(({ sql }) => sql.startsWith('SELECT')));
+});
+
 test('balance reads do not seed 2026 or future-year allowances', async (t) => {
   const f = fixture(t);
   f.close2026();
@@ -411,6 +447,11 @@ function closureFixture({ database = 'qa_hris', auditFails = false } = {}) {
           })
         }]];
       if (sql.includes('COUNT(*) AS total FROM leave_transactions')) {
+        assert.equal(
+          (sql.match(/\(/g) || []).length,
+          (sql.match(/\)/g) || []).length,
+          'Startup closure validation SQL must have balanced parentheses'
+        );
         const invalid = state.transactions.some((row) => row.created_at === 'post-cutover' && (!['MANUAL_ADJUSTMENT', 'DEDUCTION', 'RANK_RECALC'].includes(row.transaction_type) || (row.transaction_type === 'RANK_RECALC' && (row.days > 0 || row.form_id !== null)) || (row.transaction_type === 'MANUAL_ADJUSTMENT' && row.form_id !== null) || (row.transaction_type === 'DEDUCTION' && (row.days >= 0 || row.form_id === null))));
         return [[{ total: invalid ? 1 : 0 }]];
       }

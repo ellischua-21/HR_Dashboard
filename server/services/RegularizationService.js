@@ -24,7 +24,8 @@ async function processRegularizations() {
         'EMPLOYEE_REGULARIZED',
         employee.record_id,
         'Employment status automatically changed from Probationary to Regular.',
-        connection
+        connection,
+        'EMPLOYEE'
       );
     }
     const [regularEmployees] = await connection.execute(

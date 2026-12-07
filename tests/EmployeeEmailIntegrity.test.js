@@ -63,7 +63,16 @@ function database(t, initial = []) {
     roleChangeBlockers: [],
     events: [],
     writes: [],
-    counter: 20
+    counter: 20,
+    leave_accounts: [],
+    leave_transactions: [],
+    leave_eligibility_overrides: [],
+    offset_leave_lots: [],
+    incident_reports: [],
+    incident_participants: [],
+    incident_case_subjects: [],
+    user_forms: [],
+    audit_logs: []
   };
   let holder = null;
   const waiting = [];
@@ -107,6 +116,10 @@ function database(t, initial = []) {
           )
           .slice(0, 2)
       ];
+    if (sql.startsWith('SELECT record_id, emp_no FROM employees FOR UPDATE'))
+      return [state.employees.map(({ record_id, emp_no }) => ({ record_id, emp_no }))];
+    if (sql.startsWith('SELECT 1 FROM employees WHERE record_id = ?'))
+      return [state.employees.some((row) => row.record_id === values[0]) ? [{ found: 1 }] : []];
     if (sql.startsWith('SELECT record_id, status, separation_date, record_status'))
       return [state.employees.filter((row) => row.record_id === values[0])];
     if (sql.startsWith('SELECT record_id, personal_email, record_status'))
@@ -240,6 +253,61 @@ function database(t, initial = []) {
         Object.fromEntries(keys.map((key, index) => [key, values[index]]))
       );
       state.writes.push('employee');
+      return [{ affectedRows: 1 }];
+    }
+    if (sql === 'UPDATE employees SET record_id = ? WHERE record_id = ?') {
+      const row = state.employees.find((row) => row.record_id === values[1]);
+      if (!row) return [{ affectedRows: 0 }];
+      row.record_id = values[0];
+      for (const table of [
+        'leave_accounts',
+        'leave_transactions',
+        'leave_eligibility_overrides',
+        'offset_leave_lots',
+        'incident_reports',
+        'incident_participants',
+        'incident_case_subjects'
+      ]) {
+        for (const ref of state[table])
+          for (const column of ['employee_id', 'reporter_employee_id', 'reported_employee_id', 'employee_record_id'])
+            if (ref[column] === values[1]) ref[column] = values[0];
+      }
+      return [{ affectedRows: 1 }];
+    }
+    if (sql === 'UPDATE employees SET record_id = ?, emp_no = ? WHERE record_id = ?') {
+      const row = state.employees.find((row) => row.record_id === values[2]);
+      if (!row) return [{ affectedRows: 0 }];
+      row.record_id = values[0];
+      row.emp_no = values[1];
+      return [{ affectedRows: 1 }];
+    }
+    const referenceUpdate = sql.match(/^UPDATE `([^`]+)` SET `([^`]+)` = \? WHERE `\2` = \?$/);
+    if (referenceUpdate) {
+      const [, table, column] = referenceUpdate;
+      let affectedRows = 0;
+      for (const row of state[table] || [])
+        if (row[column] === values[1]) {
+          row[column] = values[0];
+          affectedRows++;
+        }
+      return [{ affectedRows }];
+    }
+    if (sql.includes('JSON_SET(form_data')) {
+      let affectedRows = 0;
+      for (const form of state.user_forms)
+        if (form.form_data?._assetEmployeeId === values[1]) {
+          form.form_data._assetEmployeeId = values[0];
+          affectedRows++;
+        }
+      return [{ affectedRows }];
+    }
+    if (sql.includes("record_type = 'EMPLOYEE'")) {
+      const [next, previous, ...actions] = values;
+      for (const row of state.audit_logs)
+        if (row.record_id === previous && (row.record_type === 'EMPLOYEE' || (row.record_type === 'OTHER' && actions.includes(row.action)))) {
+          row.record_id = next;
+          row.record_type = 'EMPLOYEE';
+        }
       return [{ affectedRows: 1 }];
     }
     if (sql.startsWith('UPDATE employees SET')) {
@@ -986,8 +1054,35 @@ test('editing an employee cannot reuse another employee ID', async (t) => {
   assert.equal(state.writes.includes('employee'), false);
 });
 
+test('correcting an EmployeeID rekeys its active relationships in the same save', async (t) => {
+  const record = employee('OLD-KEY');
+  record.emp_no = '00123456';
+  record.personal_email = 'linked@example.invalid';
+  const state = database(t, [record]);
+  state.accounts.push({
+    email: record.personal_email,
+    role: 'USER',
+    active: 1
+  });
+  state.leave_accounts.push({ employee_id: 'OLD-KEY' });
+  state.incident_participants.push({ employee_record_id: 'OLD-KEY' });
+  state.user_forms.push({ form_data: { _assetEmployeeId: 'OLD-KEY' } });
+  const result = await saveEmployee(req, { ...record, emp_no: '00987654' });
+  assert.equal(result.ok, true);
+  assert.equal(state.employees[0].record_id, '00987654');
+  assert.equal(state.employees[0].emp_no, '00987654');
+  assert.equal(state.leave_accounts[0].employee_id, '00987654');
+  assert.equal(state.incident_participants[0].employee_record_id, '00987654');
+  assert.equal(state.user_forms[0].form_data._assetEmployeeId, '00987654');
+  assert.equal(
+    (await getCurrentUser({ session: { userEmail: record.personal_email } }))
+      .employee_id,
+    '00987654'
+  );
+});
+
 test('employee updates archive due separations and clear stale dates without restoring archived records', async (t) => {
-  const record = employee('EMP-UPDATE');
+  const record = employee('01234567');
   const state = database(t, [record]);
   const separated = await saveEmployee(req, {
     record_id: record.record_id,
