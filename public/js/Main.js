@@ -15,7 +15,11 @@ const guard =
   };
 
 const $ = (id) => document.getElementById(id);
-const API_BASE = window.HR_API_BASE || '/api';
+const API_BASE =
+  window.HR_API_BASE ||
+  (['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? `http://${window.location.hostname}:3001/api`
+    : '/api');
 const apiBackground = async (fn, ...args) => {
   const response = await fetch(API_BASE + '/' + encodeURIComponent(fn), {
     method: 'POST',

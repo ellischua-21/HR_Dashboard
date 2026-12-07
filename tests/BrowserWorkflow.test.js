@@ -2,6 +2,27 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createBrowser } = require('./helpers/Browser');
 
+test('API requests use Node on localhost, the live proxy on public hosts, and explicit overrides', async () => {
+  for (const [hostname, override, expectedBase] of [
+    ['localhost', null, 'http://localhost:3001/api'],
+    ['127.0.0.1', null, 'http://127.0.0.1:3001/api'],
+    ['www.nexsync.site', null, '/api'],
+    ['localhost', '/custom-api', '/custom-api']
+  ]) {
+    const browser = createBrowser();
+    browser.context.location.hostname = hostname;
+    if (override) browser.context.HR_API_BASE = override;
+    browser.loadDashboard();
+    let requestedUrl;
+    browser.context.fetch = async (url) => {
+      requestedUrl = url;
+      return { ok: true, json: async () => ({ authorized: false }) };
+    };
+    await browser.evaluate("apiBackground('getSession')");
+    assert.equal(requestedUrl, `${expectedBase}/getSession`, hostname);
+  }
+});
+
 test('HR leave and generic document renderers show exactly Employee Signature and HR Approval on repeated rendering', () => {
   const browser = createBrowser();
   browser.loadDashboard();

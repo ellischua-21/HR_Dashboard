@@ -34,7 +34,7 @@ async function assertAccountLoginSchemaReady(db = pool) {
     ])
   );
   const [indexes] = await db.execute(
-    `SELECT TABLE_NAME, COLUMN_NAME, NON_UNIQUE FROM information_schema.STATISTICS
+    `SELECT TABLE_NAME, INDEX_NAME, COLUMN_NAME, NON_UNIQUE FROM information_schema.STATISTICS
      WHERE TABLE_SCHEMA = DATABASE()
        AND TABLE_NAME IN ('user_roles', 'account_requests')`
   );
@@ -1209,5 +1209,6 @@ module.exports = {
   nextSequence,
   syncCounter,
   quote,
-  migrateAccountRoles
+  migrateAccountRoles,
+  assertAccountLoginSchemaReady
 };

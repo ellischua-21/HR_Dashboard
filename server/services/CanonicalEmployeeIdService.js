@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const { normalizeEmployeeId, employeeIdKey } = require('../utils/Validation');
+const { httpError } = require('../utils/HttpError');
 
 const REFERENCE_COLUMNS = [
   ['leave_accounts', 'employee_id'],
@@ -148,6 +149,16 @@ async function applyCanonicalEmployeeIdMappings(
     uniqueSources.add(mapping.sourceId);
     uniqueTargets.add(employeeIdKey(mapping.targetId));
   }
+
+  if (!mappings.length) return 0;
+  const [[column]] = await connection.execute(
+    "SHOW COLUMNS FROM employees LIKE 'record_id'"
+  );
+  if (!/^varchar\(191\)$/i.test(column?.Type || ''))
+    throw httpError(
+      'Complete the reviewed EmployeeID migration before changing an EmployeeID. Other employee details and account roles can still be edited.',
+      409
+    );
 
   const staged = mappings.map((mapping) => ({
     ...mapping,

@@ -259,6 +259,7 @@ function createBrowser() {
   document.addEventListener = () => {};
   const context = vm.createContext({
     document,
+    location: { hostname: 'localhost', protocol: 'http:' },
     console,
     URL,
     Blob,

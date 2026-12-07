@@ -47,6 +47,8 @@ The verified Hik-Connect EmployeeID is the canonical employee key: `employees.re
 
 Account login uses a separate reviewed migration after canonical EmployeeIDs are in place. Run `npm.cmd run migrate-account-logins -- --database hr_dashboard` for the read-only preview. Back up the intended database, stop the API and other writers, review the safe and held counts, prepare the reviewed schema, run a fresh preview, and apply only with its approval value. Existing database startup stops until the account migration is complete. Do not run this migration against production without its backup and reviewed approval.
 
+Saving profile details or account roles with an unchanged EmployeeID preserves the stored employee key. It does not run the canonical ID migration. Changing an EmployeeID requires the prepared `VARCHAR(191)` key schema; older schemas receive a migration-required message before any identity writes.
+
 Apache uses the root `.htaccess` file to redirect `http://localhost/HR_Dashboard/` to `public/` and block access to server-side code and dependencies.
 
 ## Code organization
@@ -227,6 +229,7 @@ For manual account provisioning, bootstrap or recovery administrators can use `n
 
 - `.env` contains local MySQL connection settings, the API port, allowed Apache origins, and the session secret. Do not commit it.
 - The API listens on `127.0.0.1:3001` by default. If Apache uses a nonstandard host/port, add its origin (for example `http://localhost:8080`) to `CORS_ORIGINS`.
+- Pages opened on `localhost` or `127.0.0.1` send API requests to port 3001 on that host. Public websites use `/api` through their existing proxy. Set `window.HR_API_BASE` before `Main.js` to override either default, including a custom API port.
 - The Node API runs separately from Apache. XAMPP's MySQL stores employees, user roles, lookup values, audit events, and system settings.
 - ADMIN Audit Logs can be filtered by a start/end time and exact user email. Employee references display the current Hik-Connect EmployeeID, including older log entries; form and incident references retain their own numbers. The API preserves stored audit links and enforces filter validation and SQL parameterization.
 - Incident reviewer/Management configuration saves and HR corrective-action matrix

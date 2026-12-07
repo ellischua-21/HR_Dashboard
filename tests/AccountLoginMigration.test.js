@@ -5,6 +5,46 @@ const {
   planAccountLogins,
   inspectSchema
 } = require('../scripts/MigrateAccountLogins');
+const { assertAccountLoginSchemaReady } = require('../server/db/database');
+
+function readinessDatabase(compositeLoginIndex = false) {
+  return {
+    execute: async (sql) => {
+      if (sql.includes('information_schema.TABLES')) return [[{ total: 2 }]];
+      if (sql.includes('information_schema.COLUMNS'))
+        return [[
+          { TABLE_NAME: 'user_roles', COLUMN_NAME: 'login_email', IS_NULLABLE: 'NO' },
+          { TABLE_NAME: 'user_roles', COLUMN_NAME: 'employee_record_id', IS_NULLABLE: 'YES' },
+          { TABLE_NAME: 'account_requests', COLUMN_NAME: 'employee_record_id', IS_NULLABLE: 'YES' }
+        ]];
+      const indexes = [
+        ['user_roles', 'PRIMARY', 'email'],
+        ['user_roles', 'uq_login', 'login_email'],
+        ['user_roles', 'uq_employee', 'employee_record_id'],
+        ['account_requests', 'PRIMARY', 'id'],
+        ['account_requests', 'uq_employee', 'employee_record_id']
+      ];
+      if (compositeLoginIndex) indexes.push(['user_roles', 'uq_login', 'email']);
+      return [indexes.map(([TABLE_NAME, INDEX_NAME, COLUMN_NAME]) => ({
+        TABLE_NAME,
+        COLUMN_NAME,
+        NON_UNIQUE: 0,
+        ...(sql.includes('INDEX_NAME') ? { INDEX_NAME } : {})
+      }))];
+    }
+  };
+}
+
+test('startup accepts prepared login indexes alongside existing primary keys', async () => {
+  await assertAccountLoginSchemaReady(readinessDatabase());
+});
+
+test('startup still rejects a composite index that does not make login email unique', async () => {
+  await assert.rejects(
+    assertAccountLoginSchemaReady(readinessDatabase(true)),
+    /Account login migration is incomplete/
+  );
+});
 
 test('account login migration requires an explicit database and reviewed apply value', () => {
   assert.throws(() => parseArguments([]), /--database/);

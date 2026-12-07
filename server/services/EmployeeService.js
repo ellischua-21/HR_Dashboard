@@ -341,7 +341,11 @@ async function saveEmployee(req, data = {}) {
       });
       next.modified_at = new Date();
       next.modified_by = user.email;
-      const recordId = next.emp_no || old.record_id;
+      // Convert unchanged legacy keys through the reviewed migration, not a profile save.
+      const recordId =
+        next.emp_no && next.emp_no !== old.emp_no
+          ? next.emp_no
+          : old.record_id;
       if (recordId !== old.record_id)
         await rekeyEmployee(connection, old.record_id, recordId);
       next.record_id = recordId;

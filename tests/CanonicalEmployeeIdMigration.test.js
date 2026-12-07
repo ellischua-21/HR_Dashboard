@@ -9,9 +9,39 @@ const {
 } = require('../server/services/CanonicalEmployeeIdService');
 const {
   parseArguments,
+  inspectSchema,
+  schemaProblems,
   schemaPreparation,
   inTransaction
 } = require('../scripts/MigrateCanonicalEmployeeIds');
+
+test('schema inspection recognizes form template keys without ignoring unknown employee links', () => {
+  const problems = schemaProblems({
+    columns: [
+      { TABLE_NAME: 'user_forms', COLUMN_NAME: 'template_key' },
+      { TABLE_NAME: 'form_serial_sequences', COLUMN_NAME: 'template_key' },
+      { TABLE_NAME: 'external_records', COLUMN_NAME: 'employee_id' }
+    ],
+    foreignKeys: []
+  });
+  assert.deepEqual(problems.unknownEmployeeColumns, ['external_records.employee_id']);
+});
+
+test('schema inspection preserves real NULL and empty defaults on MariaDB', async () => {
+  const columns = [
+    { TABLE_NAME: 'incident_reports', COLUMN_NAME: 'reporter_employee_id', COLUMN_DEFAULT: 'NULL' },
+    { TABLE_NAME: 'audit_logs', COLUMN_NAME: 'record_id', COLUMN_DEFAULT: "''" }
+  ];
+  const connection = {
+    execute: async (sql) => [sql.includes('information_schema.COLUMNS') ? columns : []],
+    query: async (sql) => [sql.includes('`incident_reports`')
+      ? [{ Field: 'reporter_employee_id', Default: null }]
+      : [{ Field: 'record_id', Default: '' }]]
+  };
+  const schema = await inspectSchema(connection, 'isolated_metadata');
+  assert.equal(schema.columns[0].COLUMN_DEFAULT, null);
+  assert.equal(schema.columns[1].COLUMN_DEFAULT, '');
+});
 
 function fakeConnection(state, failOn = '') {
   let snapshot;
@@ -34,6 +64,8 @@ function fakeConnection(state, failOn = '') {
     },
     async execute(sql, values) {
       if (failOn && sql.includes(failOn)) throw new Error('synthetic failure');
+      if (sql === "SHOW COLUMNS FROM employees LIKE 'record_id'")
+        return [[{ Type: 'varchar(191)' }]];
       const parentStage = sql === 'UPDATE employees SET record_id = ? WHERE record_id = ?';
       const parentFinal = sql === 'UPDATE employees SET record_id = ?, emp_no = ? WHERE record_id = ?';
       if (parentStage || parentFinal) {
@@ -238,6 +270,27 @@ test('conversion failures roll back staged keys and references', async () => {
   assert.deepEqual(state, original);
 });
 
+test('identity conversion rejects an unprepared schema before temporary IDs can be truncated', async () => {
+  const state = identityState();
+  const original = structuredClone(state);
+  const connection = fakeConnection(state);
+  const execute = connection.execute.bind(connection);
+  connection.execute = async (sql, values) =>
+    sql === "SHOW COLUMNS FROM employees LIKE 'record_id'"
+      ? [[{ Type: 'varchar(20)' }]]
+      : execute(sql, values);
+  await assert.rejects(
+    inTransaction(connection, () =>
+      applyCanonicalEmployeeIdMappings(connection, [
+        { sourceId: 'EMP-1', targetId: '00123456' }
+      ])
+    ),
+    { status: 409, message: /EmployeeID migration.*before changing an EmployeeID/ }
+  );
+  assert.deepEqual(state, original);
+  assert.deepEqual(connection.events, ['begin', 'rollback']);
+});
+
 test('legacy employee numbers are cleared only for employees with a verified current ID', async () => {
   const state = {
     employees: [
@@ -304,8 +357,46 @@ test('schema preparation widens the EmployeeID and all operational key columns',
       attendanceForeignKey: null
     }
   );
-  assert.equal(ddl.length, 3);
+  assert.equal(ddl.length, 4);
   assert.ok(ddl.some((statement) => statement.includes('`employees` MODIFY `emp_no`')));
   assert.ok(ddl.some((statement) => statement.includes('`employees` MODIFY `record_id`')));
   assert.ok(ddl.some((statement) => statement.includes('`attendance_employee_links` MODIFY `employee_id`')));
+  assert.match(ddl.at(-1), /ADD CONSTRAINT `fk_attendance_employee`.*ON UPDATE CASCADE ON DELETE RESTRICT/);
+});
+
+test('schema preparation removes the attendance constraint before widening either linked key', () => {
+  const column = (table, name) => ({
+    TABLE_NAME: table,
+    COLUMN_NAME: name,
+    DATA_TYPE: 'varchar',
+    COLUMN_TYPE: 'varchar(20)',
+    IS_NULLABLE: 'NO',
+    COLUMN_DEFAULT: null,
+    CHARACTER_SET_NAME: 'utf8mb4',
+    COLLATION_NAME: 'utf8mb4_unicode_ci'
+  });
+  const columns = new Map([
+    ['employees.record_id', column('employees', 'record_id')],
+    ['attendance_employee_links.employee_id', column('attendance_employee_links', 'employee_id')]
+  ]);
+  const ddl = schemaPreparation({
+    columns,
+    attendanceForeignKey: {
+      TABLE_NAME: 'attendance_employee_links',
+      COLUMN_NAME: 'employee_id',
+      CONSTRAINT_NAME: 'fk_attendance_employee',
+      UPDATE_RULE: 'RESTRICT',
+      DELETE_RULE: 'RESTRICT'
+    }
+  });
+  assert.equal(ddl.length, 4);
+  assert.equal(ddl[0], 'ALTER TABLE `attendance_employee_links` DROP FOREIGN KEY `fk_attendance_employee`');
+  assert.match(ddl[1], /MODIFY `record_id`/);
+  assert.match(ddl[2], /MODIFY `employee_id`/);
+  assert.match(ddl[3], /ADD CONSTRAINT `fk_attendance_employee`.*ON UPDATE CASCADE ON DELETE RESTRICT/);
+
+  columns.forEach((column) => { column.COLUMN_TYPE = 'varchar(191)'; });
+  const resume = schemaPreparation({ columns, attendanceForeignKey: null });
+  assert.equal(resume.length, 1);
+  assert.match(resume[0], /ADD CONSTRAINT `fk_attendance_employee`/);
 });

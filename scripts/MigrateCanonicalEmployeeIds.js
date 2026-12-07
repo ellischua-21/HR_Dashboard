@@ -71,6 +71,16 @@ async function inspectSchema(connection, database) {
      ORDER BY TABLE_NAME, ORDINAL_POSITION`,
     [database]
   );
+  // SHOW COLUMNS returns defaults without MariaDB's information_schema quoting.
+  for (const table of new Set(ID_COLUMNS.map(([table]) => table))) {
+    const tableColumns = columns.filter((column) => column.TABLE_NAME === table);
+    if (!tableColumns.length) continue;
+    const [defaults] = await connection.query(`SHOW COLUMNS FROM ${quote(table)}`);
+    for (const column of tableColumns) {
+      const definition = defaults.find((item) => item.Field === column.COLUMN_NAME);
+      if (definition) column.COLUMN_DEFAULT = definition.Default;
+    }
+  }
   const [foreignKeys] = await connection.execute(
     `SELECT k.TABLE_NAME, k.COLUMN_NAME, k.CONSTRAINT_NAME,
             k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME,
@@ -127,6 +137,8 @@ function schemaProblems(schema) {
   );
   knownColumns.add('employees.emp_no');
   knownColumns.add('employees.legacy_emp_no');
+  knownColumns.add('user_forms.template_key');
+  knownColumns.add('form_serial_sequences.template_key');
   const unknownEmployeeColumns = schema.columns
     .filter((column) =>
       /(?:employee|emp).*(?:id|no|number|key)|(^|_)record_id$/i.test(
@@ -206,17 +218,29 @@ function schemaPreparation(problems) {
     }
   }
   const fk = problems.attendanceForeignKey;
-  if (fk && fk.UPDATE_RULE !== 'CASCADE') {
+  const linkedKeyChanges = ddl.some((statement) =>
+    statement.startsWith('ALTER TABLE `employees` MODIFY `record_id`') ||
+    statement.startsWith('ALTER TABLE `attendance_employee_links` MODIFY `employee_id`')
+  );
+  if (
+    columns.has('employees.record_id') &&
+    columns.has('attendance_employee_links.employee_id') &&
+    (!fk || linkedKeyChanges || fk.UPDATE_RULE !== 'CASCADE')
+  ) {
+    if (fk)
+      ddl.unshift(
+        `ALTER TABLE ${quote(fk.TABLE_NAME)} DROP FOREIGN KEY ${quote(fk.CONSTRAINT_NAME)}`
+      );
     const deleteRule = [
       'CASCADE',
       'RESTRICT',
       'SET NULL',
       'NO ACTION'
-    ].includes(fk.DELETE_RULE)
+    ].includes(fk?.DELETE_RULE)
       ? fk.DELETE_RULE
       : 'RESTRICT';
     ddl.push(
-      `ALTER TABLE ${quote(fk.TABLE_NAME)} DROP FOREIGN KEY ${quote(fk.CONSTRAINT_NAME)}, ADD CONSTRAINT ${quote(fk.CONSTRAINT_NAME)} FOREIGN KEY (${quote(fk.COLUMN_NAME)}) REFERENCES ${quote('employees')} (${quote('record_id')}) ON UPDATE CASCADE ON DELETE ${deleteRule}`
+      `ALTER TABLE ${quote(fk?.TABLE_NAME || KNOWN_FOREIGN_KEY[0])} ADD CONSTRAINT ${quote(fk?.CONSTRAINT_NAME || 'fk_attendance_employee')} FOREIGN KEY (${quote(fk?.COLUMN_NAME || KNOWN_FOREIGN_KEY[1])}) REFERENCES ${quote('employees')} (${quote('record_id')}) ON UPDATE CASCADE ON DELETE ${deleteRule}`
     );
   }
   return ddl;
@@ -641,6 +665,7 @@ if (require.main === module) {
 
 module.exports = {
   parseArguments,
+  inspectSchema,
   schemaProblems,
   schemaPreparation,
   referenceCounts,

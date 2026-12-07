@@ -379,6 +379,8 @@ function database(t, initial = []) {
       state.writes.push('employee');
       return [{ affectedRows: 1 }];
     }
+    if (sql === "SHOW COLUMNS FROM employees LIKE 'record_id'")
+      return [[{ Type: 'varchar(191)' }]];
     if (sql === 'UPDATE employees SET record_id = ? WHERE record_id = ?') {
       const row = state.employees.find((row) => row.record_id === values[1]);
       if (!row) return [{ affectedRows: 0 }];
@@ -1354,6 +1356,36 @@ test('correcting an EmployeeID rekeys its active relationships in the same save'
       .employee_id,
     '00987654'
   );
+});
+
+test('profile and role edits preserve an unchanged legacy employee key until migration', async (t) => {
+  const record = employee('EMP-SYNTHETIC', 'linked@example.invalid');
+  record.emp_no = '00123456';
+  const state = database(t, [record]);
+  state.accounts.push({
+    email: record.personal_email,
+    employee_record_id: record.record_id,
+    role: 'USER',
+    active: 1,
+    password_hash: 'existing-password-hash'
+  });
+  state.leave_accounts.push({ employee_id: record.record_id });
+
+  const profile = await saveEmployee(req, { ...record, position: 'Manager' });
+  assert.equal(profile.ok, true);
+  assert.equal(profile.record_id, record.record_id);
+  const role = await saveEmployee(req, {
+    record_id: record.record_id,
+    accountAccess: { role: 'OFFICER', assignedHeadEmail: admin.email }
+  });
+  assert.equal(role.ok, true);
+  assert.equal(role.record_id, record.record_id);
+  assert.equal(state.employees[0].position, 'Manager');
+  assert.equal(state.employees[0].emp_no, record.emp_no);
+  assert.equal(state.leave_accounts[0].employee_id, record.record_id);
+  assert.equal(state.accounts[1].employee_record_id, record.record_id);
+  assert.equal(state.accounts[1].role, 'OFFICER');
+  assert.equal(state.accounts[1].password_hash, 'existing-password-hash');
 });
 
 test('employee updates archive due separations and clear stale dates without restoring archived records', async (t) => {
