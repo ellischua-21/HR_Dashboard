@@ -107,6 +107,8 @@ function projectAssets(employees, forms, returnForms = []) {
           no: employee.seq_no,
           name: employee.name || '',
           employeeId: employee.emp_no || '',
+          company: employee.company || '',
+          department: employee.department || '',
           archived: (employee.record_status || 'Active') === 'Archived'
         },
         currentAssets: [],
@@ -216,7 +218,7 @@ async function loadInventoryProjection(connection) {
 
 async function loadEmployees(connection) {
   const [employees] = await connection.execute(
-    `SELECT record_id, seq_no, name, emp_no, personal_email, record_status
+    `SELECT record_id, seq_no, name, emp_no, personal_email, company, department, record_status
      FROM employees`
   );
   return employees;
@@ -449,14 +451,25 @@ async function assertAccountabilityTagsAvailable(
     );
 }
 
-async function listEmployeeAssets(req) {
+async function listEmployeeAssets(req, filters = {}) {
   await requireEmployeeAccess(req, 'emp.read');
   const groups = await loadInventoryProjection(pool);
-  return groups.map((group) => ({
+  const search = String(filters.search || '').trim().slice(0, 191).toLowerCase();
+  const company = String(filters.company || '').trim();
+  const department = String(filters.department || '').trim();
+  if (company.length > 191 || department.length > 191)
+    throw httpError('Choose a valid asset filter.', 400);
+  return groups.filter((group) =>
+    (!search || `${group.employee.name} ${group.employee.employeeId}`.toLowerCase().includes(search)) &&
+    (!company || group.employee.company === company) &&
+    (!department || group.employee.department === department)
+  ).map((group) => ({
     no: group.employee.no,
     recordId: group.employee.recordId,
     name: group.employee.name,
     employeeId: group.employee.employeeId,
+    company: group.employee.company,
+    department: group.employee.department,
     assetCount: group.currentCount
   }));
 }

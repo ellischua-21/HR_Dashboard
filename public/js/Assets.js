@@ -2,6 +2,23 @@
   let listVersion = 0;
   let detailVersion = 0;
 
+  function setFilterOptions(select, values, label) {
+    const current = select.value;
+    select.replaceChildren(new Option(label, ''));
+    [...new Set(values.filter(Boolean))].sort().forEach((value) =>
+      select.add(new Option(value, value))
+    );
+    select.value = values.includes(current) ? current : '';
+  }
+
+  function selectedFilters() {
+    return {
+      search: $('assets-search').value,
+      company: $('assets-company').value,
+      department: $('assets-department').value
+    };
+  }
+
   function addCell(row, value) {
     const cell = document.createElement('td');
     cell.textContent = value == null ? '' : String(value);
@@ -25,8 +42,14 @@
     body.replaceChildren();
     message.hidden = true;
     try {
-      const rows = await api('listEmployeeAssets');
+      const rows = await api('listEmployeeAssets', selectedFilters());
       if (version !== listVersion || $('view-assets').hidden) return;
+      if (!$('assets-company').dataset.ready) {
+        setFilterOptions($('assets-company'), rows.map((row) => row.company), 'All Companies');
+        setFilterOptions($('assets-department'), rows.map((row) => row.department), 'All Departments');
+        $('assets-company').dataset.ready = 'true';
+        $('assets-department').dataset.ready = 'true';
+      }
       if (!rows.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
@@ -139,6 +162,10 @@
     detailVersion++;
     $('assets-detail-dialog').close();
   };
+  $('assets-filters').addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadAssets();
+  });
 
   window.Assets = {
     deactivate() {

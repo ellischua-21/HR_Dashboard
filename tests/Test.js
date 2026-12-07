@@ -488,14 +488,12 @@ test('leave requests validate required dates, leave type, duration, and pay type
   );
   assert.ok(
     validateLeaveForm({ ...valid, dateFrom: '2026-11-04' }).includes(
-      'End date must be on or after start date.'
+      'Duration row 1 ends before it starts.'
     )
   );
   assert.ok(
     validateLeaveForm({ ...valid, days: '0' }).some((message) =>
-      message.startsWith(
-        'Leave days must be greater than 0 and no more than 365'
-      )
+      message.startsWith('Duration row 1 days must be positive')
     )
   );
   assert.ok(

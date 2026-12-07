@@ -202,7 +202,11 @@ const methods = {
     assets.checkAccountabilityTags(req, rows),
   getMyReturnableAssets: (req, formId) =>
     assets.getMyReturnableAssets(req, formId),
-  listEmployeeAssets: (req) => assets.listEmployeeAssets(req),
+  listEmployeeAssets: (req, filters) => assets.listEmployeeAssets(req, filters),
+  listLeaveAllowance: (req, filters) =>
+    require('./services/LeaveService').listLeaveAllowance(req, filters),
+  saveLeaveAllowances: (req, changes) =>
+    require('./services/LeaveService').saveLeaveAllowances(req, changes),
   getEmployeeAssets: (req, recordId) => assets.getEmployeeAssets(req, recordId),
   listFormsForReview: (req, scope, filters) =>
     userForms.listFormsForReview(req, scope, filters),

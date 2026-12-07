@@ -4,6 +4,7 @@ const { logAudit } = require('../services/AuditService');
 const YEAR = 2026;
 const TYPES = ['SL', 'VL'];
 const CLOSED_SETTING = 'leave_closed_year_2026';
+const CUTOVER_SETTING = 'leave_2026_closure_cutover_at';
 const LOCK = "CONCAT('hris:leave-close:', MD5(DATABASE()))";
 
 function parseForm(form) {
@@ -17,11 +18,13 @@ function parseForm(form) {
 }
 
 function mentions2026(data) {
-  const startYear = Number(String(data.dateFrom || '').slice(0, 4));
-  const endYear = Number(String(data.dateTo || '').slice(0, 4));
+  const periods = Array.isArray(data.periods) ? data.periods : [data];
   return (
-    (startYear <= YEAR && endYear >= YEAR) ||
-    Object.hasOwn(data.yearAllocation || {}, YEAR)
+    periods.some((period) => {
+      const startYear = Number(String(period.dateFrom || '').slice(0, 4));
+      const endYear = Number(String(period.dateTo || '').slice(0, 4));
+      return startYear <= YEAR && endYear >= YEAR;
+    }) || Object.hasOwn(data.yearAllocation || {}, YEAR)
   );
 }
 
@@ -40,9 +43,43 @@ async function readBalances(connection) {
 }
 
 async function assertClosed(connection) {
-  const balances = await readBalances(connection);
-  if ([...balances.values()].some((value) => Math.abs(value) > 0.001))
+  const [[cutover]] = await connection.execute(
+    'SELECT setting_value FROM system_settings WHERE setting_key = ? FOR UPDATE',
+    [CUTOVER_SETTING]
+  );
+  const [balances] = await connection.execute(
+    `SELECT employee_id, leave_type, COALESCE(SUM(days), 0) AS balance
+     FROM leave_transactions WHERE leave_year = ? AND leave_type IN (?, ?)
+       AND (? IS NULL OR created_at < STR_TO_DATE(?, '%Y-%m-%d %H:%i:%s'))
+     GROUP BY employee_id, leave_type FOR UPDATE`,
+    [YEAR, ...TYPES, cutover?.setting_value || null, cutover?.setting_value || null]
+  );
+  if (balances.some((row) => Math.abs(Number(row.balance)) > 0.001))
     throw new Error('The 2026 closure flag exists but a balance is nonzero.');
+  if (cutover?.setting_value) {
+    const [[invalid]] = await connection.execute(
+      `SELECT COUNT(*) AS total FROM leave_transactions t
+       WHERE leave_year = ? AND leave_type IN (?, ?)
+         AND created_at >= STR_TO_DATE(?, '%Y-%m-%d %H:%i:%s')
+         AND (t.transaction_type NOT IN ('MANUAL_ADJUSTMENT', 'DEDUCTION', 'RANK_RECALC')
+           OR (t.transaction_type = 'RANK_RECALC' AND (t.days > 0 OR t.form_id IS NOT NULL))
+           OR (t.transaction_type = 'MANUAL_ADJUSTMENT' AND t.form_id IS NOT NULL)
+           OR (t.transaction_type = 'DEDUCTION' AND (t.days >= 0 OR t.form_id IS NULL OR NOT EXISTS (
+             SELECT 1 FROM user_forms f WHERE f.id = t.form_id
+               AND f.template_key = 'leave-2026' AND f.status = 'APPROVED'
+           )))`,
+      [YEAR, ...TYPES, cutover.setting_value]
+    );
+    if (Number(invalid.total))
+      throw new Error('The 2026 ledger contains a post-closure transaction that is not allowed.');
+    const [current] = await connection.execute(
+      `SELECT employee_id, leave_type, SUM(days) AS balance FROM leave_transactions
+       WHERE leave_year = ? AND leave_type IN (?, ?) GROUP BY employee_id, leave_type FOR UPDATE`,
+      [YEAR, ...TYPES]
+    );
+    if (current.some((row) => Number(row.balance) < -0.001))
+      throw new Error('A 2026 leave balance is negative after a manual correction or deduction.');
+  }
   const [[row]] = await connection.execute(
     'SELECT COUNT(*) AS total FROM leave_accounts WHERE leave_year = ? AND leave_type IN (?, ?) AND allowance <> 0',
     [YEAR, ...TYPES]
@@ -83,7 +120,12 @@ async function run2026LeaveClosure({ database, db }) {
       if (closed.setting_value !== '1')
         throw new Error('The 2026 closure setting has an unexpected value.');
       await assertClosed(connection);
-      await connection.rollback();
+      await connection.execute(
+        `INSERT IGNORE INTO system_settings (setting_key, setting_value, description)
+         VALUES (?, DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 2 SECOND), '%Y-%m-%d %H:%i:%s'), ?)`,
+        [CUTOVER_SETTING, 'Timestamp after the original 2026 zero-out; later identified adjustments are allowed']
+      );
+      await connection.commit();
       inTransaction = false;
       return { database: expectedDatabase, year: YEAR, result: 'already closed' };
     }
@@ -155,6 +197,11 @@ async function run2026LeaveClosure({ database, db }) {
     await connection.execute(
       'INSERT INTO system_settings (setting_key, setting_value, description) VALUES (?, ?, ?)',
       [CLOSED_SETTING, '1', '2026 Sick Leave and Vacation Leave closed through year-end']
+    );
+    await connection.execute(
+      `INSERT INTO system_settings (setting_key, setting_value, description)
+       VALUES (?, DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 2 SECOND), '%Y-%m-%d %H:%i:%s'), ?)`,
+      [CUTOVER_SETTING, 'Timestamp after the original 2026 zero-out; later identified adjustments are allowed']
     );
     await logAudit(
       'system',

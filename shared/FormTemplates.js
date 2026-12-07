@@ -216,6 +216,11 @@
           label: 'Date/Time Of Return',
           type: 'datetime-local',
           required: true
+        },
+        {
+          name: 'forOffset',
+          label: 'For Offset?',
+          type: 'checkbox'
         }
       ],
       hrSignatureRequired: false

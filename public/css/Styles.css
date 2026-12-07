@@ -1624,11 +1624,9 @@ legend {
 .leave-pay-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
 .leave-pay-choices { display: flex; flex-wrap: wrap; gap: 12px 20px; }
 .leave-pay-choices label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.leave-available-balances { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.leave-available-balances { display: flex; align-items: center; margin-left: auto; }
 .leave-available-balances[hidden] { display: none; }
-.leave-available-balances > div { display: grid; gap: 2px; color: var(--muted); font-size: 13px; }
-.leave-available-balances strong { color: var(--ink); font-size: 14px; font-weight: 600; }
-.leave-balance-year { color: var(--muted); font-size: 12px; }
+.leave-balance-summary { color: var(--muted); font-size: 13px; white-space: nowrap; }
 #r_form .employee-contact-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -2004,6 +2002,73 @@ legend {
   color: var(--muted);
   font-size: 13px;
 }
+.leave-duration {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.leave-duration h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.leave-duration-rows {
+  display: grid;
+  gap: 10px;
+}
+.leave-duration-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--field-gap);
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.leave-duration-row > label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  gap: var(--field-gap);
+  font-size: 13px;
+  color: var(--muted);
+}
+.leave-duration-row > label > input,
+.leave-duration-row > label > .date-time-entry {
+  width: 100%;
+  min-width: 0;
+}
+.leave-period-allocation {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--field-gap);
+}
+.leave-duration-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--toolbar-gap);
+  flex-wrap: wrap;
+}
+.leave-duration-footer .actions {
+  align-items: center;
+  margin-top: 0;
+}
+.leave-total-days {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.leave-total-days output {
+  min-width: 2ch;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+}
+#leave-other-wrap input:disabled { background: #f5f6f8; }
 #leave-form fieldset label,
 #leave-form .leave-confirm {
   display: flex;
@@ -2269,6 +2334,10 @@ legend {
   font-weight: 700;
 }
 @media (max-width: 600px) {
+  .leave-duration-row,
+  .leave-period-allocation {
+    grid-template-columns: 1fr;
+  }
   .leave-sheet {
     padding: 14px;
   }
@@ -3314,6 +3383,13 @@ legend {
 .asset-summary-table th:nth-child(3), .asset-summary-table td:nth-child(3) { width: 28%; }
 .asset-summary-table tbody tr[role="button"] { cursor: pointer; }
 .asset-summary-table tbody tr[role="button"]:focus-visible { outline: 3px solid var(--ui-clay); outline-offset: -3px; }
+.leave-allowance-table { min-width: 1180px; table-layout: fixed; }
+.leave-allowance-table th:nth-child(1), .leave-allowance-table td:nth-child(1) { width: 56px; }
+.leave-allowance-table th:nth-child(2), .leave-allowance-table td:nth-child(2) { width: 190px; }
+.leave-allowance-table th:nth-child(3), .leave-allowance-table td:nth-child(3) { width: 135px; }
+.leave-allowance-cell { display: grid; grid-template-columns: auto minmax(74px, 92px); align-items: center; justify-content: center; gap: 8px; }
+.leave-allowance-cell input[type="checkbox"] { min-width: auto; margin: 0; }
+.leave-allowance-cell input[type="number"] { min-width: 0; width: 100%; padding-inline: 6px; }
 .asset-detail-dialog { width: min(1200px, calc(100vw - 32px)); max-width: 1200px; max-height: 90dvh; overflow: auto; }
 .asset-detail-dialog .account-heading { position: sticky; top: -1px; z-index: 2; padding-block: 8px; background: var(--card); }
 .asset-detail-section { margin-top: 22px; }

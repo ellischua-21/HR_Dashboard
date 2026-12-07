@@ -1,6 +1,6 @@
 const { httpError } = require('../utils/HttpError');
 const { pool } = require('../db/database');
-const { isValidDate } = require('../utils/Validation');
+const { isValidDate, normalizeEmployeeId } = require('../utils/Validation');
 const { normalizePagination } = require('../utils/Pagination');
 
 function normalizeAuditDateTime(value, label) {
@@ -84,15 +84,19 @@ async function getAuditLogs(req, limit, filters) {
   );
   const normalizedFilters = normalizeAuditFilters(filters);
   const [rows] = await pool.execute(
-    `SELECT event_time, user_email, action, record_id, detail
-     FROM audit_logs ${normalizedFilters.where} ORDER BY id DESC${filters?.allRows === true ? '' : ` LIMIT ${take}`}`,
+    `SELECT a.event_time, a.user_email, a.action, a.record_id, a.detail,
+            e.emp_no AS employee_id
+     FROM audit_logs a LEFT JOIN employees e ON e.record_id = a.record_id
+     ${normalizedFilters.where} ORDER BY a.id DESC${filters?.allRows === true ? '' : ` LIMIT ${take}`}`,
     normalizedFilters.values
   );
   return rows.map((row) => [
     row.event_time,
     row.user_email,
     row.action,
-    row.record_id,
+    /^EMP-\d+$/.test(row.record_id)
+      ? normalizeEmployeeId(row.employee_id)
+      : row.record_id,
     row.detail
   ]);
 }

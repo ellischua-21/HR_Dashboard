@@ -1,4 +1,10 @@
 <section id="view-assets" class="view" hidden>
+  <form id="assets-filters" class="toolbar">
+    <input id="assets-search" type="search" placeholder="Search name or EmployeeID" aria-label="Search name or EmployeeID" />
+    <select id="assets-company" aria-label="Company"><option value="">All Companies</option></select>
+    <select id="assets-department" aria-label="Department"><option value="">All Departments</option></select>
+    <button type="submit">Apply</button>
+  </form>
   <p id="assets-load-message" class="note" hidden></p>
   <div class="tablewrap asset-summary-scroll">
     <table class="asset-summary-table">

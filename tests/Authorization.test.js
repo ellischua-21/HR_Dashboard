@@ -196,6 +196,30 @@ for (const role of ['HR', 'ADMIN']) {
   });
 }
 
+test('employee audit references use current EmployeeID while other record references stay intact', async (t) => {
+  const { req, account } = fixture(t, 'ADMIN', '');
+  const identity = accountIdentityMock(() => account);
+  t.mock.method(pool, 'execute', async (sql, values) => {
+    if (!sql.includes('FROM audit_logs')) return identity(sql, values);
+    return [
+      [
+        { record_id: 'EMP-000006', employee_id: '00123456', action: 'VIEW_SENSITIVE' },
+        { record_id: 'EMP-000035', employee_id: '02-12345', action: 'ARCHIVE' },
+        { record_id: 'EMP-000003', employee_id: '', action: 'UPDATE' },
+        { record_id: 'EMP-000099', employee_id: null, action: 'UPDATE' },
+        { record_id: 'IR-2026-00001', action: 'READ' },
+        { record_id: '2', action: 'FORM_SUBMITTED' },
+        { record_id: '', action: 'LOGIN' }
+      ]
+    ];
+  });
+  const rows = await getAuditLogs(req, 300, { allRows: true });
+  assert.deepEqual(
+    rows.map((row) => row[3]),
+    ['00123456', '0212345', '', '', 'IR-2026-00001', '2', '']
+  );
+});
+
 test('archived accounts lose existing sessions while only setup ADMIN may have no employee', async (t) => {
   const { account, req } = fixture(t, 'ADMIN', '');
   account.archived = true;

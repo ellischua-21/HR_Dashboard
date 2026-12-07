@@ -34,6 +34,31 @@ test('HR leave and generic document renderers show exactly Employee Signature an
   }
 });
 
+test('leave pay shows the selected remaining balance and year without a redundant leave type', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'USER', email: 'employee@example.invalid', perms: ['forms.self'] }; document.getElementById('leave-form').elements.leaveType.value = 'SIL (Service Incentive Leave)'"
+  );
+  browser.context.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      year: 2026,
+      balances: { SIL: { eligible: true, available: 0 } }
+    })
+  });
+
+  await browser.context.refreshLeaveBalances(false);
+
+  const summary = browser.document.getElementById('leave-balance-summary');
+  assert.equal(summary.textContent, '0 days left · 2026');
+  assert.equal(
+    browser.document.getElementById('leave-available-balances').hidden,
+    false
+  );
+  assert.doesNotMatch(summary.textContent, /Service Incentive Leave/);
+});
+
 test('assigned HR approval opens the HR signature dialog and nonowners get no approval actions', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
@@ -666,7 +691,17 @@ test('employee dashboard shows current leave balances and held or pending assets
         directManager: 'Manager Example'
       },
       getMyDailyAttendance: { times: {}, status: 'Present', overtime: false },
-      getMyLeaveBalances: { year: 2026, eligible: true, SL: 2, VL: 4 },
+      getMyLeaveBalances: {
+        year: 2026,
+        balances: {
+          VL: { eligible: true, available: 4 },
+          SL: { eligible: true, available: 2 },
+          SIL: { eligible: false, available: 0 },
+          EMERGENCY: { eligible: false, available: 0 },
+          MATERNITY_PATERNITY: { eligible: false, available: 0 },
+          OFFSET: { eligible: true, available: 0.5 }
+        }
+      },
       getMyReturnableAssets: [
         {
           formId: 10,
@@ -702,10 +737,10 @@ test('employee dashboard shows current leave balances and held or pending assets
       markup.indexOf('employee-assets-card'),
     'Assets Owned follows Employee Profile in the profile column'
   );
-  assert.match(
-    browser.document.getElementById('employee-leave-balances').textContent,
-    /Sick Leave2 daysVacation Leave4 days/
-  );
+  const leaveBalances = browser.document.getElementById('employee-leave-balances').textContent;
+  assert.match(leaveBalances, /Vacation Leave4 days/);
+  assert.match(leaveBalances, /Sick Leave2 days/);
+  assert.match(leaveBalances, /Offset0.5 days/);
   assert.doesNotMatch(
     browser.document.getElementById('employee-leave-balances').textContent,
     /2026|Remaining leave tokens|Paid leave is not available/
@@ -753,7 +788,13 @@ test('employee dashboard distinguishes failed leave and asset loads from empty b
         ? { ok: false, json: async () => ({ error: 'Unavailable' }) }
         : {
             ok: true,
-            json: async () => ({ year: 2026, eligible: false, SL: 0, VL: 0 })
+            json: async () => ({
+              year: 2026,
+              balances: {
+                SL: { eligible: false, available: 0 },
+                VL: { eligible: false, available: 0 }
+              }
+            })
           };
     if (method === 'getMyReturnableAssets')
       return assetMode === 'error'
@@ -779,9 +820,9 @@ test('employee dashboard distinguishes failed leave and asset loads from empty b
   leaveMode = 'ineligible';
   assetMode = 'empty';
   await browser.evaluate("VIEWS['employee-dashboard']()");
-  assert.match(
+  assert.equal(
     browser.document.getElementById('employee-leave-balances').textContent,
-    /Sick Leave0 daysVacation Leave0 days/
+    ''
   );
   assert.doesNotMatch(
     browser.document.getElementById('employee-leave-balances').textContent,
@@ -1059,6 +1100,7 @@ test('HR and ADMIN see the Employees links in the confirmed order and labels', a
         ['register', 'Registration'],
         ['employees', 'Master List'],
         ['attendance', 'Attendance'],
+        ['leave-allowance', 'Leave Allowance'],
         ['assets', 'Assets'],
         ['employee-archive', 'Archive']
       ]
@@ -1643,6 +1685,7 @@ test('separation date labels and preview explain scheduled and immediate archive
 test('editing a separated employee hydrates its date and status label', async () => {
   const { EMP_FIELDS, LISTS } = require('../server/config/EmployeeSchema');
   const metadata = {
+    reportFields: [{ key: 'emp_no', label: 'EmployeeID', type: 'text' }],
     fields: EMP_FIELDS.filter(
       (field) => !field[3].includes('C') && field[0] !== 'docs'
     ).map((field) => ({
@@ -1668,6 +1711,8 @@ test('editing a separated employee hydrates its date and status label', async ()
           ? {
               record_id: 'EMP-SEP',
               name: 'Separated Employee',
+              emp_no: '00123456',
+              legacy_emp_no: '02-12345',
               status: 'Retired',
               separation_date: '2030-05-06'
             }
@@ -1675,6 +1720,16 @@ test('editing a separated employee hydrates its date and status label', async ()
     return { ok: true, json: async () => result };
   };
   await browser.evaluate('VIEWS.register()');
+  assert.equal(
+    browser.document.getElementById('r_mode').textContent,
+    'Editing Separated Employee (00123456)'
+  );
+  assert.equal(
+    browser.evaluate(
+      'employeeDetailsRecord(CUR).report.columnKeys.includes("legacy_emp_no")'
+    ),
+    false
+  );
   let date = browser.document.getElementById('ff_separation_date');
   assert.equal(date.value, '2030-05-06');
   assert.equal(date.required, true);

@@ -285,12 +285,6 @@ async function showEmployeeDetails(
 
 function employeeDetailsRecord(employee) {
   const fields = [...META.reportFields];
-  if (employee.legacy_emp_no && ['ADMIN', 'HR'].includes(session?.role))
-    fields.push({
-      key: 'legacy_emp_no',
-      label: 'Legacy Employee ID',
-      type: 'text'
-    });
   return {
     report: {
       columns: fields.map((field) => field.label),
@@ -625,7 +619,9 @@ VIEWS.register = guard(async () => {
   CUR = rec;
   HEAD_OPTIONS = await api('listAssignableHeads');
   $('r_mode').textContent = rec
-    ? 'Editing ' + rec.name + ' (' + rec.record_id + ')'
+    ? 'Editing ' +
+      rec.name +
+      (rec.emp_no ? ' (' + AppUI.employeeId(rec.emp_no) + ')' : '')
     : '';
   $('r_mode').hidden = !rec;
   $('r_account_access').hidden = false;

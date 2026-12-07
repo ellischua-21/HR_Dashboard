@@ -89,6 +89,7 @@ const NAV = [
   ['register', 'Registration', 'emp.write'],
   ['employees', 'Master List', 'emp.read'],
   ['attendance', 'Attendance', 'emp.read'],
+  ['leave-allowance', 'Leave Allowance', 'emp.read'],
   ['assets', 'Assets', 'emp.read'],
   ['employee-archive', 'Archive', 'emp.read'],
   ['executive', 'Executive Summary', 'exec.view'],
@@ -309,6 +310,7 @@ async function init() {
         'employee-archive',
         'register',
         'attendance',
+        'leave-allowance',
         'executive',
         'hr-performance',
         'reports',
@@ -326,6 +328,7 @@ async function init() {
           'register',
           'employees',
           'attendance',
+          'leave-allowance',
           'assets',
           'employee-archive'
         ])
@@ -602,6 +605,14 @@ function addLoginInput(form, labelText, name, type, autocomplete, required) {
 }
 
 function go(n) {
+  if (
+    window.LeaveAllowance?.hasUnsavedChanges?.()
+  ) {
+    window.LeaveAllowance.confirmDiscard().then((confirmed) => {
+      if (confirmed) go(n);
+    });
+    return;
+  }
   if (
     session.role === 'ADMIN' &&
     ['dashboard', 'hr-performance'].includes(n[0])

@@ -35,6 +35,17 @@ user's selected model itself.
 
 ## Working preferences to preserve
 
+- Employee identity: the user explicitly requires the current Hik-Connect person
+  code as the sole EmployeeID **including internal employee keys**, replacing
+  EMP-prefixed keys as well as former employee numbers. Preserve leading zeros.
+  This is not satisfied by display substitution. Implementation/migration scope
+  is recorded in docs/CanonicalEmployeeIdMigrationImplementationPlan.md.
+  Hold unmatched records for correction; preserve original signed documents.
+- The user has designated **pause** as a checkpoint command. On receiving it,
+  finish only the current safe operation, save the active scope, confirmed answers,
+  open questions, inspected paths, and exact next step in the current plan, then
+  stop. Resume from that checkpoint when asked; do not restart the interview or
+  discard earlier requirements. This also applies when pause arrives mid-task.
 - Keep changes small, complete, and reviewable. Reuse existing controls and
   business logic. Avoid speculative features, broad rewrites, dependencies, and
   permanent machinery for one-time tasks unless necessary and justified.
@@ -83,6 +94,19 @@ end-to-end deployment were not thereby verified.
 
 ## Persistence and next-chat instruction
 
+Latest implementation checkpoint (December 7, 2026):
+`docs/LeaveAllowanceAndOffsetImplementationPlan.md`. The leave allowance,
+multiple-duration, and Offset redesign is implemented in the workspace only;
+all 25 policy answers remain saved. It uses the current central employee
+identity and must be deployed after the separate canonical employee ID
+migration. Offset expires after 60 days excluding Sundays, counting approval
+day unless Sunday. The 2026 annual/rank grant lock stays; explicit HR corrections
+and newly earned Offset are allowed. No database connection, migration, restart,
+deployment, or commit was performed. Visual desktop/mobile QA and live SQL
+behavior remain unverified. `npm.cmd run check`, focused leave/assets tests,
+formatting, and `git diff --check` passed. The full suite has 18 failures outside
+the leave-accounting tests; see the plan for the exact verification record. Do
+not run the unrelated demo cleanup.
 AGENTS.md points here so the shortcut can work without repeating this setup.
 If a new chat needs an explicit starting prompt, use:
 

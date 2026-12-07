@@ -59,7 +59,26 @@ function leaveLabel(form) {
 
 function leaveRange(form) {
   const data = form.form_data;
-  return `${DateUtils.formatDate(data.dateFrom)} to ${DateUtils.formatDate(data.dateTo)}`;
+  return leavePeriods(data)
+    .map(
+      (period) =>
+        `${DateUtils.formatDate(period.dateFrom)} to ${DateUtils.formatDate(period.dateTo)}`
+    )
+    .join(', ');
+}
+
+function leavePeriods(data = {}) {
+  if (Array.isArray(data.periods)) return data.periods;
+  return data.dateFrom || data.dateTo || data.days
+    ? [
+        {
+          dateFrom: data.dateFrom || '',
+          dateTo: data.dateTo || '',
+          days: data.days || '',
+          yearAllocation: data.yearAllocation || null
+        }
+      ]
+    : [{}];
 }
 
 function formTemplate(templateKey) {
@@ -75,7 +94,7 @@ function formTemplate(templateKey) {
 function formSummary(form) {
   const data = form.form_data;
   if (form.template_key === 'leave-2026')
-    return `${leaveLabel(form)} · ${leaveRange(form)} · ${data.days} day(s)`;
+    return `${leaveLabel(form)} · ${leaveRange(form)} · ${leavePeriods(data).reduce((sum, period) => sum + Number(period.days || 0), 0)} day(s)`;
   return formTemplate(form.template_key)
     .fields.filter(
       (field) =>
@@ -214,9 +233,30 @@ function buildLeaveSheet(data, metadata = {}) {
     leaveLabel({ form_data: data }),
     'wide'
   );
-  appendFormField(leave, 'FROM', DateUtils.formatDate(data.dateFrom));
-  appendFormField(leave, 'TO', DateUtils.formatDate(data.dateTo));
-  appendFormField(leave, 'NO. OF DAYS', data.days);
+  const periods = leavePeriods(data);
+  periods.forEach((period, index) => {
+    appendFormField(
+      leave,
+      periods.length > 1 ? `DURATION ${index + 1} FROM` : 'FROM',
+      DateUtils.formatDate(period.dateFrom)
+    );
+    appendFormField(
+      leave,
+      periods.length > 1 ? `DURATION ${index + 1} TO` : 'TO',
+      DateUtils.formatDate(period.dateTo)
+    );
+    appendFormField(
+      leave,
+      periods.length > 1 ? `DURATION ${index + 1} DAYS` : 'NO. OF DAYS',
+      period.days
+    );
+  });
+  if (periods.length > 1)
+    appendFormField(
+      leave,
+      'TOTAL DAYS',
+      periods.reduce((sum, period) => sum + Number(period.days || 0), 0)
+    );
   appendFormField(leave, 'REASON', data.reason, 'wide');
   appendFormField(leave, 'WITH PAY', data.payType === 'WITH_PAY' ? 'X' : '');
   appendFormField(
@@ -263,9 +303,23 @@ function buildLeaveSheet(data, metadata = {}) {
   hr.appendChild(hrTitle);
   const balances = document.createElement('div');
   balances.className = 'leave-sheet-grid';
-  appendFormField(balances, 'VL BALANCE', data.vlBalance ?? '');
-  appendFormField(balances, 'SL BALANCE', data.slBalance ?? '');
-  appendFormField(balances, 'SIL BALANCE', data.silBalance || '');
+  const balanceLabels = {
+    VL: 'VACATION LEAVE BALANCE',
+    SL: 'SICK LEAVE BALANCE',
+    SIL: 'SERVICE INCENTIVE LEAVE BALANCE',
+    EMERGENCY: 'EMERGENCY LEAVE BALANCE',
+    MATERNITY_PATERNITY: 'MATERNITY/PATERNITY LEAVE BALANCE',
+    OFFSET: 'OFFSET BALANCE'
+  };
+  if (data.leaveBalances) {
+    Object.entries(data.leaveBalances).forEach(([type, item]) =>
+      appendFormField(balances, balanceLabels[type], item.balance ?? item.available ?? '')
+    );
+  } else {
+    appendFormField(balances, 'VL BALANCE', data.vlBalance ?? '');
+    appendFormField(balances, 'SL BALANCE', data.slBalance ?? '');
+    appendFormField(balances, 'SIL BALANCE', data.silBalance || '');
+  }
   hr.appendChild(balances);
   sheet.appendChild(hr);
   return sheet;
@@ -1103,68 +1157,199 @@ function openTemplateForm(template, existingForm = null) {
 
 function setOtherLeaveVisibility() {
   const isOther = $('leave-form').elements.leaveType.value === 'Others';
-  $('leave-other-wrap').hidden = !isOther;
-  $('leave-form').elements.otherLeaveType.required = isOther;
+  const input = $('leave-form').elements.otherLeaveType;
+  input.disabled = !isOther;
+  input.required = isOther;
+  if (!isOther) input.value = '';
 }
 
-function updateLeaveAllocation(saved = {}) {
-  const form = $('leave-form');
-  const target = $('leave-year-allocation');
-  const first = Number(form.elements.dateFrom.value.slice(0, 4));
-  const last = Number(form.elements.dateTo.value.slice(0, 4));
-  const prior = Object.fromEntries(
-    Array.from(target.querySelectorAll('input'), (input) => [
-      input.name,
-      input.value
-    ])
+function updateLeaveDurationTotal() {
+  const periods = [...$('leave-duration-rows').children].map((row) =>
+    Number(row.querySelector('[data-duration-field="days"]').value)
   );
-  target.replaceChildren();
-  const paidAllowance =
-    form.elements.payType.value === 'WITH_PAY' &&
-    ['Sick Leave (SL)', 'Vacation Leave (VL)'].includes(
-      form.elements.leaveType.value
+  $('leave-total-days').value = periods.reduce(
+    (sum, days) => sum + (Number.isFinite(days) ? days : 0),
+    0
+  );
+}
+
+function readLeavePeriods() {
+  return [...$('leave-duration-rows').children].map((row) => {
+    const value = (name) =>
+      row.querySelector(`[data-duration-field="${name}"]`).value;
+    const yearAllocation = Object.fromEntries(
+      [...row.querySelectorAll('[data-leave-year]')].map((input) => [
+        input.dataset.leaveYear,
+        input.value
+      ])
     );
-  target.hidden = !(paidAllowance && first && last && last === first + 1);
-  if (target.hidden) return;
-  [first, last].forEach((year) => {
-    const label = document.createElement('label');
-    label.textContent = `Leave Days In ${year}`;
-    const input = document.createElement('input');
-    input.type = 'number';
-    input.min = '0';
-    input.step = '0.5';
-    input.required = true;
-    input.name = `leaveDays${year}`;
-    input.value = prior[input.name] ?? saved[year] ?? '';
-    label.appendChild(input);
-    target.appendChild(label);
+    return {
+      dateFrom: value('dateFrom'),
+      dateTo: value('dateTo'),
+      days: value('days'),
+      yearAllocation: Object.keys(yearAllocation).length
+        ? yearAllocation
+        : null
+    };
   });
+}
+
+function updateLeaveAllocation() {
+  const form = $('leave-form');
+  const isPaidAllowance =
+    form.elements.payType.value === 'WITH_PAY' &&
+    [
+      'Vacation Leave (VL)',
+      'Sick Leave (SL)',
+      'SIL (Service Incentive Leave)',
+      'Emergency Leave',
+      'Maternity/Paternity Leave'
+    ].includes(form.elements.leaveType.value);
+  [...$('leave-duration-rows').children].forEach((row) => {
+    const oldAllocation = Object.fromEntries(
+      [...row.querySelectorAll('[data-leave-year]')].map((input) => [
+        input.dataset.leaveYear,
+        input.value
+      ])
+    );
+    row._yearAllocation = Object.keys(oldAllocation).length
+      ? oldAllocation
+      : row._yearAllocation || {};
+    row.querySelector('.leave-period-allocation').replaceChildren();
+    if (!isPaidAllowance) return;
+    const start = row.querySelector('[data-duration-field="dateFrom"]').value;
+    const end = row.querySelector('[data-duration-field="dateTo"]').value;
+    const first = Number(start.slice(0, 4));
+    const last = Number(end.slice(0, 4));
+    if (!first || !last || last !== first + 1) return;
+    [first, last].forEach((year) => {
+      const label = document.createElement('label');
+      label.textContent = `Leave Days In ${year}`;
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.step = '0.5';
+      input.required = true;
+      input.dataset.leaveYear = String(year);
+      input.value = row._yearAllocation[year] || '';
+      label.appendChild(input);
+      row.querySelector('.leave-period-allocation').appendChild(label);
+    });
+  });
+}
+
+function addLeaveDurationRow(period = {}) {
+  const rows = $('leave-duration-rows');
+  if (rows.children.length >= 100) return;
+  const row = document.createElement('div');
+  row.className = 'leave-duration-row';
+  row._yearAllocation = period.yearAllocation || {};
+  [
+    ['dateFrom', 'From', 'date'],
+    ['dateTo', 'To', 'date'],
+    ['days', 'No. Of Days', 'number']
+  ].forEach(([name, caption, type]) => {
+    const label = document.createElement('label');
+    label.append(document.createTextNode(caption));
+    const input = document.createElement('input');
+    input.type = type;
+    input.required = true;
+    input.dataset.durationField = name;
+    if (name === 'days') {
+      input.min = '0.5';
+      input.max = '365';
+      input.step = '0.5';
+    }
+    input.value = period[name] ?? '';
+    label.appendChild(input);
+    row.appendChild(label);
+  });
+  const allocation = document.createElement('div');
+  allocation.className = 'leave-period-allocation';
+  row.appendChild(allocation);
+  rows.appendChild(row);
+  row.querySelectorAll('[data-duration-field]').forEach((input) => {
+    input.addEventListener('input', updateLeaveDurationTotal);
+    input.addEventListener('change', () => {
+      updateLeaveDurationTotal();
+      updateLeaveAllocation();
+      if (
+        input.dataset.durationField === 'dateFrom' &&
+        rows.firstElementChild === row
+      )
+        refreshLeaveBalances(false);
+    });
+  });
+  updateLeaveDurationTotal();
+  updateLeaveAllocation();
+  $('leave-add-duration').disabled = rows.children.length >= 100;
+  $('leave-delete-duration').disabled = rows.children.length <= 1;
+}
+
+async function deleteLeaveDurationRow() {
+  const rows = $('leave-duration-rows');
+  const row = rows.lastElementChild;
+  if (!row || rows.children.length <= 1) return;
+  const populated = [...row.querySelectorAll('[data-duration-field]')].some(
+    (input) => input.value
+  );
+  const button = $('leave-delete-duration');
+  button.disabled = true;
+  try {
+    if (
+      populated &&
+      !(await window.appConfirm('Delete the last row and its entered values?', {
+        title: 'Delete form row',
+        confirmText: 'Delete',
+        danger: true
+      }))
+    )
+      return;
+    row.remove();
+  } finally {
+    button.disabled = rows.children.length <= 1;
+    $('leave-add-duration').disabled = rows.children.length >= 100;
+    updateLeaveDurationTotal();
+    updateLeaveAllocation();
+  }
 }
 
 async function refreshLeaveBalances(selectPay = false) {
   const form = $('leave-form');
+  const firstPeriod = $('leave-duration-rows').firstElementChild;
+  const dateFrom = firstPeriod?.querySelector(
+    '[data-duration-field="dateFrom"]'
+  )?.value;
   const year =
-    Number(form.elements.dateFrom.value.slice(0, 4)) ||
-    Number(DateUtils.manilaDate().slice(0, 4));
+    Number(dateFrom?.slice(0, 4)) || Number(DateUtils.manilaDate().slice(0, 4));
   const request = ++leaveBalanceRequest;
   $('leave-available-balances').hidden = true;
   try {
     const balances = await api('getMyLeaveBalances', year);
     if (request !== leaveBalanceRequest) return;
-    $('leave-sick-balance').textContent = `${balances.SL} left`;
-    $('leave-vacation-balance').textContent = `${balances.VL} left`;
-    $('leave-balance-year').textContent = String(year);
-    $('leave-available-balances').hidden = false;
+    const balanceType = {
+      'Sick Leave (SL)': 'SL',
+      'Vacation Leave (VL)': 'VL',
+      'SIL (Service Incentive Leave)': 'SIL',
+      'Emergency Leave': 'EMERGENCY',
+      'Maternity/Paternity Leave': 'MATERNITY_PATERNITY',
+      Offset: 'OFFSET'
+    };
+    const selectedBalance =
+      balances.balances?.[balanceType[form.elements.leaveType.value]];
+    const showBalance = Boolean(
+      selectedBalance?.eligible &&
+      (form.elements.leaveType.value !== 'Offset' ||
+        selectedBalance.available > 0)
+    );
+    $('leave-balance-summary').textContent = showBalance
+      ? `${selectedBalance.available} days left · ${year}`
+      : '';
+    $('leave-available-balances').hidden = !showBalance;
     if (selectPay) {
-      const type = form.elements.leaveType.value;
-      const available =
-        type === 'Sick Leave (SL)'
-          ? balances.SL
-          : type === 'Vacation Leave (VL)'
-            ? balances.VL
-            : null;
+      const available = selectedBalance ? selectedBalance.available : null;
       form.elements.payType.value =
-        available === null || (balances.eligible && available > 0)
+        available === null || (selectedBalance.eligible && available > 0)
           ? 'WITH_PAY'
           : 'WITHOUT_PAY';
       updateLeaveAllocation();
@@ -1178,6 +1363,7 @@ async function refreshLeaveBalances(selectPay = false) {
 function openLeaveForm(existingForm = null) {
   const form = $('leave-form');
   form.reset();
+  $('leave-duration-rows').replaceChildren();
   formBeingEdited = existingForm;
   form.elements.name.value =
     employeeProfile.name || session.full_name || session.email;
@@ -1198,23 +1384,33 @@ function openLeaveForm(existingForm = null) {
       'department',
       'leaveType',
       'otherLeaveType',
-      'dateFrom',
-      'dateTo',
-      'days',
       'reason'
     ].forEach((name) => {
       form.elements[name].value = data[name] === undefined ? '' : data[name];
     });
+    leavePeriods(data).forEach(addLeaveDurationRow);
     form.querySelectorAll('[name="payType"]').forEach((option) => {
       option.checked = option.value === data.payType;
     });
+  } else {
+    addLeaveDurationRow();
+    if (
+      String(employeeProfile.rank || '')
+        .toLowerCase()
+        .replace(/&/g, 'and')
+        .replace(/[-_]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() === 'rank and file'
+    )
+      form.elements.leaveType.value = 'SIL (Service Incentive Leave)';
   }
   ['name', 'employeeNo', 'position', 'department'].forEach((name) => {
     form.elements[name].readOnly = true;
   });
-  setOtherLeaveVisibility();
-  updateLeaveAllocation(existingForm?.form_data?.yearAllocation || {});
   if (!existingForm) form.elements.payType.value = 'WITH_PAY';
+  setOtherLeaveVisibility();
+  updateLeaveAllocation();
+  updateLeaveDurationTotal();
   refreshLeaveBalances(!existingForm);
   $('leave-form-dialog').showModal();
   loadDialogSignature(leaveSignaturePad, $('leave-form-dialog'));
@@ -1243,16 +1439,8 @@ async function submitLeaveRequest(event) {
       department: values.get('department'),
       leaveType: values.get('leaveType'),
       otherLeaveType: values.get('otherLeaveType'),
-      dateFrom: values.get('dateFrom'),
-      dateTo: values.get('dateTo'),
-      days: values.get('days'),
+      periods: readLeavePeriods(),
       reason: values.get('reason'),
-      yearAllocation: Object.fromEntries(
-        Array.from(
-          $('leave-year-allocation').querySelectorAll('input'),
-          (input) => [input.name.replace('leaveDays', ''), input.value]
-        )
-      ),
       payType: values.get('payType'),
       signature: leaveSignaturePad.toDataURL()
     };
@@ -1657,7 +1845,6 @@ async function setHrLeaveBalances(containerId, form) {
       (form.submitter_role === 'HR' && session.role === 'HR'));
   container.hidden = !visible;
   const data = form.form_data || {};
-  container.querySelector('[name="silBalance"]').value = data.silBalance || '';
   container.querySelector('[name="vlBalance"]').value = '';
   container.querySelector('[name="slBalance"]').value = '';
   if (!visible) return;
@@ -1668,19 +1855,6 @@ async function setHrLeaveBalances(containerId, form) {
   } catch (error) {
     showErr(error.message || String(error));
   }
-}
-
-function getHrLeaveBalances(containerId, form) {
-  if (
-    form.template_key !== 'leave-2026' ||
-    (form.review_stage !== 'HR' &&
-      !(form.submitter_role === 'HR' && session.role === 'HR'))
-  )
-    return null;
-  const container = $(containerId);
-  return {
-    silBalance: container.querySelector('[name="silBalance"]').value.trim()
-  };
 }
 
 let formToReject = null;
@@ -1783,7 +1957,7 @@ async function rejectSelectedForm(event) {
       'REJECTED',
       reason,
       '',
-      getHrLeaveBalances('form-rejection-leave-balances', formToReject)
+      null
     );
     $('form-rejection-dialog').close();
     formToReject = null;
@@ -1820,7 +1994,7 @@ async function signAndApproveForm(event) {
       'APPROVED',
       '',
       hrSignaturePad.toDataURL(),
-      getHrLeaveBalances('hr-leave-balances', formToApprove)
+      null
     );
     $('hr-signature-dialog').close();
     formToApprove = null;
@@ -2214,13 +2388,11 @@ $('uf_review_clear_dates').onclick = guard(async () => {
 });
 $('leave-form').elements.leaveType.onchange = () => {
   setOtherLeaveVisibility();
+  updateLeaveAllocation();
   refreshLeaveBalances(true);
 };
-$('leave-form').elements.dateFrom.onchange = () => {
-  updateLeaveAllocation();
-  refreshLeaveBalances(false);
-};
-$('leave-form').elements.dateTo.onchange = () => updateLeaveAllocation();
+$('leave-add-duration').onclick = () => addLeaveDurationRow();
+$('leave-delete-duration').onclick = deleteLeaveDurationRow;
 $('leave-form')
   .querySelectorAll('[name="payType"]')
   .forEach((input) => {

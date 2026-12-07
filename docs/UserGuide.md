@@ -37,9 +37,8 @@ You can return to it using the first item in the menu.
 - **Employee Profile** shows your main personal details. Select **View Full Profile**
   to expand the details recorded during employee registration. These details are
   read-only; ask HR if they need correcting.
-- **Job Details** shows your job title, department, direct manager, work location,
-  start date, and your remaining Sick Leave and Vacation Leave tokens for the
-  current year.
+- **Job Details** shows your job details and the remaining balances for each
+  leave type HR has enabled. Offset appears only while days are available to use.
 - **Assets Owned** lists assets assigned to you. Items waiting for return approval
   remain listed as Pending return; approved returns remain in the Assets history.
 - **Daily Attendance** shows your Time In, AM Out/In, Lunch Out/In, PM Out/In,
@@ -126,18 +125,19 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 
 | Form                               | What to enter                                                                                                            |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Leave Application                  | Leave type, dates, number of days, reason, and pay option.                                                               |
+| Leave Application                  | Leave type, one or more date periods, days for each period, reason, and pay option.                                      |
 | Authority to Deduct                | The deduction details and amount, plus the authorization acknowledgment.                                                 |
 | Time-In/Out Correction Request     | Dates and the time entries that need correction.                                                                         |
-| Official Business / Travel Request | Business or travel details and the requested schedule.                                                                   |
+| Official Business / Travel Request | Business or travel details, requested schedule, and whether the trip earns an Offset day.                                |
 | Overtime Request                   | The overtime schedule and reason.                                                                                        |
 | Time In/Out Record                 | Daily time and break records.                                                                               |
 | Company Property Accountability    | Each company property item, its required Tag #, issue date, and remarks.                                        |
 | Company Property Returns           | Select company assets you currently hold and confirm their return.                                               |
 
-For Time In/Out, Time-In/Out Correction, and Company Property Accountability,
-use **Add** or **Delete** beside the table. Deleting a populated row asks
-for confirmation; at least one row remains.
+For Time In/Out, Time-In/Out Correction, Company Property Accountability, and
+Leave Application, use **Add** or **Delete** to manage rows. Deleting a populated
+row asks for confirmation; at least one row remains. Leave days are totaled for
+you, and overlapping date periods are not accepted.
 
 Each new Company Property Accountability row represents one item, with no Qty
 column. Tag # is required, and Date Returned is recorded through Company Property
@@ -152,24 +152,24 @@ currently held while the form is pending or rejected. Only final approval moves
 the selected assets into Returned Assets history and makes their tags available
 for reuse.
 
-Paid Sick Leave and Vacation Leave allowances require **Regular** employment
-status and an employee rank above **Rank and File**. Probationary employees and
-Rank and File employees have no allowance. Eligibility uses the employee rank
-recorded by HR, regardless of the account's login role.
+Paid leave requires **Regular** employment status. Rank and File employees
+receive 5 Service Incentive Leave days after one year of employment. Supervisors
+receive 3 Sick Leave and 3 Vacation Leave days each year; Managers and Directors
+receive 5 of each. Extra leave types are funded by HR. Unused annual balances do
+not carry over. HR can correct current-year balances in **Employees → Leave
+Allowance**; archived employees and past years are read-only there.
 
-Eligible employees receive five days of each allowance per calendar year, with
-no carryover. The Leave Application shows the remaining balances and selects
-Without Pay when the selected allowance is unavailable. Eligibility and balance
-are checked again at final approval.
+Approved paid leave is deducted at final approval. A pending Offset leave
+request reserves its days; approval uses them and rejection releases any days
+that have not expired. Offset is earned when a checked **For Offset?** business
+or travel request receives final approval. Each award is one day, expires after
+60 counted days excluding Sundays, and remains valid for a leave request filed
+before its expiry. Without Pay requests do not use tokens.
 
-The system creates each yearly allowance once. Approved paid leave is deducted
-when HR gives final approval; a pending request does not use leave. Without Pay
-requests do not use SL or VL. When the updated API first starts against a
-database, its one-time closure sets remaining 2026 SL and VL balances to zero, keeping
-the original grants, approved forms, signatures, and deductions in history. No
-2026 balance is restored through December 31. In 2027, eligible employees
-receive the normal five SL and five VL days for that year; any 2027 leave
-already used remains deducted.
+The one-time 2026 Sick/Vacation zero-out remains in place. Leave balance reads,
+imports, and restarts do not add tokens during 2026; HR can make explicit
+corrections. The canonical Hik-Connect EmployeeID migration must be deployed
+before these leave changes because leave records use the central employee key.
 
 ### Understand where a form goes
 
@@ -204,8 +204,8 @@ serial number or details.
 4. Select **Sign** when a signature is required, or **Approve** when it is not. Officer or Head approval normally forwards the request to HR.
 5. To reject a request, select **Reject** and enter the reason.
 
-When reviewing a Leave Application, HR can complete the **For HR Use Only**
-details in the approval or rejection window. Select **Refresh** to reload the queue.
+Leave balances are managed from **Employees → Leave Allowance**. Select
+**Refresh** to reload the review queue.
 
 ## 5. Manage employee records
 
@@ -219,6 +219,16 @@ details in the approval or rejection window. Select **Refresh** to reload the qu
 5. Check the preview and select **Save**.
 
 Authorized accounts can also export the employee list using its export button.
+
+### Set leave balances
+
+Open **Employees → Leave Allowance**. Search by name or EmployeeID, or filter by
+company, department, rank, year, and active or archived status. The current year
+and active employees are selected first. For each active employee, use the
+checkbox to enable a leave type and edit its remaining balance in half-day steps;
+select **Save** to record changes. Unchecking a type keeps its balance but blocks
+its use. Archived employees and past years are read-only. Offset is shown as a
+read-only balance earned through approved business/travel requests.
 
 The employee list and HR master report start in **No. ascending** order. Click a
 column heading to choose another sort. The employee list alone has a narrow,
@@ -248,7 +258,8 @@ future separation date is still ahead.
 
 ### View company property assets
 
-Open **Employees → Assets** as HR or ADMIN. The list shows No., Name of Employee,
+Open **Employees → Assets** as HR or ADMIN. Search by name or EmployeeID, or
+filter by company and department. The list shows No., Name of Employee,
 EmployeeID, and No. of Assets. No. of Assets adds the quantities of currently
 held items from finally approved Company Property Accountability forms. Forms
 with final Executive Approval are included. Pending, rejected, and forwarded-only

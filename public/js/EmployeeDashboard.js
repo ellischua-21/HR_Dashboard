@@ -136,10 +136,20 @@
         undefined,
         'employee-dashboard-details'
       );
-      renderFields(balances, [
-        ['Sick Leave', `${result.SL} days`],
-        ['Vacation Leave', `${result.VL} days`]
-      ]);
+      const labels = {
+        VL: 'Vacation Leave',
+        SL: 'Sick Leave',
+        SIL: 'Service Incentive Leave',
+        EMERGENCY: 'Emergency Leave',
+        MATERNITY_PATERNITY: 'Maternity/Paternity Leave',
+        OFFSET: 'Offset'
+      };
+      renderFields(
+        balances,
+        Object.entries(result.balances || {})
+          .filter(([type, item]) => item.eligible && (type !== 'OFFSET' || item.available > 0))
+          .map(([type, item]) => [labels[type], `${item.available} days`])
+      );
       target.replaceChildren(balances);
     } catch (error) {
       if (currentRequest(ticket, leaveRequest, owner))

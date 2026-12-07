@@ -160,26 +160,33 @@
           <option>Vacation Leave (VL)</option>
           <option>Sick Leave (SL)</option>
           <option>SIL (Service Incentive Leave)</option>
+          <option>Offset</option>
           <option>Emergency Leave</option>
           <option>Maternity/Paternity Leave</option>
           <option>Others</option>
         </select>
       </label>
-      <label id="leave-other-wrap" hidden
-        >Other Leave Type<input name="otherLeaveType" maxlength="100"
-      /></label>
-      <label>From<input name="dateFrom" type="date" required /></label>
-      <label>To<input name="dateTo" type="date" required /></label>
-      <label
-        >No. Of Days<input
-          name="days"
-          type="number"
-          min="0.5"
-          max="365"
-          step="0.5"
-          required
+      <label id="leave-other-wrap"
+        >Other Leave Type<input name="otherLeaveType" maxlength="100" disabled
       /></label>
     </div>
+    <section class="leave-duration">
+      <h3>Duration</h3>
+      <div id="leave-duration-rows" class="leave-duration-rows"></div>
+      <div class="leave-duration-footer">
+        <div class="actions">
+          <button id="leave-add-duration" type="button" class="ghost">
+            Add
+          </button>
+          <button id="leave-delete-duration" type="button" class="ghost">
+            Delete
+          </button>
+        </div>
+        <div class="leave-total-days">
+          <span>Total Days</span><output id="leave-total-days">0</output>
+        </div>
+      </div>
+    </section>
     <label class="leave-reason"
       >Reason<textarea
         name="reason"
@@ -190,7 +197,6 @@
         required
       ></textarea>
     </label>
-    <div id="leave-year-allocation" class="fgrid" hidden></div>
     <fieldset class="leave-pay-fieldset">
       <legend>Leave Pay</legend>
       <div class="leave-pay-options">
@@ -210,14 +216,7 @@
           aria-live="polite"
           hidden
         >
-          <div>
-            <span>Sick Leave</span><strong id="leave-sick-balance"></strong>
-          </div>
-          <div>
-            <span>Vacation Leave</span
-            ><strong id="leave-vacation-balance"></strong>
-          </div>
-          <span id="leave-balance-year" class="leave-balance-year"></span>
+          <span id="leave-balance-summary" class="leave-balance-summary"></span>
         </div>
       </div>
     </fieldset>
@@ -329,7 +328,6 @@
       <legend>For HR Use Only</legend>
       <label>VL Balance<input name="vlBalance" readonly /></label>
       <label>SL Balance<input name="slBalance" readonly /></label>
-      <label>SIL Balance<input name="silBalance" maxlength="100" /></label>
     </fieldset>
     <div class="signature-pad-field">
       <span data-required-label>HR/Admin signature</span>
@@ -366,7 +364,6 @@
       <legend>For HR Use Only</legend>
       <label>VL Balance<input name="vlBalance" readonly /></label>
       <label>SL Balance<input name="slBalance" readonly /></label>
-      <label>SIL Balance<input name="silBalance" maxlength="100" /></label>
     </fieldset>
     <label for="form-rejection-reason">Reason For Rejection</label>
     <textarea

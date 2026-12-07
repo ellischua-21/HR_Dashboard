@@ -1,0 +1,45 @@
+<section id="view-leave-allowance" class="view" hidden>
+  <form id="leave-allowance-filters" class="toolbar">
+    <input
+      id="la-search"
+      type="search"
+      placeholder="Search name or EmployeeID"
+      aria-label="Search name or EmployeeID"
+    />
+    <select id="la-company" aria-label="Company">
+      <option value="">All Companies</option>
+    </select>
+    <select id="la-department" aria-label="Department">
+      <option value="">All Departments</option>
+    </select>
+    <select id="la-rank" aria-label="Rank">
+      <option value="">All Ranks</option>
+    </select>
+    <select id="la-year" aria-label="Year"></select>
+    <select id="la-status" aria-label="Employee status">
+      <option value="ACTIVE">Active</option>
+      <option value="ARCHIVED">Archived</option>
+    </select>
+    <button type="submit">Apply</button>
+    <button id="la-save" type="button" class="ghost">Save</button>
+  </form>
+  <p id="la-message" class="note" hidden></p>
+  <div class="tablewrap employee-table-scroll leave-allowance-scroll">
+    <table class="leave-allowance-table">
+      <thead>
+        <tr>
+          <th>No.</th>
+          <th>Name of Employee</th>
+          <th>EmployeeID</th>
+          <th>Vacation</th>
+          <th>Sick</th>
+          <th>Service Incentive</th>
+          <th>Emergency</th>
+          <th>Maternity/Paternity</th>
+          <th>Offset</th>
+        </tr>
+      </thead>
+      <tbody id="la-body"></tbody>
+    </table>
+  </div>
+</section>

@@ -1,5 +1,6 @@
 const mysql = require('mysql2/promise');
 const { EMP_FIELDS, LISTS } = require('../config/EmployeeSchema');
+const { manilaDate } = require('../../shared/DateUtils');
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || '127.0.0.1',
@@ -277,7 +278,7 @@ async function initializeDatabase() {
     employee_id VARCHAR(20) NOT NULL,
     leave_year SMALLINT UNSIGNED NOT NULL,
     leave_type VARCHAR(16) NOT NULL,
-    allowance DECIMAL(8,2) NOT NULL DEFAULT 5,
+    allowance DECIMAL(8,2) NOT NULL DEFAULT 0,
     PRIMARY KEY (employee_id, leave_year, leave_type)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
@@ -294,6 +295,58 @@ async function initializeDatabase() {
     PRIMARY KEY (id),
     UNIQUE KEY uq_leave_form_year (form_id, leave_year, leave_type, transaction_type),
     KEY idx_leave_employee_year (employee_id, leave_year, leave_type)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+  for (const [table, column, type] of [
+    ['leave_accounts', 'employee_id', 'VARCHAR(191) NOT NULL'],
+    ['leave_accounts', 'leave_type', 'VARCHAR(32) NOT NULL'],
+    ['leave_transactions', 'employee_id', 'VARCHAR(191) NOT NULL'],
+    ['leave_transactions', 'leave_type', 'VARCHAR(32) NOT NULL'],
+    ['leave_transactions', 'transaction_type', 'VARCHAR(24) NOT NULL']
+  ]) {
+    const [columns] = await pool.query(`SHOW COLUMNS FROM ${table} LIKE ?`, [column]);
+    if (columns.length && !String(columns[0].Type).includes(type.match(/VARCHAR\((\d+)\)/)[1]))
+      await pool.query(`ALTER TABLE ${table} MODIFY ${column} ${type}`);
+  }
+  const [leaveAllowanceColumn] = await pool.query(
+    "SHOW COLUMNS FROM leave_accounts LIKE 'allowance'"
+  );
+  if (String(leaveAllowanceColumn[0]?.Default) !== '0')
+    await pool.query('ALTER TABLE leave_accounts ALTER COLUMN allowance SET DEFAULT 0');
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS leave_eligibility_overrides (
+    employee_id VARCHAR(191) NOT NULL,
+    leave_type VARCHAR(32) NOT NULL,
+    eligible TINYINT(1) NOT NULL,
+    updated_by VARCHAR(191) NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (employee_id, leave_type)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS offset_leave_lots (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    employee_id VARCHAR(191) NOT NULL,
+    source_form_id BIGINT UNSIGNED NOT NULL,
+    amount DECIMAL(8,2) NOT NULL DEFAULT 1,
+    awarded_on DATE NOT NULL,
+    expires_on DATE NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_offset_source_form (source_form_id),
+    KEY idx_offset_employee_expiry (employee_id, expires_on)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS offset_leave_allocations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    leave_form_id BIGINT UNSIGNED NOT NULL,
+    lot_id BIGINT UNSIGNED NOT NULL,
+    amount DECIMAL(8,2) NOT NULL,
+    allocation_status VARCHAR(12) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_offset_allocation_form (leave_form_id, allocation_status),
+    KEY idx_offset_allocation_lot (lot_id, allocation_status)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
   const formColumns = [
@@ -1008,6 +1061,10 @@ async function initializeDatabase() {
       '2',
       'Working days before the explanation deadline to send an inbox reminder (0-30)'
     ]
+  );
+  await pool.execute(
+    'INSERT IGNORE INTO system_settings (setting_key, setting_value, description) VALUES (?, ?, ?)',
+    ['leave_accounting_cutover_date', manilaDate(), 'First day of the rank-based leave accounting rules']
   );
   await pool.execute(
     'INSERT IGNORE INTO counters (counter_name, counter_value) VALUES (?, ?)',

@@ -327,6 +327,12 @@ async function saveEmployee(req, data = {}) {
           'UPDATE employees SET regularized_on = NULL WHERE record_id = ?',
           [old.record_id]
         );
+      if (String(old.rank || '') !== String(next.rank || ''))
+        await require('./LeaveService').recalculateRankChange(
+          connection,
+          old,
+          next
+        );
       await logAudit(
         user.email,
         'UPDATE',

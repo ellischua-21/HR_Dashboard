@@ -26,6 +26,7 @@ const {
 const { httpError } = require('../utils/HttpError');
 const { buildReviewScope } = require('./FormReviewScope');
 const LeaveService = require('./LeaveService');
+const LeaveRules = require('./LeaveRules');
 const {
   getAccountEmployee,
   isArchivedEmployee
@@ -42,6 +43,7 @@ const LEAVE_TYPES = [
   'SIL (Service Incentive Leave)',
   'Emergency Leave',
   'Maternity/Paternity Leave',
+  'Offset',
   'Others'
 ];
 
@@ -53,15 +55,22 @@ function validSignature(value) {
   );
 }
 
+function canonicalLeavePeriods(data) {
+  return LeaveRules.periods(data).map((period) => ({
+    dateFrom: String(period.dateFrom || ''),
+    dateTo: String(period.dateTo || ''),
+    days: Number(period.days),
+    yearAllocation: period.yearAllocation || null
+  }));
+}
+
 function validateLeaveForm(data = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
   const errors = [];
   const position = sanitize(data.position);
   const department = sanitize(data.department);
   const leaveType = sanitize(data.leaveType);
-  const dateFrom = data.dateFrom;
-  const dateTo = data.dateTo;
-  const days = Number(data.days);
+  const periods = LeaveRules.periods(data);
   const reason = sanitize(data.reason);
   const payType = data.payType;
 
@@ -82,26 +91,9 @@ function validateLeaveForm(data = {}) {
     errors.push('Enter your department (up to 191 characters).');
   if (!LEAVE_TYPES.includes(leaveType))
     errors.push('Choose a valid leave type.');
-  if (!isValidDate(dateFrom)) errors.push('Enter a valid leave start date.');
-  if (!isValidDate(dateTo)) errors.push('Enter a valid leave end date.');
-  if (isValidDate(dateFrom) && isValidDate(dateTo)) {
-    const start = new Date(dateFrom + 'T00:00:00Z');
-    const end = new Date(dateTo + 'T00:00:00Z');
-    if (end < start) errors.push('End date must be on or after start date.');
-    else if (Number.isFinite(days) && days > (end - start) / 86400000 + 1) {
-      errors.push('Leave days cannot exceed the date range.');
-    }
-  }
-  if (
-    !Number.isFinite(days) ||
-    days <= 0 ||
-    days > 365 ||
-    !Number.isInteger(days * 2)
-  ) {
-    errors.push(
-      'Leave days must be greater than 0 and no more than 365, in half-day increments.'
-    );
-  }
+  if (Object.hasOwn(data, 'periods') && !Array.isArray(data.periods))
+    errors.push('Enter valid duration rows.');
+  errors.push(...LeaveRules.validatePeriods(data));
   if (!hasSufficientExplanation(reason))
     errors.push('Insufficient explanation.');
   if (String(data.reason || '').length > 500)
@@ -110,7 +102,7 @@ function validateLeaveForm(data = {}) {
     errors.push('Choose with pay or without pay.');
   if (leaveType === 'Others' && !sanitize(data.otherLeaveType))
     errors.push('Specify the other leave type.');
-  if (sanitize(data.otherLeaveType).length > 100)
+  if (leaveType === 'Others' && sanitize(data.otherLeaveType).length > 100)
     errors.push('Other leave type must be 100 characters or fewer.');
   if (!validSignature(data.signature))
     errors.push('Add your signature before submitting.');
@@ -714,12 +706,12 @@ async function submitLeaveForm(req, data = {}) {
     department: sanitize(formData.department),
     employeeNo: normalizeEmployeeId(formData.employeeNo),
     leaveType: sanitize(formData.leaveType),
-    otherLeaveType: sanitize(formData.otherLeaveType),
-    dateFrom: formData.dateFrom,
-    dateTo: formData.dateTo,
-    days: Number(formData.days),
+    otherLeaveType:
+      formData.leaveType === 'Others'
+        ? sanitize(formData.otherLeaveType)
+        : '',
+    periods: canonicalLeavePeriods(formData),
     reason: sanitize(formData.reason),
-    yearAllocation: formData.yearAllocation || null,
     payType: formData.payType,
     signature: formData.signature
   };
@@ -829,12 +821,12 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
       department: sanitize(normalizedData.department),
       employeeNo: normalizeEmployeeId(normalizedData.employeeNo),
       leaveType: sanitize(normalizedData.leaveType),
-      otherLeaveType: sanitize(normalizedData.otherLeaveType),
-      dateFrom: normalizedData.dateFrom,
-      dateTo: normalizedData.dateTo,
-      days: Number(normalizedData.days),
+      otherLeaveType:
+        normalizedData.leaveType === 'Others'
+          ? sanitize(normalizedData.otherLeaveType)
+          : '',
+      periods: canonicalLeavePeriods(normalizedData),
       reason: sanitize(normalizedData.reason),
-      yearAllocation: normalizedData.yearAllocation || null,
       payType: normalizedData.payType,
       signature: normalizedData.signature
     };
@@ -905,6 +897,19 @@ async function updateMyForm(req, formId, templateKey, data = {}) {
         preservedData.witnessName = savedData.witnessName;
     }
     if (savedData?._workflow) preservedData._workflow = savedData._workflow;
+    if (templateKey === 'leave-2026') {
+      const employee = await LeaveService.employeeForEmail(
+        connection,
+        user.email,
+        true
+      );
+      await LeaveService.reserveOffset(
+        connection,
+        employee,
+        Number(existingForm.id),
+        preservedData
+      );
+    }
     if (templateKey === AssetService.TEMPLATE_KEY) {
       preservedData._assetEmployeeId =
         savedData?._assetEmployeeId || identity.recordId;
@@ -1007,6 +1012,10 @@ async function persistUserForm(
       ]
     );
     const id = result.insertId;
+    if (templateKey === 'leave-2026' && formData.leaveType === 'Offset') {
+      const employee = await LeaveService.employeeForEmail(connection, email, true);
+      await LeaveService.reserveOffset(connection, employee, Number(id), formData);
+    }
     const year = currentSerialYear();
     const [[existingSequence]] = await connection.execute(
       `SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(control_no, '-', -1) AS UNSIGNED)), 0) AS sequence_value
@@ -1329,14 +1338,41 @@ async function reviewUserForm(
         connection,
         employee,
         rows[0].user_email,
-        Number(String(calculatedLeaveData.dateFrom).slice(0, 4))
+        Number(String(LeaveRules.periods(calculatedLeaveData)[0]?.dateFrom || '').slice(0, 4))
       );
       calculatedLeaveData.slBalance = balances.SL;
       calculatedLeaveData.vlBalance = balances.VL;
+      calculatedLeaveData.leaveBalances = balances.balances;
     }
     const isHrFinal = submitterRole === 'HR' && reviewer.role === 'HR';
     const isForwarding =
       isHead && decision === 'APPROVED' && !isHrFinal && !isExecutiveFinal;
+    if (rows[0].template_key === 'leave-2026' && form.leaveType === 'Offset') {
+      if (decision === 'REJECTED')
+        await LeaveService.releaseOffsetReservation(connection, Number(formId));
+      else if (!isForwarding && decision === 'APPROVED') {
+        const data = calculatedLeaveData || form.form_data;
+        await LeaveService.employeeForEmail(
+          connection,
+          rows[0].user_email,
+          true
+        );
+        await LeaveService.consumeOffset(connection, Number(formId), data);
+      }
+    }
+    if (
+      decision === 'APPROVED' &&
+      !isForwarding &&
+      rows[0].template_key === 'official-business-trip' &&
+      form.form_data?.forOffset === true
+    ) {
+      const employee = await LeaveService.employeeForEmail(
+        connection,
+        rows[0].user_email,
+        true
+      );
+      await LeaveService.awardOffset(connection, employee, Number(formId));
+    }
     if (
       decision === 'APPROVED' &&
       !isForwarding &&
@@ -1392,65 +1428,8 @@ async function reviewUserForm(
       );
 
     let updatedFormData = calculatedLeaveData;
-    if (hrFields !== null && hrFields !== undefined) {
-      if (
-        (isHead && !isHrFinal) ||
-        (!isHrFinal && rows[0].review_stage !== 'HR') ||
-        rows[0].template_key !== 'leave-2026'
-      ) {
-        throw httpError(
-          'HR balances can only be entered by HR when reviewing a Leave form.',
-          400
-        );
-      }
-      if (
-        !hrFields ||
-        typeof hrFields !== 'object' ||
-        Array.isArray(hrFields)
-      ) {
-        throw httpError('Enter valid Leave balances.', 400);
-      }
-      const allowedBalanceFields = ['silBalance'];
-      const suppliedFields = Object.keys(hrFields);
-      if (
-        suppliedFields.some((field) => !allowedBalanceFields.includes(field))
-      ) {
-        throw httpError(
-          'Only Leave balance fields can be updated during HR review.',
-          400
-        );
-      }
-      for (const field of allowedBalanceFields) {
-        if (
-          hrFields[field] !== undefined &&
-          String(hrFields[field]).length > 100
-        ) {
-          throw httpError(
-            'Leave balances must be 100 characters or fewer.',
-            400
-          );
-        }
-      }
-      try {
-        updatedFormData =
-          updatedFormData ||
-          (typeof rows[0].form_data === 'string'
-            ? JSON.parse(rows[0].form_data)
-            : rows[0].form_data);
-      } catch (_) {
-        updatedFormData = {};
-      }
-      if (
-        !updatedFormData ||
-        typeof updatedFormData !== 'object' ||
-        Array.isArray(updatedFormData)
-      )
-        updatedFormData = {};
-      allowedBalanceFields.forEach((field) => {
-        if (hrFields[field] !== undefined)
-          updatedFormData[field] = sanitize(hrFields[field]);
-      });
-    }
+    if (hrFields !== null && hrFields !== undefined)
+      throw httpError('Leave balances are managed from Leave Allowance.', 400);
 
     if (decision === 'APPROVED' && isHrFinal && !isExecutiveFinal) {
       updatedFormData =
