@@ -20,6 +20,7 @@ const performance = require('../server/services/PerformanceService');
 const tasks = require('../server/services/TaskService');
 const configuration = require('../server/services/incident-management/WorkflowConfiguration');
 const assets = require('../server/services/AssetService');
+const inbox = require('../server/services/InboxService');
 
 const privileged = [
   'admin.manage',
@@ -37,6 +38,77 @@ const privileged = [
   'forms.view',
   'incidents.coc.manage'
 ];
+
+test('pending account requests appear in Admin Inbox with independent read state and leave after resolution', async (t) => {
+  const { req, account } = fixture(t, 'ADMIN');
+  const identity = pool.execute.bind(pool);
+  const seenBy = new Set();
+  let pending = true;
+  t.mock.method(pool, 'execute', async (sql, values) => {
+    if (sql.includes('FROM account_requests r')) {
+      assert.doesNotMatch(sql, /password_hash|r\.email/);
+      assert.match(sql, /v\.user_email = \?/);
+      assert.match(sql, /v\.item_type = 'ACCOUNT_REQUEST'/);
+      return [
+        pending
+          ? [
+              {
+                id: 21,
+                requested_at: '2026-12-09 10:00:00',
+                applicant_name: 'Pending Employee',
+                unseen: seenBy.has(values[0]) ? 0 : 1
+              }
+            ]
+          : []
+      ];
+    }
+    if (sql.startsWith('INSERT IGNORE INTO inbox_views')) {
+      assert.match(sql, /'ACCOUNT_REQUEST'/);
+      assert.deepEqual(values, [account.email, 21]);
+      seenBy.add(values[0]);
+      return [{ affectedRows: 1 }];
+    }
+    if (/FROM (hr_announcements|user_forms f|incident_notifications)/.test(sql))
+      return [[]];
+    return identity(sql, values);
+  });
+
+  const [item] = await inbox.getInbox(req);
+  assert.equal(item.type, 'ACCOUNT_REQUEST');
+  assert.equal(item.status, 'ACTION_REQUIRED');
+  assert.equal(item.accountRequestId, 21);
+  assert.equal(item.message, 'Pending Employee requested an account.');
+  assert.equal(await inbox.getInboxNotificationCount(req), 1);
+  await inbox.markInboxSeen(req);
+  await inbox.markInboxSeen(req);
+  assert.equal(await inbox.getInboxNotificationCount(req), 0);
+  assert.equal((await inbox.getInbox(req))[0].status, 'ACTION_REQUIRED');
+
+  account.email = 'second-admin@example.invalid';
+  req.session.userEmail = account.email;
+  assert.equal(await inbox.getInboxNotificationCount(req), 1);
+  pending = false;
+  assert.equal((await inbox.getInbox(req)).length, 0);
+  assert.equal(await inbox.getInboxNotificationCount(req), 0);
+});
+
+for (const role of ['USER', 'OFFICER', 'HEAD', 'HR']) {
+  test(`${role} Inbox never queries or returns account requests`, async (t) => {
+    const { req } = fixture(t, role);
+    const identity = pool.execute.bind(pool);
+    t.mock.method(pool, 'execute', async (sql, values) => {
+      assert.doesNotMatch(sql, /FROM account_requests/);
+      if (
+        /FROM (hr_announcements|user_forms f|incident_notifications)/.test(sql)
+      )
+        return [[]];
+      return identity(sql, values);
+    });
+    assert.deepEqual(await inbox.getInbox(req), []);
+    await inbox.markInboxSeen(req);
+    assert.equal(await inbox.getInboxNotificationCount(req), 0);
+  });
+}
 
 function fixture(t, role, extra = privileged.join(',')) {
   const account = {

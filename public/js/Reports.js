@@ -370,6 +370,12 @@ $('au_clear').onclick = guard(async () => {
 let inboxItems = [];
 
 async function loadInbox() {
+  $('inbox-account-request-type').hidden = session.role !== 'ADMIN';
+  if (
+    session.role !== 'ADMIN' &&
+    $('inbox-type-filter').value === 'ACCOUNT_REQUEST'
+  )
+    $('inbox-type-filter').value = '';
   setInboxCount(0);
   await api('markInboxSeen');
   inboxItems = await api('getInbox');
@@ -422,6 +428,13 @@ function renderInbox() {
         }
       });
       card.appendChild(acknowledge);
+    } else if (item.type === 'ACCOUNT_REQUEST' && session.role === 'ADMIN') {
+      const view = el('button', 'View');
+      view.type = 'button';
+      view.setAttribute('aria-label', 'View account requests');
+      view.onclick = () =>
+        go(['account-requests', 'Account Requests', 'admin.manage']);
+      card.appendChild(view);
     } else if (item.type === 'FORM') {
       const formsTitle = 'Review Requests';
       const target = [

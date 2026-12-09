@@ -196,6 +196,7 @@ function renderAccountRequests(requestList) {
 async function loadAccountRequests() {
   const result = await api('getAccountManagement');
   renderAccountRequests(result.requests || []);
+  await refreshInboxBadge();
 }
 
 async function loadAccountManagement() {

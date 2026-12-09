@@ -62,6 +62,12 @@ function createBrowser() {
     get firstChild() {
       return this.children[0] || null;
     }
+    get previousElementSibling() {
+      const siblings =
+        this.parentElement?.children.filter((child) => child.tagName !== '#TEXT') ||
+        [];
+      return siblings[siblings.indexOf(this) - 1] || null;
+    }
     get options() {
       return this.children;
     }

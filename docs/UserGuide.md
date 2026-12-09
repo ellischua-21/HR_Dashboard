@@ -110,11 +110,14 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 
 ### Signatures and confirmations
 
-All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in NexSyncHR, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. After drawing, select **Accept** to lock it; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
+All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in NexSyncHR, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. Draw your signature, then save or submit directly; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
 
 ### Notification marks
 
 - The **Inbox number** shows unseen items. Opening Inbox clears its count.
+- Pending **Account Requests** appear in every ADMIN's Inbox. Select **View**
+  to open Account Requests. Reading a request clears only that ADMIN's unread
+  count; it stays actionable until approved or rejected, then leaves the Inbox.
 - ADMIN form requests in Inbox and **Review Requests**, including previous
   approved or rejected requests and their counts, are limited to employees
   whose current primary or secondary **Reports To** assignment is that ADMIN.
@@ -219,8 +222,13 @@ serial number or details.
    name under its signature label when that name is available.
    HR must select **Take** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them, their own assigned forms, and Head HR executive forms assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
    reviewer has taken it, their name is shown and you can still view the form.
-4. Select **Sign** when a signature is required, or **Approve** when it is not. Officer or Head approval normally forwards the request to HR.
-5. To reject a request, select **Reject** and enter the reason.
+4. Inside **View**, eligible reviewers find **Approve** and **Reject** at the
+   top left, opposite **Close**. Each asks one confirmation question with **Yes**
+   on the left and **No** on the right. Select **Yes** to continue, then provide the required
+   signature. Officer or Head approval normally forwards the request to HR.
+5. To reject, select **Reject**, confirm **Yes**, and enter the required reason.
+   Selecting **No** leaves the request unchanged. In the review list, **Take**
+   sits below **View**, while ownership, timing and review history align together.
 
 Leave balances are managed from **Employees → Leave Allowance**. Select
 **Refresh** to reload the review queue.

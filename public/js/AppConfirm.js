@@ -49,14 +49,23 @@
     }
     modal.querySelector('#app-confirm-title').textContent =
       options.title || 'Please confirm';
-    modal.querySelector('.app-confirm-message').textContent = String(
-      message || ''
-    );
+    const messageNode = modal.querySelector('.app-confirm-message');
+    messageNode.textContent = String(message || '');
+    messageNode.hidden = !messageNode.textContent;
     const cancel = modal.querySelector('.app-confirm-cancel');
     const accept = modal.querySelector('.app-confirm-accept');
     cancel.textContent = options.cancelText || 'Cancel';
     accept.textContent = options.confirmText || 'Confirm';
+    modal
+      .querySelector('.app-confirm-actions')
+      .replaceChildren(
+        ...(options.confirmFirst ? [accept, cancel] : [cancel, accept])
+      );
     accept.classList.toggle('danger', options.danger === true);
+    modal.classList.toggle(
+      'app-confirm-separated',
+      options.separateActions === true
+    );
     return new Promise((resolve) => {
       resolveCurrent = resolve;
       modal.showModal();

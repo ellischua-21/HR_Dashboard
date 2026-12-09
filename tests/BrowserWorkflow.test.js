@@ -80,7 +80,7 @@ test('leave pay shows the selected remaining balance and year without a redundan
   assert.doesNotMatch(summary.textContent, /Service Incentive Leave/);
 });
 
-test('assigned HR approval opens the HR signature dialog and nonowners get no approval actions', async () => {
+test('assigned HR approval is confirmed inside View and nonowners get no approval actions', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
   browser.evaluate(
@@ -103,7 +103,23 @@ test('assigned HR approval opens the HR signature dialog and nonowners get no ap
     task: { isMine: true }
   };
   const row = browser.context.reviewRow(form);
-  const approve = row
+  assert.ok(
+    !row
+      .querySelectorAll('button')
+      .some((button) => button.textContent === 'Approve')
+  );
+  await row.querySelector('button').click();
+  browser.context.appConfirm = async (message, options) => {
+    assert.equal(message, '');
+    assert.equal(options.title, 'APPROVE this request?');
+    assert.equal(options.confirmText, 'Yes');
+    assert.equal(options.cancelText, 'No');
+    assert.equal(options.separateActions, true);
+    assert.equal(options.confirmFirst, true);
+    return true;
+  };
+  const approve = browser.document
+    .getElementById('form-view-actions')
     .querySelectorAll('button')
     .find((button) => button.textContent === 'Approve');
   assert.ok(approve);
@@ -116,6 +132,8 @@ test('assigned HR approval opens the HR signature dialog and nonowners get no ap
     browser.document.getElementById('head-signature-dialog').open,
     false
   );
+  browser.document.getElementById('hr-signature-dialog').close();
+  await browser.document.getElementById('uf_close_view').click();
   browser.evaluate(
     "session.is_hr_head = true; session.email = 'head@example.invalid'"
   );
@@ -130,6 +148,281 @@ test('assigned HR approval opens the HR signature dialog and nonowners get no ap
         ['Sign', 'Reject', 'Approve'].includes(button.textContent)
       )
   );
+  await nonowner.querySelector('button').click();
+  assert.equal(
+    browser.document.getElementById('form-view-actions').hidden,
+    true
+  );
+});
+
+test('review rows stack Take below View and keep review history with ownership details', () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'HR', email: 'reviewer@example.invalid', perms: ['forms.review'] }"
+  );
+  const form = {
+    id: 3,
+    control_no: 'FORM-3',
+    template_key: 'authority-to-deduct',
+    status: 'PENDING',
+    review_stage: 'HR',
+    submitter_role: 'USER',
+    user_email: 'employee@example.invalid',
+    form_data: {},
+    task: { type: 'FORM', resourceId: 3, canTake: true, state: 'READY' }
+  };
+  const row = browser.context.reviewRow(form);
+  assert.deepEqual(
+    row
+      .querySelector('.form-review-controls')
+      .querySelectorAll('button')
+      .map((button) => button.textContent),
+    ['View', 'Take']
+  );
+  assert.equal(
+    row.querySelector('.form-review-details').querySelectorAll('button').length,
+    0
+  );
+  const completed = browser.context.reviewRow({
+    ...form,
+    status: 'APPROVED',
+    reviewed_by_name: 'Actual HR',
+    reviewed_at: '2026-12-09 10:00:00',
+    task: {
+      owner: 'other@example.invalid',
+      ownerName: 'Actual HR',
+      state: 'COMPLETED'
+    }
+  });
+  assert.ok(
+    completed
+      .querySelector('.form-review-details')
+      .textContent.includes('Approved by HR: Actual HR')
+  );
+  assert.ok(
+    !completed
+      .querySelector('.form-review-controls')
+      .textContent.includes('Approved by')
+  );
+});
+
+test('review confirmation No prevents approval or rejection and Yes preserves rejection validation', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'HR', email: 'reviewer@example.invalid', perms: ['forms.review'] }"
+  );
+  const writes = [];
+  browser.context.fetch = async (url, options) => {
+    const method = url.split('/').at(-1);
+    if (method === 'reviewUserForm') writes.push(JSON.parse(options.body).args);
+    return {
+      ok: true,
+      json: async () =>
+        method === 'listFormsForReview'
+          ? {
+              forms: [],
+              summary: { total: 0, pending: 0, approved: 0, rejected: 0 }
+            }
+          : { status: 'APPROVED' }
+    };
+  };
+  const form = {
+    id: 3,
+    control_no: 'FORM-3',
+    template_key: 'authority-to-deduct',
+    status: 'PENDING',
+    review_stage: 'HR',
+    submitter_role: 'USER',
+    user_email: 'employee@example.invalid',
+    form_data: {},
+    task: { isMine: true }
+  };
+  await browser.context.showFormContents(form, true);
+  let answer = false;
+  const confirmations = [];
+  browser.context.appConfirm = async (message, options) => {
+    confirmations.push(options.title);
+    return answer;
+  };
+  const [approve, reject] = browser.document
+    .getElementById('form-view-actions')
+    .querySelectorAll('button');
+  await approve.click();
+  await reject.click();
+  assert.equal(writes.length, 0);
+  assert.equal(
+    browser.document.getElementById('form-rejection-dialog').open,
+    false
+  );
+  assert.equal(browser.document.getElementById('leave-view-dialog').open, true);
+  assert.deepEqual(confirmations, [
+    'APPROVE this request?',
+    'REJECT this request?'
+  ]);
+  answer = true;
+  await reject.click();
+  const rejection = browser.document.getElementById('form-rejection-form');
+  assert.equal(
+    browser.document.getElementById('form-rejection-dialog').open,
+    true
+  );
+  await rejection.onsubmit({ preventDefault() {} });
+  assert.equal(writes.length, 0);
+  browser.document.getElementById('form-rejection-reason').value =
+    'Wrong dates';
+  await rejection.onsubmit({ preventDefault() {} });
+  assert.deepEqual(writes, [[3, 'REJECTED', 'Wrong dates', '', null]]);
+  assert.equal(
+    browser.document.getElementById('leave-view-dialog').open,
+    false
+  );
+  assert.equal(
+    browser.document.getElementById('form-rejection-dialog').open,
+    false
+  );
+
+  await browser.context.showFormContents(form, true);
+  await browser.document
+    .getElementById('form-view-actions')
+    .querySelector('button')
+    .click();
+  assert.equal(writes[1][1], 'APPROVED');
+  assert.equal(
+    browser.document.getElementById('leave-view-dialog').open,
+    false
+  );
+});
+
+test('viewer actions require an eligible assigned review and stay hidden for history, own forms and oversight', async () => {
+  for (const role of ['OFFICER', 'HEAD', 'ADMIN', 'HR']) {
+    const browser = createBrowser();
+    browser.loadDashboard();
+    browser.evaluate(
+      `session = { role: '${role}', email: 'reviewer@example.invalid', perms: ['forms.review', 'forms.view'] }`
+    );
+    const form = {
+      id: 3,
+      control_no: 'FORM-3',
+      template_key: 'authority-to-deduct',
+      status: 'PENDING',
+      review_stage: 'HEAD',
+      submitter_role: 'USER',
+      head_reviewer_email: 'reviewer@example.invalid',
+      user_email: 'employee@example.invalid',
+      form_data: {},
+      task: { isMine: true }
+    };
+    if (role === 'HR') {
+      form.review_stage = 'HR';
+    } else if (role === 'ADMIN') {
+      form.form_data._workflow = {
+        policy: 'ADMIN_ASSIGNED',
+        submitterRole: 'USER'
+      };
+    }
+    await browser.context.showFormContents(form, true);
+    assert.equal(
+      browser.document
+        .getElementById('form-view-actions')
+        .querySelectorAll('button').length,
+      2,
+      role
+    );
+    await browser.document.getElementById('uf_close_view').click();
+    for (const [record, review] of [
+      [form, false],
+      [{ ...form, status: 'APPROVED' }, true],
+      [{ ...form, status: 'REJECTED' }, true],
+      [{ ...form, user_email: 'reviewer@example.invalid' }, true],
+      [
+        {
+          ...form,
+          head_reviewer_email: 'someone@example.invalid',
+          task: { isMine: false }
+        },
+        true
+      ]
+    ]) {
+      await browser.context.showFormContents(record, review);
+      assert.equal(
+        browser.document.getElementById('form-view-actions').hidden,
+        true,
+        role
+      );
+      await browser.document.getElementById('uf_close_view').click();
+    }
+  }
+});
+
+test('viewer approval retains required Officer and HR signatures and closes the saved preview', async () => {
+  for (const role of ['OFFICER', 'HR']) {
+    const browser = createBrowser();
+    browser.loadDashboard();
+    browser.evaluate(
+      `session = { role: '${role}', email: 'reviewer@example.invalid', perms: ['forms.review'] }`
+    );
+    browser.context.appConfirm = async () => true;
+    const writes = [];
+    browser.context.fetch = async (url, options) => {
+      const method = url.split('/').at(-1);
+      if (method === 'reviewUserForm')
+        writes.push(JSON.parse(options.body).args);
+      return {
+        ok: true,
+        json: async () =>
+          method === 'listFormsForReview'
+            ? {
+                forms: [],
+                summary: { total: 0, pending: 0, approved: 0, rejected: 0 }
+              }
+            : { signature: null }
+      };
+    };
+    const form = {
+      id: 3,
+      control_no: 'FORM-3',
+      template_key: 'nexus-no-in-out',
+      status: 'PENDING',
+      review_stage: role === 'HR' ? 'HR' : 'HEAD',
+      submitter_role: 'USER',
+      head_reviewer_email: 'reviewer@example.invalid',
+      user_email: 'employee@example.invalid',
+      form_data: {},
+      task: { isMine: true }
+    };
+    await browser.context.showFormContents(form, true);
+    await browser.document
+      .getElementById('form-view-actions')
+      .querySelector('button')
+      .click();
+    const prefix = role === 'HR' ? 'hr' : 'head';
+    const signatureForm = browser.document.getElementById(
+      prefix + '-signature-form'
+    );
+    assert.equal(
+      browser.document.getElementById(prefix + '-signature-dialog').open,
+      true
+    );
+    await signatureForm.onsubmit({ preventDefault() {} });
+    assert.equal(writes.length, 0);
+    browser.evaluate(
+      `${prefix}SignaturePad.hasSignature = () => true; ${prefix}SignaturePad.toDataURL = () => 'data:image/png;base64,signed'`
+    );
+    await signatureForm.onsubmit({ preventDefault() {} });
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0][1], 'APPROVED');
+    assert.equal(writes[0][3], 'data:image/png;base64,signed');
+    assert.equal(
+      browser.document.getElementById(prefix + '-signature-dialog').open,
+      false
+    );
+    assert.equal(
+      browser.document.getElementById('leave-view-dialog').open,
+      false
+    );
+  }
 });
 
 test('all three time-record editors delete rows safely and preserve numbering and limits', async () => {
@@ -1024,9 +1317,9 @@ test('HR Performance labels form, case, and log actions by their purpose', async
   );
   assert.match(formActions[0].getAttribute('aria-label'), /LV-21/);
   assert.match(formActions[1].getAttribute('aria-label'), /LV-21/);
-  assert.ok(rows[0].querySelector('.form-review-action-section'));
+  assert.equal(rows[0].querySelector('.form-review-action-section'), null);
   assert.equal(
-    rows[0].querySelector('.form-review-action-section').querySelectorAll('button').length,
+    rows[0].querySelector('.actions').querySelectorAll('button').length,
     3
   );
   await formActions[0].click();
@@ -1238,6 +1531,125 @@ test('signature sheets show saved names for actual signers only', () => {
     { key: 'test', title: 'Test Form', fields: [] }
   );
   assert.equal(unsigned.querySelector('.leave-sheet-signer-name'), null);
+});
+
+test('Admin Inbox filters account requests and opens the existing review page', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'ADMIN', email: 'admin@example.invalid', perms: ['inbox.read', 'admin.manage'] }"
+  );
+  browser.context.fetch = async (url) => ({
+    ok: true,
+    json: async () =>
+      url.endsWith('/getInbox')
+        ? [
+            {
+              id: 'account-request-21',
+              type: 'ACCOUNT_REQUEST',
+              status: 'ACTION_REQUIRED',
+              title: 'Account request requires review',
+              message: '<img src=x> requested an account.',
+              createdAt: '2026-12-09 10:00:00',
+              accountRequestId: 21
+            }
+          ]
+        : 0
+  });
+  let opened = 0;
+  browser.context.VIEWS['account-requests'] = async () => {
+    opened++;
+  };
+  await browser.context.VIEWS.inbox();
+  const { document } = browser;
+  assert.equal(
+    document.getElementById('inbox-account-request-type').hidden,
+    false
+  );
+  document.getElementById('inbox-type-filter').value = 'ACCOUNT_REQUEST';
+  await document.getElementById('inbox-type-filter').onchange();
+  const list = document.getElementById('inbox-items');
+  assert.equal(list.querySelectorAll('.inbox-card').length, 1);
+  assert.equal(list.querySelector('img'), null);
+  assert.ok(list.textContent.includes('<img src=x> requested an account.'));
+  await list.querySelector('button').click();
+  assert.equal(opened, 1);
+  assert.equal(document.getElementById('view-account-requests').hidden, false);
+
+  browser.evaluate(
+    "session = { role: 'USER', email: 'user@example.invalid', perms: ['inbox.read'] }"
+  );
+  browser.context.fetch = async (url) => ({
+    ok: true,
+    json: async () => (url.endsWith('/getInbox') ? [] : 0)
+  });
+  await browser.context.VIEWS.inbox();
+  assert.equal(
+    document.getElementById('inbox-account-request-type').hidden,
+    true
+  );
+  assert.equal(document.getElementById('inbox-type-filter').value, '');
+  assert.equal(list.querySelectorAll('.inbox-card').length, 0);
+});
+
+test('approving or rejecting an account request immediately refreshes the Inbox count', async () => {
+  for (const [label, method] of [
+    ['Approve', 'approveAccountRequest'],
+    ['Reject', 'rejectAccountRequest']
+  ]) {
+    const browser = createBrowser();
+    browser.loadDashboard();
+    browser.evaluate(
+      "session = { role: 'ADMIN', email: 'admin@example.invalid', perms: ['inbox.read', 'admin.manage'] }"
+    );
+    browser.context.appConfirm = async () => true;
+    const link = browser.document.createElement('a');
+    const badge = browser.document.createElement('span');
+    badge.id = 'inbox-count';
+    link.appendChild(badge);
+    browser.document.body.appendChild(link);
+    let pending = true;
+    browser.context.fetch = async (url, options) => {
+      if (url.endsWith('/' + method)) {
+        assert.deepEqual(JSON.parse(options.body).args, [21]);
+        pending = false;
+      }
+      return {
+        ok: true,
+        json: async () =>
+          url.endsWith('/getAccountManagement')
+            ? {
+                requests: pending
+                  ? [
+                      {
+                        id: 21,
+                        full_name: 'Pending Employee',
+                        email: 'pending@example.invalid',
+                        assigned_role: 'USER',
+                        requested_at: '2026-12-09 10:00:00'
+                      }
+                    ]
+                  : []
+              }
+            : Number(pending)
+      };
+    };
+    await browser.context.VIEWS['account-requests']();
+    assert.equal(badge.textContent, '1');
+    const action = browser.document
+      .getElementById('am_requests')
+      .querySelectorAll('button')
+      .find((button) => button.textContent === label);
+    await action.click();
+    assert.equal(pending, false);
+    assert.equal(badge.textContent, '0');
+    assert.equal(badge.hidden, true);
+    assert.equal(
+      browser.document.getElementById('am_requests').querySelectorAll('button')
+        .length,
+      0
+    );
+  }
 });
 
 test('changelog publishing preserves a failed draft and allows a successful retry', async () => {
@@ -2678,6 +3090,129 @@ test('app confirmations resolve through Confirm, Cancel, and Escape', async () =
   assert.equal(await replaced, false);
   await dialog.querySelector('.app-confirm-accept').click();
   assert.equal(await replacement, true);
+});
+
+test('review confirmations show one question, place Yes first, focus No, and reset for ordinary confirmations', async () => {
+  const browser = createBrowser();
+  browser.load('public/js/AppConfirm.js');
+  const pending = browser.context.appConfirm('', {
+    title: 'APPROVE this request?',
+    confirmText: 'Yes',
+    cancelText: 'No',
+    confirmFirst: true,
+    separateActions: true
+  });
+  const dialog = browser.document.querySelector('.app-confirm-dialog');
+  const no = dialog.querySelector('.app-confirm-cancel');
+  assert.equal(dialog.classList.contains('app-confirm-separated'), true);
+  assert.equal(no.textContent, 'No');
+  assert.equal(dialog.querySelector('.app-confirm-accept').textContent, 'Yes');
+  assert.equal(
+    dialog.querySelector('#app-confirm-title').textContent,
+    'APPROVE this request?'
+  );
+  assert.equal(dialog.querySelector('.app-confirm-message').hidden, true);
+  assert.deepEqual(
+    dialog
+      .querySelector('.app-confirm-actions')
+      .querySelectorAll('button')
+      .map((button) => button.textContent),
+    ['Yes', 'No']
+  );
+  assert.equal(browser.document.activeElement, no);
+  await no.click();
+  assert.equal(await pending, false);
+  const ordinary = browser.context.appConfirm('Proceed?');
+  assert.equal(dialog.classList.contains('app-confirm-separated'), false);
+  assert.equal(dialog.querySelector('.app-confirm-message').hidden, false);
+  assert.deepEqual(
+    dialog
+      .querySelector('.app-confirm-actions')
+      .querySelectorAll('button')
+      .map((button) => button.textContent),
+    ['Cancel', 'Confirm']
+  );
+  assert.equal(
+    dialog.querySelector('.app-confirm-accept').textContent,
+    'Confirm'
+  );
+  await dialog.trigger('cancel');
+  assert.equal(await ordinary, false);
+});
+
+test('drawn signatures export directly without an Accept control and Clear resets them', () => {
+  const listeners = {};
+  const pixels = new Uint8ClampedArray([
+    0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255
+  ]);
+  const context2d = new Proxy(
+    {
+      getImageData: () => ({ data: pixels, width: 2, height: 2 })
+    },
+    { get: (target, key) => target[key] || (() => {}) }
+  );
+  const canvas = {
+    width: 560,
+    height: 130,
+    parentElement: {},
+    getContext: () => context2d,
+    getBoundingClientRect: () => ({ width: 560, height: 130, left: 0, top: 0 }),
+    addEventListener: (name, callback) => {
+      listeners[name] = callback;
+    },
+    setPointerCapture() {}
+  };
+  const browser = createBrowser();
+  browser.load('public/js/SignaturePad.js');
+  browser.document.createElement = (tag) => {
+    assert.equal(tag, 'canvas', 'No extra signature buttons or instructions');
+    return {
+      getContext: () => context2d,
+      toDataURL: () => 'data:image/png;base64,signed'
+    };
+  };
+  const pad = browser.context.createSignaturePad(canvas, {
+    addEventListener: (name, callback) => {
+      listeners.clear = callback;
+    }
+  });
+  listeners.pointerdown({
+    clientX: 10,
+    clientY: 20,
+    pointerId: 1,
+    preventDefault() {}
+  });
+  listeners.pointerup();
+  assert.equal(pad.hasSignature(), true);
+  assert.equal(pad.isLocked(), false);
+  assert.equal(pad.toDataURL(), 'data:image/png;base64,signed');
+  assert.equal(pad.isLocked(), true);
+  listeners.clear();
+  assert.equal(pad.hasSignature(), false);
+  assert.equal(pad.isLocked(), false);
+});
+
+test('forms and My Signature omit Accept controls and signature instructions', () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  for (const id of [
+    'leave-signature-pad',
+    'template-signature-pad',
+    'head-signature-pad',
+    'hr-signature-pad',
+    'my-saved-signature-pad'
+  ])
+    assert.ok(browser.document.getElementById(id), id);
+  assert.equal(
+    browser.document
+      .querySelectorAll('button')
+      .some((button) => button.textContent === 'Accept'),
+    false
+  );
+  assert.equal(
+    browser.document.body.textContent.includes('then select Accept'),
+    false
+  );
 });
 
 function workflowIncident(overrides = {}) {

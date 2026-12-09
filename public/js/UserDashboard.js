@@ -418,9 +418,10 @@ async function centerSignatureImages(container) {
   );
 }
 
-async function showFormContents(form) {
+async function showFormContents(form, review = false) {
   const content = $('uf_form_view');
   const template = formTemplate(form.template_key);
+  setFormViewReviewActions(form, review);
   $('leave-view-dialog').setAttribute('aria-label', template.title);
   const metadata = {
     controlNo: form.control_no,
@@ -1738,75 +1739,42 @@ function reviewRow(form) {
   const actions = document.createElement('td');
   actions.className = 'form-review-actions';
   const section = document.createElement('section');
-  section.className = 'form-review-action-section';
+  section.className = 'form-review-action-section form-review-row-section';
+  const controls = document.createElement('div');
+  controls.className = 'form-review-controls';
+  const details = document.createElement('div');
+  details.className = 'form-review-details';
   const view = document.createElement('button');
   view.type = 'button';
   view.className = 'ghost';
   view.textContent = 'View';
   view.setAttribute('aria-label', `View form ${form.control_no}`);
-  view.onclick = () => showFormContents(form);
-  section.appendChild(view);
+  view.onclick = () => showFormContents(form, true);
+  controls.appendChild(view);
+  section.append(controls, details);
   const activeTemplate = formTemplate(form.template_key);
-  const policy = FormStatus.workflowPolicy(form);
   const isHead = FormStatus.usesAssignedReviewStage(form, activeTemplate);
-  const noReviewerSignature = !FormStatus.approvalSignatureRequired(
-    activeTemplate,
-    isHead,
-    form.submitter_role,
-    session.role,
-    policy
-  );
-  const canReviewStage = isHead
-    ? FormStatus.canReviewHeadStage(session, form)
-    : session.role === 'HR' && session.perms.includes('forms.review');
   const requiresTask =
     session.role === 'HR' || (session.role === 'ADMIN' && !isHead);
-  if (requiresTask && form.task)
-    section.appendChild(
-      TaskUI.render(form.task, () => loadFormsForReview(), true, true)
+  if (requiresTask && form.task) {
+    const ownership = TaskUI.render(
+      form.task,
+      () => loadFormsForReview(),
+      true,
+      true
     );
-  const awaitingReviewer =
-    form.status === 'PENDING' &&
-    canReviewStage &&
-    (!requiresTask || form.task?.isMine);
-  if (awaitingReviewer) {
-    ['APPROVED', 'REJECTED'].forEach((decision) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = decision === 'APPROVED' ? 'Approve' : 'Reject';
-      if (decision === 'REJECTED') button.className = 'ghost';
-      button.onclick = async () => {
-        if (decision === 'REJECTED') {
-          openFormRejection(form);
-          return;
-        }
-        if (
-          isHead &&
-          (policy === 'HR_HEAD_EXECUTIVE' ||
-            !(form.submitter_role === 'HR' && session.role === 'HR'))
-        ) {
-          if (noReviewerSignature) {
-            await approveWithoutReviewerSignature(form, button);
-            return;
-          }
-          openHeadSignature(form);
-          return;
-        }
-        if (noReviewerSignature) {
-          await approveWithoutReviewerSignature(form, button);
-          return;
-        }
-        openHrSignature(form);
-      };
-      section.appendChild(button);
-    });
-  } else if (
+    const taskActions = ownership.querySelector('.actions');
+    controls.append(...taskActions.children);
+    taskActions.remove();
+    details.appendChild(ownership);
+  }
+  if (
     form.status === 'PENDING' &&
     form.review_stage === 'HR' &&
     FormStatus.isAssignedReviewer(form, session.email) &&
     ['OFFICER', 'HEAD', 'ADMIN'].includes(session.role)
   ) {
-    section.appendChild(
+    details.appendChild(
       document.createTextNode(
         `Signed and forwarded to HR/Admin · ${form.head_signed_by || ''} ${userDate(form.head_signed_at)}`
       )
@@ -1822,17 +1790,91 @@ function reviewRow(form) {
     reviewDetails.textContent = [reviewerAction, userDate(form.reviewed_at)]
       .filter(Boolean)
       .join(' · ');
-    section.appendChild(reviewDetails);
+    if (reviewDetails.textContent) details.appendChild(reviewDetails);
   }
   actions.appendChild(section);
   row.appendChild(actions);
   return row;
 }
 
+function setFormViewReviewActions(form, review) {
+  const actions = $('form-view-actions');
+  actions.replaceChildren();
+  actions.hidden = true;
+  if (
+    !review ||
+    form.status !== 'PENDING' ||
+    String(form.user_email).toLowerCase() === session.email.toLowerCase()
+  )
+    return;
+  const template = formTemplate(form.template_key);
+  const isHead = FormStatus.usesAssignedReviewStage(form, template);
+  const canReview = isHead
+    ? FormStatus.canReviewHeadStage(session, form)
+    : session.role === 'HR' && session.perms.includes('forms.review');
+  const requiresTask =
+    session.role === 'HR' || (session.role === 'ADMIN' && !isHead);
+  if (!canReview || (requiresTask && !form.task?.isMine)) return;
+  const policy = FormStatus.workflowPolicy(form);
+  const signatureRequired = FormStatus.approvalSignatureRequired(
+    template,
+    isHead,
+    form.submitter_role,
+    session.role,
+    policy
+  );
+  const owner = session.email;
+  actions.hidden = false;
+  ['APPROVED', 'REJECTED'].forEach((decision) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = decision === 'APPROVED' ? 'Approve' : 'Reject';
+    if (decision === 'REJECTED') button.className = 'ghost';
+    button.onclick = guard(async () => {
+      button.disabled = true;
+      try {
+        if (
+          !(await window.appConfirm('', {
+            title:
+              decision === 'APPROVED'
+                ? 'APPROVE this request?'
+                : 'REJECT this request?',
+            confirmText: 'Yes',
+            cancelText: 'No',
+            confirmFirst: true,
+            danger: decision === 'REJECTED',
+            separateActions: true
+          })) ||
+          session?.email !== owner ||
+          !$('leave-view-dialog').open
+        )
+          return;
+        if (decision === 'REJECTED') {
+          openFormRejection(form);
+        } else if (!signatureRequired) {
+          await approveWithoutReviewerSignature(form, button);
+        } else if (
+          isHead &&
+          (policy === 'HR_HEAD_EXECUTIVE' ||
+            !(form.submitter_role === 'HR' && session.role === 'HR'))
+        ) {
+          openHeadSignature(form);
+        } else {
+          openHrSignature(form);
+        }
+      } finally {
+        button.disabled = false;
+      }
+    });
+    actions.appendChild(button);
+  });
+}
+
 async function approveWithoutReviewerSignature(form, button) {
   button.disabled = true;
   try {
     const result = await api('reviewUserForm', form.id, 'APPROVED', '', '');
+    $('leave-view-dialog').close();
     await loadFormsForReview();
     AppFeedback.success(
       result.status === 'PENDING'
@@ -1922,6 +1964,7 @@ async function signAndForwardForm(event) {
       headSignaturePad.toDataURL()
     );
     $('head-signature-dialog').close();
+    $('leave-view-dialog').close();
     formToSign = null;
     AppFeedback.success(
       isExecutiveApproval
@@ -1961,6 +2004,7 @@ async function rejectSelectedForm(event) {
   try {
     await api('reviewUserForm', formToReject.id, 'REJECTED', reason, '', null);
     $('form-rejection-dialog').close();
+    $('leave-view-dialog').close();
     formToReject = null;
     await loadFormsForReview();
     AppFeedback.success('Rejected successfully.');
@@ -1998,6 +2042,7 @@ async function signAndApproveForm(event) {
       null
     );
     $('hr-signature-dialog').close();
+    $('leave-view-dialog').close();
     formToApprove = null;
     await loadFormsForReview();
     AppFeedback.success('Approved successfully.');

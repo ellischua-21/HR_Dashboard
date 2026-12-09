@@ -1677,10 +1677,6 @@ dialog.decision-dialog textarea {
   flex-wrap: wrap;
   gap: 10px;
   min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--paper);
 }
 .form-review-action-section > .task-ownership-review {
   display: contents;
@@ -1694,6 +1690,29 @@ dialog.decision-dialog textarea {
 .form-review-action-section > span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.form-review-action-section.form-review-row-section {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+}
+.form-review-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.form-review-controls:has(> button:only-child) {
+  align-self: center;
+}
+.form-review-details {
+  display: grid;
+  gap: 8px;
+  align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.form-review-details > .task-ownership-review {
+  display: contents;
 }
 .review-reason-cell {
   min-width: 220px;
@@ -2282,6 +2301,15 @@ legend {
   justify-content: flex-end;
   gap: 16px;
   margin-bottom: 12px;
+}
+#form-view-actions {
+  margin: 0;
+}
+#form-view-actions[hidden] {
+  display: none;
+}
+#uf_close_view {
+  margin-left: auto;
 }
 #uf_form_view .leave-sheet {
   width: 100%;
@@ -3137,6 +3165,15 @@ legend {
   gap: 10px;
   margin-top: 22px;
 }
+.app-confirm-separated .app-confirm-actions {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 32px;
+}
+.app-confirm-separated .app-confirm-actions > button {
+  flex: 0 1 auto;
+  min-width: 80px;
+}
 .app-confirm-accept.danger {
   background: #7b2639;
   border-color: #7b2639;
@@ -3441,7 +3478,8 @@ legend {
 .performance-scroll button { margin: 2px; }
 .performance-scroll .performance-reviewers-table { width: 100%; min-width: 1180px; }
 .performance-tasks-table { width: 1780px; }
-.performance-tasks-table .actions { margin: 0; }
+.performance-tasks-table .actions { margin: 0; flex-wrap: nowrap; gap: 8px; }
+.performance-tasks-table .actions > button { flex: 0 0 auto; white-space: nowrap; margin: 0; }
 .performance-tasks-table th:last-child, .performance-tasks-table td:last-child { width: 280px; min-width: 280px; }
 .performance-assignments-table { width: 100%; min-width: 1020px; }
 .workflow-form { display: grid; gap: 16px; min-width: 0; }

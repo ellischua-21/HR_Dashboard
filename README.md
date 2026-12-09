@@ -174,7 +174,7 @@ each form keeps at least one row. Each accountability row requires a Tag # and c
 record a whole-number quantity from 1 to 1,000,000 under that tag. Company Property Returns lists the signed-in
 employee's held assets for selection. The assets stay current until the final approver
 approves the return; pending returns reserve the selected items. Signature pads lock after a saved signature loads
-or the user selects **Accept**; **Clear** unlocks the pad. Archived employees
+or the signature is saved/submitted; **Clear** unlocks the pad. Drawing needs no separate acceptance step. Archived employees
 appear in **Employees → Archive** and cannot sign in or continue using an
 existing session. Restoring returns the record to the master list without changing
 the linked account's active/disabled setting.

@@ -36,4 +36,5 @@ Action buttons use short labels for their function: **Submit**, **Next**,
 in the label when nearby actions would otherwise be ambiguous, such as **View Form**
 beside **Logs**. Use an accessible name that identifies the target. Approval policy
 and signature headings retain their full business terms, including **Executive
-Approval**. Signature pads distinguish **Accept** from **Save** and **Clear**.
+Approval**. Signature pads use **Clear** to start over; signatures are saved or
+submitted directly without a separate acceptance button.

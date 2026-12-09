@@ -46,6 +46,32 @@ async function getInbox(req) {
     });
   }
 
+  if (user.role === 'ADMIN') {
+    const [requests] = await pool.execute(
+      `SELECT r.id, r.requested_at,
+              COALESCE(NULLIF(TRIM(e.name), ''), NULLIF(TRIM(r.full_name), ''), 'Employee') AS applicant_name,
+              CASE WHEN v.item_id IS NULL THEN 1 ELSE 0 END AS unseen
+       FROM account_requests r
+       LEFT JOIN employees e ON e.record_id = r.employee_record_id
+       LEFT JOIN inbox_views v
+         ON v.user_email = ? AND v.item_type = 'ACCOUNT_REQUEST' AND v.item_id = r.id
+       ORDER BY r.requested_at DESC, r.id DESC LIMIT 500`,
+      [user.email]
+    );
+    requests.forEach((request) => {
+      items.push({
+        id: `account-request-${request.id}`,
+        type: 'ACCOUNT_REQUEST',
+        status: 'ACTION_REQUIRED',
+        unseen: Boolean(Number(request.unseen)),
+        title: 'Account request requires review',
+        message: `${request.applicant_name} requested an account.`,
+        createdAt: request.requested_at,
+        accountRequestId: request.id
+      });
+    });
+  }
+
   const targets = [];
   if (['HR', 'ADMIN'].includes(user.role)) {
     targets.push({
@@ -261,6 +287,9 @@ async function markInboxSeen(req) {
   const formIds = items
     .filter((item) => item.type === 'FORM' && !item.approvalNotice)
     .map((item) => Number(item.formId));
+  const accountRequestIds = items
+    .filter((item) => item.type === 'ACCOUNT_REQUEST')
+    .map((item) => Number(item.accountRequestId));
   const incidentNotificationIds = items
     .filter((item) => item.type === 'INCIDENT')
     .map((item) => Number(item.notificationId));
@@ -279,6 +308,15 @@ async function markInboxSeen(req) {
     await pool.execute(
       `INSERT IGNORE INTO inbox_views (user_email, item_type, item_id) VALUES ${values}`,
       params
+    );
+  }
+  if (accountRequestIds.length) {
+    const values = accountRequestIds
+      .map(() => "(?, 'ACCOUNT_REQUEST', ?)")
+      .join(', ');
+    await pool.execute(
+      `INSERT IGNORE INTO inbox_views (user_email, item_type, item_id) VALUES ${values}`,
+      accountRequestIds.flatMap((id) => [user.email, id])
     );
   }
   const approvalIds = items
@@ -307,6 +345,7 @@ async function markInboxSeen(req) {
     count:
       announcementIds.length +
       formIds.length +
+      accountRequestIds.length +
       approvalIds.length +
       incidentCount
   };

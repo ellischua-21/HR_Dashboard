@@ -76,24 +76,6 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
   canvas.addEventListener('pointerup', stopDrawing);
   canvas.addEventListener('pointercancel', stopDrawing);
   clearButton.addEventListener('click', clear);
-  if (canvas.parentElement && typeof document !== 'undefined') {
-    const acceptButton = document.createElement('button');
-    acceptButton.type = 'button';
-    acceptButton.className = 'ghost';
-    acceptButton.textContent = 'Accept';
-    const status = document.createElement('span');
-    status.className = 'note';
-    status.setAttribute('aria-live', 'polite');
-    canvas.parentElement.insertBefore(acceptButton, clearButton);
-    canvas.parentElement.appendChild(status);
-    acceptButton.addEventListener('click', accept);
-    onChange = (state) => {
-      acceptButton.disabled = !state.hasSignature || state.locked;
-      status.textContent = state.locked
-        ? 'Clear to change signature.'
-        : 'Draw your signature, then select Accept.';
-    };
-  }
   clear();
 
   return {
