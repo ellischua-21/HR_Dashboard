@@ -142,6 +142,7 @@ for (const role of ['HR', 'ADMIN']) {
   test(`${role} retains authorized employee and role-specific access`, async (t) => {
     const { req } = fixture(t, role);
     const common = [
+      'employee.self',
       'emp.read',
       'emp.write',
       'emp.export',
@@ -198,6 +199,13 @@ for (const role of ['HR', 'ADMIN']) {
     }
   });
 }
+
+test('employee.self cannot be granted to a role outside its named role grants', async (t) => {
+  const { req } = fixture(t, 'UNKNOWN', 'employee.self');
+  const user = await getCurrentUser(req);
+  assert.equal(user.perms.includes('employee.self'), false);
+  await assert.rejects(requirePerm(req, 'employee.self'), { status: 403 });
+});
 
 test('employee audit references use current EmployeeID while other record references stay intact', async (t) => {
   const { req, account } = fixture(t, 'ADMIN', '');

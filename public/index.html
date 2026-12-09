@@ -85,6 +85,38 @@
           <h1 id="title">Dashboard</h1>
           <span id="busy"></span>
         </header>
+        <div id="landing-welcome-slot" hidden>
+          <div class="employee-welcome">
+            <p
+              id="employee-greeting"
+              class="employee-greeting"
+              aria-live="polite"
+            ></p>
+            <button
+              id="dashboard-mode-switch"
+              class="ghost dashboard-mode-switch"
+              type="button"
+              role="switch"
+              aria-label="Switch to My Dashboard"
+              aria-checked="false"
+              aria-controls="view-employee-dashboard view-dashboard view-hr-performance"
+              title="Switch to My Dashboard"
+              hidden
+            >
+              <span class="dashboard-mode-switch-track" aria-hidden="true">
+                <span class="dashboard-mode-switch-thumb"></span>
+              </span>
+              <span id="dashboard-mode-switch-label"
+                >Switch to My Dashboard</span
+              >
+            </button>
+            <span
+              id="employee-avatar"
+              class="employee-avatar"
+              aria-hidden="true"
+            ></span>
+          </div>
+        </div>
         <section id="view-dashboard" class="view">
           <div id="dashboard-fragment"></div>
         </section>
@@ -118,7 +150,7 @@
     <script src="js/Feedback.js?v=20261102-50"></script>
     <script src="js/Loading.js?v=20261106-83"></script>
     <script
-      src="js/ui-loader.js?v=20261207-api-routing"
+      src="js/ui-loader.js?v=20261207-profile-eye-toggle"
       onerror="
         document.getElementById('bootstrap-screen')?.remove();
         document.getElementById('startup-error').hidden = false;

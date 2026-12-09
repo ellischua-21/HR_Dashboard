@@ -20,12 +20,12 @@ notifications, and account management.
 - `public/index.html` is the application shell. `public/js/ui-loader.js` loads view fragments and controllers in dependency order, using one asset version.
 - `public/views/` contains page markup; `public/js/` contains page controllers; `public/css/Styles.css` contains the shared design system.
 - `public/css/Theme.css` applies the shared visual theme across roles. It owns surface colors, accents, borders, shadows, and interaction states. Keep table dimensions, frozen-column offsets, cell alignment, scroll heights, form field order, and popup geometry in `Styles.css` and the existing views. Table color variables keep frozen and unfrozen cells consistent without changing their layout. Printable documents retain their existing formatting; incident progress retains its circular markers and state labels.
-- `EmployeeDashboard.js` is the USER/OFFICER/HEAD landing page. It uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Personal attendance matches the authenticated employee's current EmployeeID, ignoring hyphens; missing IDs and conflicting identities remain unavailable for review.
+- `EmployeeDashboard.js` is the personal landing page for USER, OFFICER, HEAD, HR, and ADMIN. HR and ADMIN open it first and use the greeting-card switch to return to their existing HR Overview or Admin View. The Employee Profile card starts masked and can be revealed with its eye button. The dashboard uses the shared employee details renderer from `Employees.js` and `AttendanceUI.js` for time fields and scan popovers. Self-service endpoints derive the employee from the authenticated session; they accept no employee selector. Personal attendance matches the authenticated employee's current EmployeeID, ignoring hyphens; missing IDs and conflicting identities remain unavailable for review.
 - `public/js/UI.js`, `AppConfirm.js`, `EmployeeSearch.js`, and `SignaturePad.js` provide reusable browser behavior. `Main.js` owns navigation, route setup, session initialization, and page action guards.
-- The Employees group for HR and ADMIN is ordered Registration, Master List, Attendance, Leave Allowance, Assets, and Archive.
+- The Employees group for HR and ADMIN is ordered Registration, Master List, Attendance, Leave Allowance, Assigned Assets, and Archive.
 - Resigned, Terminated, and Retired employees need a separation date. Their status changes when saved; a future-dated employee keeps access until midnight Manila time on that date, then is archived automatically. A date due today or earlier archives on save. Restore asks HR to choose an active employment status and does not enable a disabled account.
 - Assets shows No., Name of Employee, EmployeeID, and No. of Assets. It sums currently held quantities from finally approved Company Property Accountability forms, including Executive Approval. Company Property Returns moves selected rows to returned history only after final approval; pending returns reserve the full row, and returned or archived history stays available. Each row has one required Tag # and can contain a quantity greater than one.
-- USER, OFFICER, and HEAD dashboards show each enabled leave balance and available Offset days, plus a read-only list of held assets. Items awaiting return approval remain marked Pending return; finally returned items stay in Assets history.
+- Personal dashboards for USER, OFFICER, HEAD, HR, and ADMIN show each enabled leave balance and available Offset days, plus a read-only list of held assets. Items awaiting return approval remain marked Pending return; finally returned items stay in Assets history.
 - Leave balances use employee rank and Regular status: Rank and File receive 5 SIL days after one year; Supervisors receive 3 SL and 3 VL days; Managers and Directors receive 5 SL and 5 VL days. HR/ADMIN can correct current-year balances and eligibility in Leave Allowance. Extra types are manually funded. Offset is awarded by finally approved business/travel forms marked For Offset?, expires after 60 counted days excluding Sundays, and is reserved when a paid Offset leave is submitted.
 - Saved signing images are self-managed from **My Signature** and stored on the signed-in account in `user_roles`; signing pads fetch only that account's image and keep it in page memory. Document signatures remain snapshots of the image used when each document was submitted.
 - `public/js/incident-management/Workflow.js` renders current filing and section-based actions using shared controls. `IncidentManagement.js` connects pages and supplies legacy document rendering; `Notice.js`, `Evaluation.js`, and `Investigation.js` retain read-only historical content. Track, Review, History, and Code of Conduct have separate controllers.
@@ -293,7 +293,7 @@ expectations and checks still requiring an isolated MySQL database or real brows
 
 ### HR review ownership and performance
 
-- ADMIN opens **Dashboard** for HR performance: completed reviews, current queues,
+- ADMIN opens **Admin View** from the personal Dashboard switch for HR performance: completed reviews, current queues,
   trends, task reassignment, and ownership history. `PerformanceService.js` owns
   the analytics; `TaskService.js` owns claiming, authorization, and timing.
 - Total Backlog counts all unfinished HR tasks; Unassigned Backlog is its subset
@@ -302,10 +302,9 @@ expectations and checks still requiring an isolated MySQL database or real brows
   Status filters.
 - Current Workload and Reviewer Performance count each HR's unfinished owned tasks
   as Tasks Assigned, including the Tasks Waiting for Employee Response subset.
-- ADMIN's Dashboard reuses HR Performance; HR Reports stays inside Reports.
-  Its old dashboard analytics endpoint is
-  unavailable to ADMIN. Executive Summary is ADMIN-only. HR retains its existing
-  analytics Dashboard and HR Reports navigation.
+- ADMIN's **Admin View** uses HR Performance; HR Reports stays inside Reports.
+  The HR overview analytics endpoint remains unavailable to ADMIN. Executive
+  Summary is ADMIN-only, and HR retains its analytics Dashboard and HR Reports.
 - Incidents Reviewed counts distinct case IDs per HR with recorded review work
   in the selected period. Repeated actions or multiple stages on one case do not
   increase this count. The summary and review trends deduplicate reports across

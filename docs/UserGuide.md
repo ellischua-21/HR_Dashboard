@@ -32,9 +32,10 @@ or cannot remember your password, contact HR or the system administrator.
 USER, OFFICER, and HEAD accounts open on **Dashboard** after signing in.
 You can return to it using the first item in the menu.
 
-- **Employee Profile** shows your main personal details. Select **View Full Profile**
-  to expand the details recorded during employee registration. These details are
-  read-only; ask HR if they need correcting.
+- **Employee Profile** starts with personal values hidden as `***`. Select the eye
+  button to show or hide them. Select **View Full Profile** to expand the details
+  recorded during employee registration. These details are read-only; ask HR if
+  they need correcting. Values hide again when you leave and reopen the dashboard.
 - **Job Details** shows your job details and the remaining balances for each
   leave type HR has enabled. Offset appears only while days are available to use.
 - **Assets Owned** lists assets assigned to you. Items waiting for return approval
@@ -50,24 +51,30 @@ You can return to it using the first item in the menu.
 - Select **View** at the top of Daily Attendance to see each scan, its device name,
   and device serial number. Click outside that box or press Escape to close it.
 
-Your dashboard displays only your own profile and attendance. HR and ADMIN keep
-their existing dashboard and attendance list.
+Your dashboard displays only your own profile and attendance. HR and ADMIN also
+open on this personal dashboard. Their greeting-card switch opens **HR Overview**
+for HR or **Admin View** for ADMIN; **Switch to My Dashboard** returns to personal
+details. Their menu, permissions, and employee operations remain available in
+both modes. Your selected mode stays active while browsing and resets to personal
+after refresh or a new login. An unlinked setup ADMIN sees an empty personal view
+and can still use the switch to open Admin View.
 
 | Account | Main features |
 | ------- | ------------- |
 | USER   | Fill out forms, check personal submissions, track incidents involving you, view case history and the Code of Conduct, read the Inbox, and change your password. |
 | OFFICER | USER features, plus review assigned USER form requests and file Incident Reports. |
 | HEAD    | Personal dashboard and forms, assigned HEAD form reviews (and stored older OFFICER reviews), Incident Report filing and assigned department incident reviews. Closed incidents are in Review. |
-| HR      | Dashboard, employee records, attendance, reports, announcements, personal forms, form reviews, and incident filing and review. |
-| ADMIN   | HR Performance Dashboard, employee records, attendance, reports, announcements, form submission and assigned form review, account management, and assigned incident access. ADMINs acting as department HEADs can file/review IRs; designated Management approvers approve recommendations. |
+| HR      | Personal dashboard, HR Overview, employee records, attendance, reports, announcements, personal forms, form reviews, and incident filing and review. |
+| ADMIN   | Personal dashboard, Admin View, employee records, attendance, reports, announcements, form submission and assigned form review, account management, and assigned incident access. ADMINs acting as department HEADs can file/review IRs; designated Management approvers approve recommendations. |
 
 **Head HR is an HR account with an extra assignment.** It keeps the normal HR
 features and can also review forms submitted by other HR accounts.
 
 ### Where to go
 
-ADMIN opens on **Dashboard**, which displays HR Performance.
-HR Reports remains inside the Reports group for both HR and ADMIN.
+HR and ADMIN both open on their personal **Dashboard**. Use the switch beside the
+greeting to open **HR Overview** or **Admin View**, then select **Switch to My
+Dashboard** to return. HR Reports remains inside the Reports group for both roles.
 **Reports → Executive Summary** remains available to ADMIN only. HR retains its
 analytics Dashboard and **Reports → HR Reports**, without Executive Summary access.
 
@@ -79,7 +86,7 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 | Find an employee                                   | **Employees → Master List** |
 | Register an employee                               | **Employees → Registration** |
 | Check scanner attendance                           | **Employees → Attendance** |
-| View approved company property                     | **Employees → Assets**; HR and ADMIN |
+| View approved company property                     | **Employees → Assigned Assets**; HR and ADMIN |
 | View archived employees                            | **Employees → Archive**; HR and ADMIN |
 | File an incident                                   | **Incident Management → File**; available to OFFICER, HEAD, and HR  |
 | Open a case and its available actions              | **Incident Management → Track** |
@@ -254,9 +261,9 @@ the Master List. A disabled account remains disabled. Status reports and paid
 leave eligibility follow the new status as soon as it is saved, even when a
 future separation date is still ahead.
 
-### View company property assets
+### View assigned assets
 
-Open **Employees → Assets** as HR or ADMIN. Search by name or EmployeeID, or
+Open **Employees → Assigned Assets** as HR or ADMIN. Search by name or EmployeeID, or
 filter by company and department. The list shows No., Name of Employee,
 EmployeeID, and No. of Assets. No. of Assets adds the quantities of currently
 held items from finally approved Company Property Accountability forms. Forms
@@ -612,7 +619,7 @@ eligible replacement.
 
 ## 10. View HR performance
 
-**Available to:** ADMIN, on **Dashboard**.
+**Available to:** ADMIN, from **Admin View** beside the personal dashboard.
 
 Only HR accounts are included in the performance figures. ADMIN can view performance and assign or reassign permitted tasks, but cannot take HR tasks, process the HR stage of forms, or edit the COC matrix. ADMIN can sign or reject the first stage of USER/OFFICER/HEAD forms explicitly assigned to them. Department HEAD duties and Management approvals performed by ADMIN are separate from HR performance.
 

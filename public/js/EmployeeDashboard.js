@@ -1,5 +1,12 @@
 (function () {
   const profileSummary = $('employee-profile-summary');
+  const profileVisibility = $('employee-profile-visibility');
+  const profileEyeShape = profileVisibility.querySelector('path');
+  const profileEyePaths = {
+    reveal:
+      'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+    hide: 'M3 3l18 18M10.6 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15.6 15.6 0 0 1-3.1 3.9M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.5 0 2.8-.4 4-1M9.9 9.9a3 3 0 0 0 4.2 4.2'
+  };
   const jobDetails = $('employee-job-details');
   const expanded = $('employee-profile-expanded');
   const date = $('employee-attendance-date');
@@ -7,7 +14,7 @@
   const logButton = $('employee-time-logs-toggle');
   const logs = AttendanceUI.createTimeLogPopover($('employee-time-logs'));
   let profile = null;
-  let profileRendered = false;
+  let profileVisible = false;
   let currentRecord = null;
   let profileRequest = 0;
   let attendanceRequest = 0;
@@ -30,6 +37,84 @@
       target.appendChild(row);
     }
   }
+
+  function renderProfileSummary() {
+    if (!profile) return;
+    const employee = profile.employee;
+    renderFields(profileSummary, [
+      ['Name', profileVisible ? employee.name : '***'],
+      [
+        'EmployeeID',
+        profileVisible ? AppUI.employeeId(employee.emp_no) : '***'
+      ],
+      ['Primary Email', profileVisible ? employee.personal_email : '***'],
+      ['Mobile Number', profileVisible ? employee.contact_no : '***'],
+      [
+        'Birthday',
+        profileVisible ? DateUtils.formatDate(employee.birthday) : '***'
+      ],
+      ['Employment Status', profileVisible ? employee.status : '***']
+    ]);
+  }
+
+  function maskFullProfile(target) {
+    target.querySelectorAll('input').forEach((field) => {
+      field.value = '***';
+    });
+    target.querySelectorAll('textarea').forEach((field) => {
+      field.value = '***';
+    });
+    target.querySelectorAll('td').forEach((cell) => {
+      cell.textContent = '***';
+    });
+    target.querySelectorAll('.report-detail-rows').forEach((rows) => {
+      rows.querySelectorAll('h3').forEach((heading) => {
+        heading.textContent = heading.textContent.replace(/:\s*\d+$/, ': ***');
+      });
+    });
+  }
+
+  function renderFullProfile() {
+    expanded.querySelector('summary').textContent = expanded.open
+      ? 'Hide Full Profile'
+      : 'View Full Profile';
+    if (!expanded.open || !profile) return;
+    const fields = profile.fields;
+    const rendered = el('div');
+    renderEmployeeDetails(
+      rendered,
+      {
+        columns: fields.map((field) => field.label),
+        columnKeys: fields.map((field) => field.key),
+        columnTypes: fields.map((field) => field.type)
+      },
+      fields.map((field) => profile.employee[field.key])
+    );
+    if (!profileVisible) maskFullProfile(rendered);
+    $('employee-profile-details').replaceChildren(...rendered.children);
+  }
+
+  function setProfileVisibility(visible) {
+    profileVisible = Boolean(visible && profile);
+    profileVisibility.setAttribute('aria-pressed', String(profileVisible));
+    profileVisibility.setAttribute(
+      'aria-label',
+      profileVisible ? 'Hide profile information' : 'Show profile information'
+    );
+    profileVisibility.title = profileVisible
+      ? 'Hide profile information'
+      : 'Show profile information';
+    profileEyeShape.setAttribute(
+      'd',
+      profileVisible ? profileEyePaths.hide : profileEyePaths.reveal
+    );
+    renderProfileSummary();
+    if (expanded.open) renderFullProfile();
+  }
+
+  profileVisibility.onclick = () => setProfileVisibility(!profileVisible);
+  expanded.addEventListener('toggle', renderFullProfile);
+  window.resetEmployeeProfilePrivacy = () => setProfileVisibility(false);
 
   function renderTimes(times = {}) {
     renderFields(
@@ -68,19 +153,20 @@
   async function loadProfile() {
     const ticket = ++profileRequest;
     const owner = session.email;
+    setProfileVisibility(false);
     profile = null;
-    profileRendered = false;
     expanded.open = false;
+    expanded.hidden = false;
+    profileVisibility.disabled = true;
     $('employee-profile-details').replaceChildren();
     profileSummary.replaceChildren();
     jobDetails.replaceChildren();
-    $('employee-greeting').textContent = '';
-    $('employee-avatar').textContent = '';
     try {
       const result = await api('getMyEmployeeProfile');
-      if (ticket !== profileRequest || owner !== session?.email) return;
+      if (!currentRequest(ticket, profileRequest, owner)) return;
       profile = result;
       const employee = result.employee;
+      profileVisibility.disabled = false;
       const firstName = AttendanceUI.formatEmployeeName(employee.first_name);
       $('employee-avatar').textContent = [
         employee.first_name,
@@ -96,14 +182,7 @@
       $('employee-greeting').textContent = firstName
         ? `Hello, ${firstName}!`
         : 'Hello!';
-      renderFields(profileSummary, [
-        ['Name', employee.name],
-        ['EmployeeID', AppUI.employeeId(employee.emp_no)],
-        ['Primary Email', employee.personal_email],
-        ['Mobile Number', employee.contact_no],
-        ['Birthday', DateUtils.formatDate(employee.birthday)],
-        ['Employment Status', employee.status]
-      ]);
+      renderProfileSummary();
       renderFields(jobDetails, [
         ['Job Title', employee.position],
         ['Department', employee.department],
@@ -111,7 +190,6 @@
         ['Work Location', employee.location],
         ['Start Date', DateUtils.formatDate(employee.date_employed)]
       ]);
-      renderFullProfile();
     } catch (error) {
       if (
         ticket === profileRequest &&
@@ -131,11 +209,7 @@
     try {
       const result = await api('getMyLeaveBalances');
       if (!currentRequest(ticket, leaveRequest, owner)) return;
-      const balances = el(
-        'dl',
-        undefined,
-        'employee-dashboard-details'
-      );
+      const balances = el('dl', undefined, 'employee-dashboard-details');
       const labels = {
         VL: 'Vacation Leave',
         SL: 'Sick Leave',
@@ -147,7 +221,10 @@
       renderFields(
         balances,
         Object.entries(result.balances || {})
-          .filter(([type, item]) => item.eligible && (type !== 'OFFSET' || item.available > 0))
+          .filter(
+            ([type, item]) =>
+              item.eligible && (type !== 'OFFSET' || item.available > 0)
+          )
           .map(([type, item]) => [labels[type], `${item.available} days`])
       );
       target.replaceChildren(balances);
@@ -198,25 +275,6 @@
     }
   }
 
-  function renderFullProfile() {
-    expanded.querySelector('summary').textContent = expanded.open
-      ? 'Hide Full Profile'
-      : 'View Full Profile';
-    if (!expanded.open || !profile || profileRendered) return;
-    const fields = profile.fields;
-    renderEmployeeDetails(
-      $('employee-profile-details'),
-      {
-        columns: fields.map((field) => field.label),
-        columnKeys: fields.map((field) => field.key),
-        columnTypes: fields.map((field) => field.type)
-      },
-      fields.map((field) => profile.employee[field.key])
-    );
-    profileRendered = true;
-  }
-  expanded.addEventListener('toggle', renderFullProfile);
-
   function setPending(pending) {
     date.disabled = pending;
     $('employee-previous-day').disabled = pending;
@@ -243,7 +301,7 @@
         date: selectedDate,
         refresh
       });
-      if (ticket !== attendanceRequest || owner !== session?.email) return;
+      if (!currentRequest(ticket, attendanceRequest, owner)) return;
       currentRecord = record;
       renderTimes(record.times);
       renderAttendanceStatus(record);
@@ -273,8 +331,48 @@
   $('employee-previous-day').onclick = () => changeDay(-1);
   $('employee-next-day').onclick = () => changeDay(1);
 
+  function clearSetupAdminDashboard() {
+    profile = null;
+    setProfileVisibility(false);
+    expanded.open = false;
+    expanded.hidden = true;
+    profileVisibility.disabled = true;
+    profileSummary.replaceChildren();
+    jobDetails.replaceChildren();
+    $('employee-profile-details').replaceChildren();
+
+    const leaveBalances = $('employee-leave-balances');
+    leaveBalances.replaceChildren();
+    leaveBalances.setAttribute('aria-busy', 'false');
+    $('employee-assets-state').textContent = '';
+    $('employee-assets-tablewrap').hidden = true;
+    $('employee-assets-body').replaceChildren();
+
+    date.value = '';
+    date.disabled = true;
+    $('employee-previous-day').disabled = true;
+    $('employee-next-day').disabled = true;
+    $('employee-attendance-refresh').disabled = true;
+    logButton.disabled = true;
+    logs.close();
+    $('employee-attendance-status').replaceChildren();
+    $('employee-attendance-weekday').textContent = '';
+    $('employee-daily-times').replaceChildren();
+  }
+
   VIEWS['employee-dashboard'] = guard(async () => {
     if (!can('employee.self')) return;
+    if (session.role === 'ADMIN' && !session.employee_id) {
+      clearSetupAdminDashboard();
+      return;
+    }
+    expanded.hidden = false;
+    profileVisibility.disabled = true;
+    date.disabled = false;
+    $('employee-previous-day').disabled = false;
+    $('employee-next-day').disabled = false;
+    $('employee-attendance-refresh').disabled = false;
+    logButton.disabled = false;
     // A fresh page entry opens today's records; day controls stay within this page.
     date.value = DateUtils.manilaDate();
     await Promise.all([

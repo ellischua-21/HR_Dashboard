@@ -2,6 +2,7 @@
 const ROLE_PERMS = {
   ADMIN: [
     'exec.view',
+    'employee.self',
     'emp.read',
     'emp.write',
     'emp.export',
@@ -19,6 +20,7 @@ const ROLE_PERMS = {
   HR: [
     'incidents.coc.manage',
     'dash.view',
+    'employee.self',
     'emp.read',
     'emp.write',
     'emp.export',
@@ -64,6 +66,7 @@ const ROLE_ONLY_PERMISSIONS = new Set([
   'audit.read',
   'exec.view',
   'dash.view',
+  'employee.self',
   'emp.read',
   'emp.write',
   'emp.export',

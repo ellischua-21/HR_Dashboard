@@ -88,13 +88,13 @@ const KPIS = [
 ];
 // Navigation: [id, label, permission]. Visibility only; the server enforces every permission.
 const NAV = [
-  ['dashboard', 'Dashboard', 'dash.view'],
+  ['dashboard', 'Dashboard', 'employee.self'],
   ['inbox', 'Inbox', 'inbox.read'],
   ['register', 'Registration', 'emp.write'],
   ['employees', 'Master List', 'emp.read'],
   ['attendance', 'Attendance', 'emp.read'],
   ['leave-allowance', 'Leave Allowance', 'emp.read'],
-  ['assets', 'Assets', 'emp.read'],
+  ['assets', 'Assigned Assets', 'emp.read'],
   ['employee-archive', 'Archive', 'emp.read'],
   ['executive', 'Executive Summary', 'exec.view'],
   ['reports', 'HR Reports', 'report.run'],
@@ -132,6 +132,50 @@ const PALETTE = [
 let charts = {},
   session = null;
 let activeIncidentCaseCount = 0;
+let dashboardMode = 'personal';
+let dashboardRequest = 0;
+let navigationVersion = 0;
+let hrOverviewReady = false;
+let hrOverviewOptions = null;
+
+function updateDashboardModeSwitch() {
+  const control = $('dashboard-mode-switch');
+  if (!control) return;
+  const enabled = ['HR', 'ADMIN'].includes(session?.role);
+  const label =
+    dashboardMode === 'personal'
+      ? session?.role === 'HR'
+        ? 'Switch to HR Overview'
+        : 'Switch to Admin View'
+      : 'Switch to My Dashboard';
+  control.hidden = !enabled;
+  $('dashboard-mode-switch-label').textContent = label;
+  control.title = label;
+  control.setAttribute('aria-label', label);
+  control.setAttribute('aria-checked', String(dashboardMode === 'work'));
+  control.onclick = () => {
+    if (!enabled) return;
+    dashboardMode = dashboardMode === 'personal' ? 'work' : 'personal';
+    updateDashboardModeSwitch();
+    go(['dashboard', 'Dashboard', 'employee.self']);
+  };
+}
+
+function initializeLandingWelcome() {
+  dashboardMode = 'personal';
+  updateDashboardModeSwitch();
+  const name = AttendanceUI.formatEmployeeName(
+    session?.full_name || session?.email || ''
+  );
+  const parts = name.split(/[\s,]+/).filter(Boolean);
+  $('employee-greeting').textContent = parts[0]
+    ? `Hello, ${parts[0]}!`
+    : 'Hello!';
+  $('employee-avatar').textContent = parts
+    .map((part) => part.charAt(0).toLocaleUpperCase())
+    .slice(0, 2)
+    .join('');
+}
 
 function positionNavigationNotificationDots() {
   const sidebar = document.getElementById('side');
@@ -189,6 +233,11 @@ async function init() {
     hideLogin();
     $('uemail').textContent = session.login_email || session.email;
     $('urole').textContent = session.role.replaceAll('_', ' ').toUpperCase();
+    hrOverviewReady = false;
+    hrOverviewOptions = null;
+    const isHrAdmin = ['HR', 'ADMIN'].includes(session.role);
+    initializeLandingWelcome();
+    window.resetEmployeeProfilePrivacy?.();
     const isFormSubmitter = ['USER', 'OFFICER', 'HEAD'].includes(session.role);
     const isHead = ['OFFICER', 'HEAD'].includes(session.role);
     const navItems = isFormSubmitter
@@ -196,11 +245,7 @@ async function init() {
           (item) => !['user-dashboard', 'user-forms'].includes(item[0])
         )
       : session.role === 'ADMIN'
-        ? NAV.filter((item) => item[0] !== 'dashboard').map((item) =>
-            item[0] === 'hr-performance'
-              ? [item[0], 'Dashboard', item[2]]
-              : item
-          )
+        ? NAV.filter((item) => item[0] !== 'hr-performance')
         : NAV;
     const createNavLink = (n) => {
       const a = document.createElement('a');
@@ -301,11 +346,8 @@ async function init() {
     const visibleNavItems = navItems.filter((n) =>
       session.perms.includes(n[2])
     );
-    const isHrAdmin = ['HR', 'ADMIN'].includes(session.role);
     if (isHrAdmin) {
-      const landingId =
-        session.role === 'ADMIN' ? 'hr-performance' : 'dashboard';
-      visibleNavItems.filter((n) => n[0] === landingId).forEach(addNavLink);
+      visibleNavItems.filter((n) => n[0] === 'dashboard').forEach(addNavLink);
       addNavGroup('Forms', formItems, true);
 
       const groupedItems = new Set([
@@ -479,11 +521,15 @@ async function init() {
       $('filters').reset();
       loadDashboard();
     };
-    buildKpiAndChartShells();
-    if (session.role === 'ADMIN') {
-      go(['hr-performance', 'Dashboard', 'admin.manage']);
-    } else if (session.perms.includes('dash.view')) {
-      await loadOptions();
+    if (session.role === 'HR') {
+      buildKpiAndChartShells();
+      go(NAV[0]);
+      hrOverviewOptions = loadOptions()
+        .catch((error) => showErr(error.message || String(error)))
+        .finally(() => {
+          hrOverviewReady = true;
+        });
+    } else if (session.role === 'ADMIN') {
       go(NAV[0]);
     }
     if (
@@ -514,6 +560,9 @@ async function init() {
 }
 
 function showLogin(message = '', isError = false) {
+  navigationVersion++;
+  $('landing-welcome-slot').hidden = true;
+  window.resetEmployeeProfilePrivacy?.();
   window.Assets?.deactivate?.();
   window.cancelAccountabilityTagChecks?.();
   window.clearSavedSignaturePads?.();
@@ -609,21 +658,45 @@ function addLoginInput(form, labelText, name, type, autocomplete, required) {
 }
 
 function go(n) {
-  if (
-    window.LeaveAllowance?.hasUnsavedChanges?.()
-  ) {
+  if (window.LeaveAllowance?.hasUnsavedChanges?.()) {
     window.LeaveAllowance.confirmDiscard().then((confirmed) => {
       if (confirmed) go(n);
     });
     return;
   }
   if (
-    session.role === 'ADMIN' &&
-    ['dashboard', 'hr-performance'].includes(n[0])
+    session?.role === 'HR' &&
+    n[0] === 'dashboard' &&
+    dashboardMode === 'work' &&
+    !hrOverviewReady
   ) {
-    n = ['hr-performance', 'Dashboard', 'admin.manage'];
+    const ticket = ++navigationVersion;
+    hrOverviewOptions?.finally(() => {
+      if (ticket === navigationVersion && dashboardMode === 'work') go(n);
+    });
+    return;
+  }
+  navigationVersion++;
+  if (['HR', 'ADMIN'].includes(session?.role) && n[0] === 'dashboard') {
+    n =
+      dashboardMode === 'personal'
+        ? ['employee-dashboard', 'Dashboard', 'employee.self']
+        : session.role === 'HR'
+          ? ['dashboard', 'HR Overview', 'dash.view']
+          : ['hr-performance', 'HR Performance', 'admin.manage'];
   }
   if (n[0] === 'executive' && !can('exec.view')) return;
+  const landing = ['HR', 'ADMIN'].includes(session?.role)
+    ? ['employee-dashboard', 'dashboard', 'hr-performance'].includes(n[0])
+    : n[0] === 'employee-dashboard';
+  const navId =
+    ['HR', 'ADMIN'].includes(session?.role) && landing ? 'dashboard' : n[0];
+  $('landing-welcome-slot').hidden = !landing;
+  if (n[0] !== 'employee-dashboard') window.resetEmployeeProfilePrivacy?.();
+  if (session?.role === 'ADMIN' && n[0] === 'hr-performance') {
+    dashboardMode = 'work';
+    updateDashboardModeSwitch();
+  }
   window.Assets?.deactivate?.();
   window.cancelAccountabilityTagChecks?.();
   window.clearSavedSignaturePads?.();
@@ -632,10 +705,10 @@ function go(n) {
   showErr('');
   document
     .querySelectorAll('#nav a')
-    .forEach((a) => a.classList.toggle('on', a.dataset.id === n[0]));
+    .forEach((a) => a.classList.toggle('on', a.dataset.id === navId));
   document.querySelectorAll('#nav .nav-group').forEach((group) => {
     const containsActiveLink = Boolean(
-      group.querySelector(`a[data-id="${n[0]}"]`)
+      group.querySelector(`a[data-id="${navId}"]`)
     );
     group.classList.toggle('has-active', containsActiveLink);
   });
@@ -765,12 +838,26 @@ function buildKpiAndChartShells() {
 }
 
 async function loadDashboard() {
+  const ticket = ++dashboardRequest;
+  const owner = session?.email;
   const finishLoading = AppLoading.begin();
   showErr('');
   try {
-    render(await api('getDashboard', getFilters()));
+    const result = await api('getDashboard', getFilters());
+    if (
+      ticket !== dashboardRequest ||
+      owner !== session?.email ||
+      $('view-dashboard').hidden
+    )
+      return;
+    render(result);
   } catch (e) {
-    showErr(e.message || String(e));
+    if (
+      ticket === dashboardRequest &&
+      owner === session?.email &&
+      !$('view-dashboard').hidden
+    )
+      showErr(e.message || String(e));
   } finally {
     finishLoading();
   }

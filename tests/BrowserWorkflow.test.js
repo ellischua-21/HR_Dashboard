@@ -867,33 +867,39 @@ test('employee dashboard distinguishes failed leave and asset loads from empty b
   );
 });
 
-test('employee dashboard ignores leave and asset responses after leaving the page', async () => {
+test('employee dashboard ignores late profile, leave, and asset responses after leaving the page', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
   browser.evaluate(
-    "session = { email: 'employee@example.com', role: 'USER', perms: ['employee.self', 'forms.self'] }; document.getElementById('view-employee-dashboard').hidden = false"
+    "session = { email: 'employee@example.com', role: 'USER', perms: ['employee.self', 'forms.self'] }; document.getElementById('employee-greeting').textContent = 'Hello, Employee!'; document.getElementById('view-employee-dashboard').hidden = false"
   );
   const pending = {};
   browser.context.fetch = async (url) => {
     const method = decodeURIComponent(url.split('/').pop());
-    if (['getMyLeaveBalances', 'getMyReturnableAssets'].includes(method))
+    if (
+      [
+        'getMyEmployeeProfile',
+        'getMyLeaveBalances',
+        'getMyReturnableAssets'
+      ].includes(method)
+    )
       return new Promise((resolve) => {
         pending[method] = resolve;
       });
-    const result =
-      method === 'getMyEmployeeProfile'
-        ? {
-            employee: { first_name: 'A', last_name: 'B', position: 'Staff' },
-            fields: [],
-            directManager: ''
-          }
-        : { times: {} };
-    return { ok: true, json: async () => result };
+    return { ok: true, json: async () => ({ times: {} }) };
   };
 
   const loading = browser.evaluate("VIEWS['employee-dashboard']()");
   await new Promise(setImmediate);
   browser.document.getElementById('view-employee-dashboard').hidden = true;
+  pending.getMyEmployeeProfile({
+    ok: true,
+    json: async () => ({
+      employee: { name: 'Late Employee', first_name: 'Late', last_name: 'Employee' },
+      fields: [],
+      directManager: ''
+    })
+  });
   pending.getMyLeaveBalances({
     ok: true,
     json: async () => ({ year: 2026, eligible: true, SL: 2, VL: 3 })
@@ -924,6 +930,8 @@ test('employee dashboard ignores leave and asset responses after leaving the pag
     browser.document.getElementById('employee-assets-body').children.length,
     0
   );
+  assert.equal(browser.document.getElementById('employee-profile-summary').children.length, 0);
+  assert.equal(browser.document.getElementById('employee-greeting').textContent, 'Hello, Employee!');
 });
 
 test('HR Performance labels form, case, and log actions by their purpose', async () => {
@@ -1115,7 +1123,18 @@ test('HR and ADMIN see the Employees links in the confirmed order and labels', a
       json: async () => ({
         role,
         email: 'person@example.invalid',
-        perms: ['emp.read', 'emp.write']
+        full_name: 'Sample Person',
+        employee_id: role === 'HR' ? '00123456' : null,
+        perms:
+          role === 'HR'
+            ? ['emp.read', 'emp.write', 'employee.self', 'dash.view']
+            : [
+                'emp.read',
+                'emp.write',
+                'employee.self',
+                'admin.manage',
+                'exec.view'
+              ]
       })
     });
     await browser.context.initializeDashboard();
@@ -1134,7 +1153,7 @@ test('HR and ADMIN see the Employees links in the confirmed order and labels', a
         ['employees', 'Master List'],
         ['attendance', 'Attendance'],
         ['leave-allowance', 'Leave Allowance'],
-        ['assets', 'Assets'],
+        ['assets', 'Assigned Assets'],
         ['employee-archive', 'Archive']
       ]
     );
@@ -1144,10 +1163,389 @@ test('HR and ADMIN see the Employees links in the confirmed order and labels', a
         .querySelectorAll('a')
         .filter((link) => link.dataset.id === 'assets').length,
       1,
-      `${role} sees Assets once inside Employees`
+      `${role} sees Assigned Assets once inside Employees`
     );
+    const dashboardLinks = browser.document
+      .getElementById('nav')
+      .querySelectorAll('a')
+      .filter((link) => link.dataset.id === 'dashboard');
+    assert.equal(dashboardLinks.length, 1, `${role} sees one Dashboard link`);
+    assert.equal(dashboardLinks[0].textContent, 'Dashboard');
     assert.equal(typeof browser.context.VIEWS.assets, 'function');
   }
+});
+
+test('HR and ADMIN switch between one personal dashboard and their work view', async () => {
+  const kpiKeys = [
+    'headcount', 'active', 'inactive', 'newHires', 'resigned',
+    'avgTenureYears', 'companies', 'departments', 'locations'
+  ];
+  const chartKeys = [
+    'company', 'department', 'location', 'status', 'gender', 'age',
+    'education', 'rank', 'functionType', 'tenure', 'hiringTrend'
+  ];
+  for (const role of ['HR', 'ADMIN']) {
+    const browser = createBrowser();
+    browser.loadDashboard();
+    const calls = [];
+    let resolveFilterOptions;
+    const session = {
+      role,
+      email: `${role.toLowerCase()}@example.invalid`,
+      full_name: 'Test Person',
+      employee_id: role === 'ADMIN' ? null : '00123456',
+      perms:
+        role === 'HR'
+          ? ['employee.self', 'dash.view']
+          : ['employee.self', 'admin.manage']
+    };
+    browser.context.fetch = async (url) => {
+      const method = decodeURIComponent(new URL(url).pathname.split('/').pop());
+      calls.push(method);
+      if (role === 'HR' && method === 'getFilterOptions')
+        return new Promise((resolve) => {
+          resolveFilterOptions = resolve;
+        });
+      const result =
+        method === 'getSession'
+          ? session
+          : method === 'getMyEmployeeProfile'
+            ? {
+                employee: {
+                  name: 'Person, Test', first_name: 'Test', last_name: 'Person',
+                  emp_no: '00123456', personal_email: 'test@example.invalid',
+                  status: 'Regular'
+                },
+                fields: [],
+                directManager: ''
+              }
+            : method === 'getMyDailyAttendance'
+              ? { times: {}, status: 'Present' }
+              : method === 'getMyLeaveBalances'
+                ? { balances: {} }
+                : method === 'getMyReturnableAssets'
+                  ? []
+                  : method === 'getFilterOptions'
+                    ? {
+                        company: [], department: [], location: [], status: [],
+                        rank: [], function_type: []
+                      }
+                    : method === 'getDashboard'
+                      ? {
+                          kpis: Object.fromEntries(kpiKeys.map((key) => [key, 0])),
+                          charts: Object.fromEntries(chartKeys.map((key) => [key, []])),
+                          observations: [], asOf: '2026-12-07', from: '2026-01-01',
+                          quality: { overallPct: null, lowestFields: [] }
+                        }
+                      : method === 'getHrPerformance'
+                        ? {
+                            from: '2026-12-01', to: '2026-12-07', accounts: [],
+                            summary: {
+                              forms: 0, incidentsReviewed: 0, totalBacklog: 0,
+                              waiting: 0, unassignedBacklog: 0, medianMs: null
+                            },
+                            comparison: [], tasks: [], incidentAssignments: [], trend: []
+                          }
+                        : {};
+      return { ok: true, json: async () => result };
+    };
+
+    await browser.context.initializeDashboard();
+    await new Promise(setImmediate);
+    const { document } = browser;
+    const slot = document.getElementById('landing-welcome-slot');
+    const control = document.getElementById('dashboard-mode-switch');
+    assert.equal(document.querySelectorAll('.employee-welcome').length, 1);
+    assert.equal(slot.hidden, false);
+    assert.equal(document.getElementById('view-employee-dashboard').hidden, false);
+    assert.equal(control.textContent, role === 'HR' ? 'Switch to HR Overview' : 'Switch to Admin View');
+    assert.equal(control.getAttribute('aria-checked'), 'false');
+    if (role === 'ADMIN')
+      assert.equal(calls.some((method) => method.startsWith('getMy')), false);
+
+    const greeting = document.getElementById('employee-greeting').textContent;
+    await control.click();
+    await new Promise(setImmediate);
+    if (role === 'HR') {
+      assert.equal(document.getElementById('view-dashboard').hidden, true);
+      assert.equal(document.getElementById('view-employee-dashboard').hidden, false);
+      resolveFilterOptions({
+        ok: true,
+        json: async () => ({
+          company: [], department: [], location: [], status: [], rank: [],
+          function_type: []
+        })
+      });
+      await new Promise(setImmediate);
+    }
+    assert.equal(control.textContent, 'Switch to My Dashboard');
+    assert.equal(control.getAttribute('aria-checked'), 'true');
+    assert.equal(document.getElementById('employee-greeting').textContent, greeting);
+    assert.equal(
+      document.getElementById(role === 'HR' ? 'view-dashboard' : 'view-hr-performance').hidden,
+      false
+    );
+    browser.evaluate("go(['other-page', 'Other Page'])");
+    assert.equal(slot.hidden, true);
+    browser.evaluate("go(['dashboard', 'Dashboard', 'employee.self'])");
+    await new Promise(setImmediate);
+    assert.equal(
+      document.getElementById(role === 'HR' ? 'view-dashboard' : 'view-hr-performance').hidden,
+      false
+    );
+    assert.equal(control.textContent, 'Switch to My Dashboard');
+
+    await control.click();
+    await new Promise(setImmediate);
+    assert.equal(document.getElementById('view-employee-dashboard').hidden, false);
+    assert.equal(control.getAttribute('aria-checked'), 'false');
+    assert.equal(document.getElementById('employee-greeting').textContent, greeting);
+  }
+});
+
+test('setup ADMIN gets an empty personal view and the work-view switch without self-data calls', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const calls = [];
+  browser.context.fetch = async (url) => {
+    const method = decodeURIComponent(new URL(url).pathname.split('/').pop());
+    calls.push(method);
+    return {
+      ok: true,
+      json: async () =>
+        method === 'getSession'
+          ? {
+              role: 'ADMIN', email: 'setup@example.invalid',
+              full_name: 'Setup Admin', employee_id: null,
+              perms: ['employee.self', 'admin.manage']
+            }
+          : {}
+    };
+  };
+  await browser.context.initializeDashboard();
+  const { document } = browser;
+  assert.equal(document.getElementById('view-employee-dashboard').hidden, false);
+  assert.equal(document.getElementById('employee-greeting').textContent, 'Hello, Setup!');
+  assert.equal(document.getElementById('dashboard-mode-switch').textContent, 'Switch to Admin View');
+  assert.equal(document.getElementById('employee-attendance-date').disabled, true);
+  assert.equal(document.getElementById('employee-profile-visibility').disabled, true);
+  assert.equal(document.getElementById('employee-profile-expanded').hidden, true);
+  assert.equal(document.getElementById('employee-leave-balances').textContent, '');
+  assert.equal(calls.some((method) => method.startsWith('getMy')), false);
+});
+
+test('late HR and ADMIN work-view responses are ignored after returning to personal mode', async () => {
+  const kpiKeys = [
+    'headcount', 'active', 'inactive', 'newHires', 'resigned',
+    'avgTenureYears', 'companies', 'departments', 'locations'
+  ];
+  const chartKeys = [
+    'company', 'department', 'location', 'status', 'gender', 'age',
+    'education', 'rank', 'functionType', 'tenure', 'hiringTrend'
+  ];
+  for (const role of ['HR', 'ADMIN']) {
+    const browser = createBrowser();
+    browser.loadDashboard();
+    let resolveWork;
+    browser.context.fetch = async (url) => {
+      const method = decodeURIComponent(new URL(url).pathname.split('/').pop());
+      if (method === (role === 'HR' ? 'getDashboard' : 'getHrPerformance'))
+        return new Promise((resolve) => {
+          resolveWork = resolve;
+        });
+      const result =
+        method === 'getSession'
+          ? {
+              role, email: `${role.toLowerCase()}@example.invalid`,
+              full_name: 'Test Person', employee_id: role === 'HR' ? '00123456' : null,
+              perms: role === 'HR' ? ['employee.self', 'dash.view'] : ['employee.self', 'admin.manage']
+            }
+          : method === 'getMyEmployeeProfile'
+            ? { employee: { first_name: 'Test', last_name: 'Person' }, fields: [], directManager: '' }
+            : method === 'getMyDailyAttendance'
+              ? { times: {} }
+              : method === 'getMyLeaveBalances'
+                ? { balances: {} }
+                : method === 'getMyReturnableAssets'
+                  ? []
+                  : method === 'getFilterOptions'
+                    ? { company: [], department: [], location: [], status: [], rank: [], function_type: [] }
+                    : {};
+      return { ok: true, json: async () => result };
+    };
+    await browser.context.initializeDashboard();
+    await new Promise(setImmediate);
+    const control = browser.document.getElementById('dashboard-mode-switch');
+    await control.click();
+    await new Promise(setImmediate);
+    assert.equal(typeof resolveWork, 'function', `${role} work request started`);
+    const target = browser.document.getElementById(
+      role === 'HR' ? 'k_headcount' : 'performance-kpis'
+    );
+    const before = role === 'HR' ? target.textContent : target.childElementCount;
+    await control.click();
+    resolveWork({
+      ok: true,
+      json: async () =>
+        role === 'HR'
+          ? {
+              kpis: Object.fromEntries(kpiKeys.map((key) => [key, 1])),
+              charts: Object.fromEntries(chartKeys.map((key) => [key, []])),
+              observations: [], asOf: '2026-12-07', from: '2026-01-01',
+              quality: { overallPct: null, lowestFields: [] }
+            }
+          : {
+              from: '2026-12-01', to: '2026-12-07', accounts: [],
+              summary: {
+                forms: 1, incidentsReviewed: 0, totalBacklog: 0,
+                waiting: 0, unassignedBacklog: 0, medianMs: null
+              },
+              comparison: [], tasks: [], incidentAssignments: [], trend: []
+            }
+    });
+    await new Promise(setImmediate);
+    assert.equal(
+      role === 'HR' ? target.textContent : target.childElementCount,
+      before,
+      `${role} hidden work view was not repainted`
+    );
+  }
+});
+
+test('employee profile eye masks rendered values and restores canonical fields without a request', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { email: 'employee@example.com', role: 'USER', employee_id: '00123456', perms: ['employee.self', 'forms.self'] }; document.getElementById('view-employee-dashboard').hidden = false"
+  );
+  let calls = 0;
+  browser.context.fetch = async (url) => {
+    calls++;
+    const method = decodeURIComponent(new URL(url).pathname.split('/').pop());
+    const result =
+      method === 'getMyEmployeeProfile'
+        ? {
+            employee: {
+              name: 'Person, Test', first_name: 'Test', last_name: 'Person',
+              emp_no: '00123456', personal_email: 'test@example.invalid',
+              contact_no: '555-1234', birthday: '1990-01-02', status: 'Regular',
+              siblings: JSON.stringify([{ name: 'Private Relative', address: 'Private Address', contact: '555-9999', occupation: 'Private Job' }]),
+              children: JSON.stringify([{ name: 'Private Child', address: 'Child Address', age: '10', contact: '555-8888' }]),
+              orgs: JSON.stringify([{ org: 'Private Organization', position: 'Member', year: '2020' }]),
+              long_text: 'A private multiline field that must stay hidden in the expanded profile.'
+            },
+            fields: [
+              { key: 'first_name', label: 'First Name', type: 'text' },
+              { key: 'siblings', label: 'Siblings', type: 'json' },
+              { key: 'children', label: 'Children', type: 'json' },
+              { key: 'orgs', label: 'Organizations', type: 'json' },
+              { key: 'long_text', label: 'Long Text', type: 'text' }
+            ],
+            directManager: ''
+          }
+        : method === 'getMyDailyAttendance'
+          ? { times: {} }
+          : method === 'getMyLeaveBalances'
+            ? { balances: {} }
+            : [];
+    return { ok: true, json: async () => result };
+  };
+  await browser.context.VIEWS['employee-dashboard']();
+  const { document } = browser;
+  const eye = document.getElementById('employee-profile-visibility');
+  assert.equal(Boolean(eye.querySelector('.profile-eye-off-icon')), false);
+  const eyeShape = eye.querySelector('.profile-eye-icon').querySelector('path');
+  const maskedModeIcon = eyeShape.getAttribute('d');
+  const summaryValues = () =>
+    Array.from(document.getElementById('employee-profile-summary').querySelectorAll('dd'), (value) => value.textContent);
+  assert.deepEqual(summaryValues(), ['***', '***', '***', '***', '***', '***']);
+  assert.deepEqual(
+    Array.from(document.getElementById('employee-profile-summary').querySelectorAll('dt'), (label) => label.textContent),
+    ['Name', 'EmployeeID', 'Primary Email', 'Mobile Number', 'Birthday', 'Employment Status']
+  );
+  assert.equal(eye.getAttribute('aria-pressed'), 'false');
+
+  const expanded = document.getElementById('employee-profile-expanded');
+  expanded.open = true;
+  await expanded.trigger('toggle');
+  const renderedDetails = document.getElementById('employee-profile-details');
+  assert.deepEqual(Array.from(renderedDetails.querySelectorAll('input'), (field) => field.value), ['***']);
+  assert.deepEqual(Array.from(renderedDetails.querySelectorAll('textarea'), (field) => field.value), ['***']);
+  assert.deepEqual(
+    Array.from(renderedDetails.querySelectorAll('td'), (cell) => cell.textContent),
+    Array(11).fill('***')
+  );
+  assert.deepEqual(
+    Array.from(renderedDetails.querySelectorAll('.report-detail-rows'), (rows) =>
+      rows.querySelector('h3').textContent
+    ),
+    ['No. Of Siblings: ***', 'No. Of Children: ***', 'No. Of Memberships: ***']
+  );
+
+  await eye.click();
+  assert.equal(eye.getAttribute('aria-pressed'), 'true');
+  assert.equal(eye.getAttribute('aria-label'), 'Hide profile information');
+  assert.notEqual(eyeShape.getAttribute('d'), maskedModeIcon);
+  const revealedModeIcon = eyeShape.getAttribute('d');
+  assert.deepEqual(summaryValues(), [
+    'Person, Test', '00123456', 'test@example.invalid', '555-1234', '01/02/1990', 'Regular'
+  ]);
+  assert.deepEqual(Array.from(renderedDetails.querySelectorAll('input'), (field) => field.value), ['Test']);
+  assert.deepEqual(Array.from(renderedDetails.querySelectorAll('textarea'), (field) => field.value), ['A private multiline field that must stay hidden in the expanded profile.']);
+  assert.deepEqual(
+    Array.from(renderedDetails.querySelectorAll('td'), (cell) => cell.textContent),
+    [
+      'Private Relative', 'Private Address', '555-9999', 'Private Job',
+      'Private Child', 'Child Address', '10', '555-8888',
+      'Private Organization', 'Member', '2020'
+    ]
+  );
+
+  expanded.open = false;
+  await expanded.trigger('toggle');
+  expanded.open = true;
+  await expanded.trigger('toggle');
+  assert.deepEqual(
+    Array.from(renderedDetails.querySelectorAll('td'), (cell) => cell.textContent),
+    [
+      'Private Relative', 'Private Address', '555-9999', 'Private Job',
+      'Private Child', 'Child Address', '10', '555-8888',
+      'Private Organization', 'Member', '2020'
+    ]
+  );
+
+  const requestCount = calls;
+  await eye.click();
+  assert.equal(eye.getAttribute('aria-pressed'), 'false');
+  assert.equal(eye.getAttribute('aria-label'), 'Show profile information');
+  assert.equal(eyeShape.getAttribute('d'), maskedModeIcon);
+  assert.deepEqual(summaryValues(), ['***', '***', '***', '***', '***', '***']);
+  assert.deepEqual(Array.from(renderedDetails.querySelectorAll('input'), (field) => field.value), ['***']);
+  assert.deepEqual(Array.from(renderedDetails.querySelectorAll('textarea'), (field) => field.value), ['***']);
+  assert.deepEqual(
+    Array.from(renderedDetails.querySelectorAll('td'), (cell) => cell.textContent),
+    Array(11).fill('***')
+  );
+  assert.deepEqual(
+    Array.from(renderedDetails.querySelectorAll('.report-detail-rows'), (rows) =>
+      rows.querySelector('h3').textContent
+    ),
+    ['No. Of Siblings: ***', 'No. Of Children: ***', 'No. Of Memberships: ***']
+  );
+  assert.equal(expanded.open, true);
+  assert.equal(calls, requestCount);
+
+  await eye.click();
+  assert.equal(eye.getAttribute('aria-pressed'), 'true');
+  assert.equal(eyeShape.getAttribute('d'), revealedModeIcon);
+  browser.evaluate("go(['other-page', 'Other Page'])");
+  assert.equal(eye.getAttribute('aria-pressed'), 'false');
+  assert.equal(eyeShape.getAttribute('d'), maskedModeIcon);
+  assert.deepEqual(summaryValues(), ['***', '***', '***', '***', '***', '***']);
+  browser.evaluate("go(['employee-dashboard', 'Dashboard', 'employee.self'])");
+  await new Promise(setImmediate);
+  assert.equal(eye.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(summaryValues(), ['***', '***', '***', '***', '***', '***']);
 });
 
 test('Assets page has four summary columns, keyboard row activation, and approved form viewing', async () => {

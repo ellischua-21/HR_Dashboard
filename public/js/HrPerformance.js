@@ -337,7 +337,12 @@
       state: byId('state').value,
       interval: byId('interval').value
     });
-    if (ticket !== version || owner !== session?.email) return;
+    if (
+      ticket !== version ||
+      owner !== session?.email ||
+      $('view-hr-performance').hidden
+    )
+      return;
     data = result;
     filtersDirty = false;
     byId('from').value = data.from;
