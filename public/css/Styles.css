@@ -1623,6 +1623,17 @@ form#changelog-publish-form > textarea {
   display: block;
   width: 100%;
 }
+.changelog-role-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.changelog-role-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
 .fgrid label {
   position: relative;
 }

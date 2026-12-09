@@ -84,10 +84,15 @@ document.getElementById('changelog-publish-form').onsubmit = guard(
   async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const roles = Array.from(
+      $('changelog-audience').querySelectorAll('input'),
+      (input) => (input.checked ? input.value : null)
+    ).filter(Boolean);
+    if (!roles.length) throw new Error('Select at least one audience role.');
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
-      await api('publishChangelogEntry', $('changelog-message').value);
+      await api('publishChangelogEntry', $('changelog-message').value, roles);
       form.reset();
       AppFeedback.success('Published successfully.');
     } finally {

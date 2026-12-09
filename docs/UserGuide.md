@@ -126,10 +126,12 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 - Numbers beside form reviews or incident pages indicate pending requests or active cases. Reading an Inbox message does not resolve those requests.
 - A small **yellow dot** on a closed Forms or Incident Management group means a
   page inside has a notification badge.
-- **Version Changelog** shows all published updates, newest first. Its number and
+- **Version Changelog** shows updates for your current account role, newest first. Its number and
   update popup clear when you acknowledge the popup or open the page. ADMIN
-  publishes a new dated entry from **Reports → Update Changelog**; published
-  entries stay in the history.
+  publishes a new dated entry from **Reports → Update Changelog**. Select the
+  roles that should see it before publishing; at least one role is required.
+  All roles start checked. Only selected roles see the entry, popup, and badge.
+  Previously published entries remain available to all roles.
 - Use the **↑** button to return to the top of a long page.
 
 ## 4. Submit and review forms

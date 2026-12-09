@@ -1064,10 +1064,19 @@ async function initializeDatabase() {
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     message TEXT NOT NULL,
     created_by VARCHAR(191) NOT NULL,
+    audience_roles VARCHAR(64) NOT NULL DEFAULT 'USER,OFFICER,HEAD,HR,ADMIN',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_changelog_created (created_at, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+  const [changelogAudienceColumn] = await pool.query(
+    "SHOW COLUMNS FROM changelog_entries LIKE 'audience_roles'"
+  );
+  if (!changelogAudienceColumn.length)
+    await pool.query(
+      "ALTER TABLE changelog_entries ADD COLUMN audience_roles VARCHAR(64) NOT NULL DEFAULT 'USER,OFFICER,HEAD,HR,ADMIN' AFTER created_by"
+    );
 
   await pool.query(`CREATE TABLE IF NOT EXISTS changelog_views (
     entry_id BIGINT UNSIGNED NOT NULL,

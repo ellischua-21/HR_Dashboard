@@ -5,6 +5,7 @@ node_modules/
 !tests/Assets.test.js
 !tests/AccountLoginMigration.test.js
 !tests/AnnouncementAudience.test.js
+!tests/Changelog.test.js
 !tests/CanonicalEmployeeIdMigration.test.js
 !tests/ImportLoginIntegrity.test.js
 /docs/**

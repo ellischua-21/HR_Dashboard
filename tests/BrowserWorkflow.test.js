@@ -1652,7 +1652,7 @@ test('approving or rejecting an account request immediately refreshes the Inbox 
   }
 });
 
-test('changelog publishing preserves a failed draft and allows a successful retry', async () => {
+test('changelog publishing sends selected roles, preserves a failed draft, and allows a successful retry', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
   browser.evaluate(
@@ -1660,6 +1660,25 @@ test('changelog publishing preserves a failed draft and allows a successful retr
   );
   const form = browser.document.getElementById('changelog-publish-form');
   const message = browser.document.getElementById('changelog-message');
+  const roleInputs = browser.document
+    .getElementById('changelog-audience')
+    .querySelectorAll('input');
+  assert.deepEqual(
+    roleInputs.map((input) => input.getAttribute('value')),
+    ['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN']
+  );
+  assert.equal(
+    (
+      require('node:fs')
+        .readFileSync('public/views/Reports.html', 'utf8')
+        .match(/name="changelog-role"\s+value="\w+"\s+checked/g) || []
+    ).length,
+    5
+  );
+  roleInputs.forEach((input) => {
+    input.value = input.getAttribute('value');
+    input.checked = ['HEAD', 'HR'].includes(input.value);
+  });
   const submit = form.querySelector('[type="submit"]');
   const draft = 'First update\nSecond update';
   message.value = draft;
@@ -1674,7 +1693,7 @@ test('changelog publishing preserves a failed draft and allows a successful retr
     let completeRequest;
     browser.context.fetch = async (url, options) => {
       assert.ok(url.endsWith('/publishChangelogEntry'));
-      assert.deepEqual(JSON.parse(options.body).args, [draft]);
+      assert.deepEqual(JSON.parse(options.body).args, [draft, ['HEAD', 'HR']]);
       return new Promise((resolve) => {
         completeRequest = () =>
           resolve({
@@ -1694,8 +1713,33 @@ test('changelog publishing preserves a failed draft and allows a successful retr
     assert.equal(submit.disabled, false);
     assert.equal(message.value, ok ? '' : draft);
     assert.equal(resets, ok ? 1 : 0);
+    if (!ok)
+      assert.deepEqual(
+        roleInputs.filter((input) => input.checked).map((input) => input.value),
+        ['HEAD', 'HR']
+      );
   }
   assert.ok(errors.includes('Please try again.'));
+});
+
+test('changelog publishing rejects an empty audience without sending or clearing the draft', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'ADMIN', email: 'admin@example.invalid', perms: ['changelog.manage'] }"
+  );
+  const form = browser.document.getElementById('changelog-publish-form');
+  const message = browser.document.getElementById('changelog-message');
+  message.value = 'Keep this draft';
+  const errors = [];
+  browser.context.AppErrors.show = (text) => errors.push(text);
+  browser.context.fetch = async () =>
+    assert.fail('Empty audience must not be published');
+  form.reset = () => assert.fail('Invalid draft must not be reset');
+  await form.onsubmit({ currentTarget: form, preventDefault() {} });
+  assert.equal(message.value, 'Keep this draft');
+  assert.ok(errors.includes('Select at least one audience role.'));
+  assert.equal(form.querySelector('[type="submit"]').disabled, false);
 });
 
 test('Version Changelog renders entry text safely and reads only the displayed page', async () => {

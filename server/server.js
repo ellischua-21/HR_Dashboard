@@ -169,7 +169,8 @@ const methods = {
   listUnseenAnnouncements: (req) => announcements.listUnseenAnnouncements(req),
   markAnnouncementsSeen: (req, ids) =>
     announcements.markAnnouncementsSeen(req, ids),
-  publishChangelogEntry: (req, message) => changelog.publish(req, message),
+  publishChangelogEntry: (req, message, roles) =>
+    changelog.publish(req, message, roles),
   listChangelogEntries: (req, cursor) => changelog.listEntries(req, cursor),
   listUnseenChangelogEntries: (req) => changelog.listUnseen(req),
   getChangelogUnreadCount: (req) => changelog.unreadCount(req),
