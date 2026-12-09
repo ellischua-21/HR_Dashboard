@@ -39,6 +39,7 @@ for (const [id, path] of [
       ['accounts-fragment', 'views/Accounts.html'],
       ['account-settings-fragment', 'views/AccountSettings.html'],
       ['user-dashboard-fragment', 'views/UserDashboard.html'],
+      ['changelog-fragment', 'views/Changelog.html'],
       [
         'incident-management-fragment',
         'views/incident-management/IncidentManagement.html'
@@ -80,6 +81,7 @@ for (const [id, path] of [
       'js/LeaveAllowance.js',
       'js/EmployeeDashboard.js',
       'js/Reports.js',
+      'js/Changelog.js',
       'js/Accounts.js',
       'js/incident-management/Assignments.js',
       'js/UserDashboard.js',

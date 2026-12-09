@@ -46,8 +46,7 @@ async function assertAccountLoginSchemaReady(db = pool) {
   const unique = new Set(
     [...groupedIndexes.values()]
       .filter(
-        (columns) =>
-          columns.length === 1 && Number(columns[0].NON_UNIQUE) === 0
+        (columns) => columns.length === 1 && Number(columns[0].NON_UNIQUE) === 0
       )
       .map((columns) => `${columns[0].TABLE_NAME}.${columns[0].COLUMN_NAME}`)
   );
@@ -1059,6 +1058,23 @@ async function initializeDatabase() {
     viewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (announcement_id, user_email),
     KEY idx_announcement_view_user (user_email, viewed_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS changelog_entries (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    message TEXT NOT NULL,
+    created_by VARCHAR(191) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_changelog_created (created_at, id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS changelog_views (
+    entry_id BIGINT UNSIGNED NOT NULL,
+    user_email VARCHAR(191) NOT NULL,
+    viewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (entry_id, user_email),
+    KEY idx_changelog_view_user (user_email, viewed_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
   await pool.query(`CREATE TABLE IF NOT EXISTS inbox_views (

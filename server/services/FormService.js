@@ -560,13 +560,20 @@ async function listMyForms(req) {
   const [rows] = await pool.execute(
     `SELECT f.id, f.control_no, f.template_key, f.form_data, f.status, f.review_stage,
             f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature,
+            COALESCE(NULLIF(applicant_employee.name, ''), NULLIF(applicant.full_name, ''), '') AS applicant_name,
             f.submitted_at, f.reviewed_by, f.reviewed_at, f.review_notes, f.head_reviewer_email, f.secondary_head_reviewer_email,
             EXISTS (SELECT 1 FROM hr_tasks task WHERE task.resource_type = 'FORM' AND task.resource_id = f.id AND task.phase = IF(f.review_stage = 'HEAD' AND (f.template_key NOT IN ('nexus-accountability', 'nexus-returns') OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR') AND task.owner_email IS NOT NULL) AS task_taken,
-            COALESCE(NULLIF(reviewer.full_name, ''), 'HR/Admin') AS reviewed_by_name,
+            COALESCE(NULLIF(reviewer_employee.name, ''), NULLIF(reviewer.full_name, ''), '') AS reviewed_by_name,
+            COALESCE(NULLIF(head_signer_employee.name, ''), NULLIF(head_signer.full_name, ''), '') AS head_signed_by_name,
             reviewer.role AS reviewed_by_role,
             CASE WHEN f.status = 'PENDING' THEN DATEDIFF(CURRENT_DATE(), DATE(f.submitted_at)) ELSE NULL END AS days_pending
      FROM user_forms f
+     LEFT JOIN user_roles applicant ON applicant.email = f.user_email
+     LEFT JOIN employees applicant_employee ON applicant_employee.record_id = applicant.employee_record_id
      LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by
+     LEFT JOIN employees reviewer_employee ON reviewer_employee.record_id = reviewer.employee_record_id
+     LEFT JOIN user_roles head_signer ON head_signer.email = f.head_signed_by
+     LEFT JOIN employees head_signer_employee ON head_signer_employee.record_id = head_signer.employee_record_id
      WHERE f.user_email = ? ORDER BY f.submitted_at DESC, f.id DESC`,
     [user.email]
   );
@@ -1181,15 +1188,21 @@ async function listFormsForReview(req, scope = 'HR', filters = {}) {
     reviewScope
   );
   const [rows] = await pool.execute(
-    `SELECT f.id, f.control_no, f.user_email, u.role AS submitter_role, u.full_name AS applicant_name,
+    `SELECT f.id, f.control_no, f.user_email, u.role AS submitter_role,
+            COALESCE(NULLIF(applicant_employee.name, ''), NULLIF(u.full_name, ''), '') AS applicant_name,
             f.template_key, f.form_data, f.status, f.review_stage, f.head_reviewer_email, f.secondary_head_reviewer_email,
             f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature, f.submitted_at,
             f.reviewed_by, f.reviewed_at, f.review_notes,
-            COALESCE(NULLIF(reviewer.full_name, ''), 'HR/Admin') AS reviewed_by_name,
+            COALESCE(NULLIF(reviewer_employee.name, ''), NULLIF(reviewer.full_name, ''), '') AS reviewed_by_name,
+            COALESCE(NULLIF(head_signer_employee.name, ''), NULLIF(head_signer.full_name, ''), '') AS head_signed_by_name,
             reviewer.role AS reviewed_by_role
      FROM user_forms f
      LEFT JOIN user_roles u ON u.email = f.user_email
+     LEFT JOIN employees applicant_employee ON applicant_employee.record_id = u.employee_record_id
      LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by
+     LEFT JOIN employees reviewer_employee ON reviewer_employee.record_id = reviewer.employee_record_id
+     LEFT JOIN user_roles head_signer ON head_signer.email = f.head_signed_by
+     LEFT JOIN employees head_signer_employee ON head_signer_employee.record_id = head_signer.employee_record_id
      WHERE ${reviewScope.whereSql}${dateClauses.length ? ' AND ' + dateClauses.join(' AND ') : ''}
      ORDER BY f.submitted_at DESC, f.id DESC`,
     [...reviewScope.whereValues, ...dateValues]
@@ -1244,10 +1257,17 @@ async function getPerformanceForm(req, formId) {
     throw httpError('Choose a valid form.', 400);
   const [[row]] = await pool.execute(
     `SELECT f.*, applicant.role AS submitter_role,
-    COALESCE(NULLIF(reviewer.full_name, ''), f.reviewed_by) AS reviewed_by_name,
+    COALESCE(NULLIF(applicant_employee.name, ''), NULLIF(applicant.full_name, ''), '') AS applicant_name,
+    COALESCE(NULLIF(reviewer_employee.name, ''), NULLIF(reviewer.full_name, ''), '') AS reviewed_by_name,
+    COALESCE(NULLIF(head_signer_employee.name, ''), NULLIF(head_signer.full_name, ''), '') AS head_signed_by_name,
     reviewer.role AS reviewed_by_role FROM user_forms f
     LEFT JOIN user_roles applicant ON applicant.email = f.user_email
-    LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by WHERE f.id = ?`,
+    LEFT JOIN employees applicant_employee ON applicant_employee.record_id = applicant.employee_record_id
+    LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by
+    LEFT JOIN employees reviewer_employee ON reviewer_employee.record_id = reviewer.employee_record_id
+    LEFT JOIN user_roles head_signer ON head_signer.email = f.head_signed_by
+    LEFT JOIN employees head_signer_employee ON head_signer_employee.record_id = head_signer.employee_record_id
+    WHERE f.id = ?`,
     [id]
   );
   if (!row) throw httpError('Form not found.', 404);

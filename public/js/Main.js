@@ -101,10 +101,12 @@ const NAV = [
   ['hr-performance', 'HR Performance', 'admin.manage'],
   ['audit', 'Audit Logs', 'audit.read'],
   ['announcements', 'Create Announcement', 'announcements.manage'],
+  ['changelog-update', 'Update Changelog', 'changelog.manage'],
   ['accounts', 'Accounts', 'admin.manage'],
   ['account-requests', 'Account Requests', 'admin.manage'],
   ['account-settings', 'Change Password', 'account.password'],
-  ['my-signature', 'My Signature', 'account.password']
+  ['my-signature', 'My Signature', 'account.password'],
+  ['changelog', 'Version Changelog', 'changelog.read']
 ];
 const USER_NAV = [
   ['employee-dashboard', 'Dashboard', 'employee.self'],
@@ -112,7 +114,8 @@ const USER_NAV = [
   ['inbox', 'Inbox', 'inbox.read'],
   ['user-forms', 'Forms', 'forms.self'],
   ['account-settings', 'Change Password', 'account.password'],
-  ['my-signature', 'My Signature', 'account.password']
+  ['my-signature', 'My Signature', 'account.password'],
+  ['changelog', 'Version Changelog', 'changelog.read']
 ];
 const FORM_NAV = [
   ['user-forms', 'Fill Out', 'forms.self'],
@@ -273,6 +276,13 @@ async function init() {
         count.hidden = true;
         count.setAttribute('aria-label', 'unseen inbox entries');
         a.appendChild(count);
+      } else if (n[0] === 'changelog') {
+        const count = document.createElement('span');
+        count.id = 'changelog-count';
+        count.className = 'nav-count';
+        count.hidden = true;
+        count.setAttribute('aria-label', 'unread changelog entries');
+        a.appendChild(count);
       } else if (n[0] === 'incident-track' || n[0] === 'incident-review') {
         const count = document.createElement('span');
         count.id = `${n[0]}-count`;
@@ -362,6 +372,7 @@ async function init() {
         'reports',
         'audit',
         'announcements',
+        'changelog-update',
         'account-settings',
         'my-signature',
         ...(session.role === 'ADMIN' ? ['accounts', 'account-requests'] : [])
@@ -381,7 +392,13 @@ async function init() {
       );
       addNavGroup(
         'Reports',
-        groupItems(['executive', 'reports', 'audit', 'announcements'])
+        groupItems([
+          'executive',
+          'reports',
+          'audit',
+          'announcements',
+          'changelog-update'
+        ])
       );
       addNavGroup(
         'Incident Management',
@@ -446,6 +463,9 @@ async function init() {
       passive: true
     });
     window.addEventListener('resize', positionNavigationNotificationDots);
+    window
+      .refreshChangelogBadge?.()
+      .catch((error) => showErr(error.message || String(error)));
     $('logoutBtn').onclick = async () => {
       window.clearSavedSignaturePads?.();
       const finishLoading = AppLoading.begin();
@@ -495,10 +515,14 @@ async function init() {
         .showPendingAnnouncements()
         .catch((error) => showErr(error.message || String(error)));
       window.setInterval(() => {
-        if (!document.hidden)
+        if (!document.hidden) {
           window
             .showPendingAnnouncements()
             .catch((error) => showErr(error.message || String(error)));
+          window
+            .refreshChangelogBadge?.()
+            .catch((error) => showErr(error.message || String(error)));
+        }
       }, 60000);
     }
     if (isFormSubmitter) {

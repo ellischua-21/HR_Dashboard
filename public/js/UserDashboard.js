@@ -194,6 +194,38 @@ function loadDialogSignature(pad, dialog) {
   signatureLoadCancels.set(pad, fillSavedSignature(pad, dialog));
 }
 
+function appendSignatureFields(container, data, metadata, template) {
+  const fields = FormStatus.signatureFields(data, metadata, template);
+  container.classList.toggle('two-signatures', fields.length === 2);
+  fields.forEach(([label, signature]) => {
+    const field = document.createElement('div');
+    field.className = 'leave-sheet-signature';
+    if (signature) {
+      const image = document.createElement('img');
+      image.src = signature;
+      image.alt = label;
+      field.appendChild(image);
+    }
+    const line = document.createElement('span');
+    const caption = document.createElement('small');
+    caption.textContent = label;
+    field.append(line, caption);
+    const signerName =
+      label === 'Employee Signature'
+        ? data.name || metadata.applicantName
+        : label === 'HR Approval'
+          ? metadata.reviewedByName
+          : metadata.headSignedByName;
+    if (signature && signerName) {
+      const name = document.createElement('small');
+      name.className = 'leave-sheet-signer-name';
+      name.textContent = signerName;
+      field.appendChild(name);
+    }
+    container.appendChild(field);
+  });
+}
+
 function buildLeaveSheet(data, metadata = {}) {
   const sheet = document.createElement('article');
   sheet.className = 'leave-sheet';
@@ -273,27 +305,7 @@ function buildLeaveSheet(data, metadata = {}) {
 
   const signatures = document.createElement('div');
   signatures.className = 'leave-sheet-signatures';
-  const signatureFields = FormStatus.signatureFields(
-    data,
-    metadata,
-    formTemplate('leave-2026')
-  );
-  signatures.classList.toggle('two-signatures', signatureFields.length === 2);
-  signatureFields.forEach(([label, signature]) => {
-    const field = document.createElement('div');
-    field.className = 'leave-sheet-signature';
-    if (signature) {
-      const image = document.createElement('img');
-      image.src = signature;
-      image.alt = label;
-      field.appendChild(image);
-    }
-    const line = document.createElement('span');
-    const caption = document.createElement('small');
-    caption.textContent = label;
-    field.append(line, caption);
-    signatures.appendChild(field);
-  });
+  appendSignatureFields(signatures, data, metadata, formTemplate('leave-2026'));
   sheet.appendChild(signatures);
 
   const hr = document.createElement('section');
@@ -313,7 +325,11 @@ function buildLeaveSheet(data, metadata = {}) {
   };
   if (data.leaveBalances) {
     Object.entries(data.leaveBalances).forEach(([type, item]) =>
-      appendFormField(balances, balanceLabels[type], item.balance ?? item.available ?? '')
+      appendFormField(
+        balances,
+        balanceLabels[type],
+        item.balance ?? item.available ?? ''
+      )
     );
   } else {
     appendFormField(balances, 'VL BALANCE', data.vlBalance ?? '');
@@ -414,6 +430,8 @@ async function showFormContents(form) {
     submitterRole: form.submitter_role || session.role,
     headSignature: form.head_signature,
     headSignedBy: form.head_signed_by,
+    headSignedByName: form.head_signed_by_name,
+    applicantName: form.applicant_name,
     reviewedBy: form.reviewed_by,
     headSignedAt: form.head_signed_at,
     hrSignature: form.hr_signature,
@@ -818,8 +836,7 @@ function createTimeRecordEditor(field, formData) {
         (item) => item.name === input.dataset.timeRecordField
       );
       return (
-        input.value.trim() &&
-        input.value !== String(column?.default ?? '')
+        input.value.trim() && input.value !== String(column?.default ?? '')
       );
     });
     deleteButton.disabled = true;
@@ -1193,9 +1210,7 @@ function readLeavePeriods() {
       dateFrom: value('dateFrom'),
       dateTo: value('dateTo'),
       days: value('days'),
-      yearAllocation: Object.keys(yearAllocation).length
-        ? yearAllocation
-        : null
+      yearAllocation: Object.keys(yearAllocation).length ? yearAllocation : null
     };
   });
 }
@@ -1482,6 +1497,8 @@ async function printSavedLeaveForm(form) {
     status: form.status,
     headSignature: form.head_signature,
     headSignedBy: form.head_signed_by,
+    headSignedByName: form.head_signed_by_name,
+    applicantName: form.applicant_name,
     reviewedBy: form.reviewed_by,
     hrSignature: form.hr_signature,
     reviewedByName: form.reviewed_by_name,
@@ -1574,27 +1591,7 @@ function buildGenericFormSheet(formData, metadata, template) {
 
   const signatures = document.createElement('div');
   signatures.className = 'leave-sheet-signatures';
-  const signatureFields = FormStatus.signatureFields(
-    formData,
-    metadata,
-    template
-  );
-  signatures.classList.toggle('two-signatures', signatureFields.length === 2);
-  signatureFields.forEach(([label, signature]) => {
-    const field = document.createElement('div');
-    field.className = 'leave-sheet-signature';
-    if (signature) {
-      const image = document.createElement('img');
-      image.src = signature;
-      image.alt = label;
-      field.appendChild(image);
-    }
-    const line = document.createElement('span');
-    const caption = document.createElement('small');
-    caption.textContent = label;
-    field.append(line, caption);
-    signatures.appendChild(field);
-  });
+  appendSignatureFields(signatures, formData, metadata, template);
   sheet.appendChild(signatures);
 
   if (metadata.status === 'REJECTED' && metadata.reviewNotes) {
@@ -1677,6 +1674,8 @@ async function printSavedForm(form) {
         status: form.status,
         headSignature: form.head_signature,
         headSignedBy: form.head_signed_by,
+        headSignedByName: form.head_signed_by_name,
+        applicantName: form.applicant_name,
         reviewedBy: form.reviewed_by,
         hrSignature: form.hr_signature,
         reviewedByName: form.reviewed_by_name,
@@ -1738,13 +1737,15 @@ function reviewRow(form) {
   );
   const actions = document.createElement('td');
   actions.className = 'form-review-actions';
+  const section = document.createElement('section');
+  section.className = 'form-review-action-section';
   const view = document.createElement('button');
   view.type = 'button';
   view.className = 'ghost';
   view.textContent = 'View';
   view.setAttribute('aria-label', `View form ${form.control_no}`);
   view.onclick = () => showFormContents(form);
-  actions.appendChild(view);
+  section.appendChild(view);
   const activeTemplate = formTemplate(form.template_key);
   const policy = FormStatus.workflowPolicy(form);
   const isHead = FormStatus.usesAssignedReviewStage(form, activeTemplate);
@@ -1761,8 +1762,8 @@ function reviewRow(form) {
   const requiresTask =
     session.role === 'HR' || (session.role === 'ADMIN' && !isHead);
   if (requiresTask && form.task)
-    actions.appendChild(
-      TaskUI.render(form.task, () => loadFormsForReview(), true)
+    section.appendChild(
+      TaskUI.render(form.task, () => loadFormsForReview(), true, true)
     );
   const awaitingReviewer =
     form.status === 'PENDING' &&
@@ -1797,7 +1798,7 @@ function reviewRow(form) {
         }
         openHrSignature(form);
       };
-      actions.appendChild(button);
+      section.appendChild(button);
     });
   } else if (
     form.status === 'PENDING' &&
@@ -1805,7 +1806,7 @@ function reviewRow(form) {
     FormStatus.isAssignedReviewer(form, session.email) &&
     ['OFFICER', 'HEAD', 'ADMIN'].includes(session.role)
   ) {
-    actions.appendChild(
+    section.appendChild(
       document.createTextNode(
         `Signed and forwarded to HR/Admin · ${form.head_signed_by || ''} ${userDate(form.head_signed_at)}`
       )
@@ -1821,8 +1822,9 @@ function reviewRow(form) {
     reviewDetails.textContent = [reviewerAction, userDate(form.reviewed_at)]
       .filter(Boolean)
       .join(' · ');
-    actions.appendChild(reviewDetails);
+    section.appendChild(reviewDetails);
   }
+  actions.appendChild(section);
   row.appendChild(actions);
   return row;
 }
@@ -1957,14 +1959,7 @@ async function rejectSelectedForm(event) {
   const submit = $('form-rejection-form').querySelector('[type="submit"]');
   submit.disabled = true;
   try {
-    await api(
-      'reviewUserForm',
-      formToReject.id,
-      'REJECTED',
-      reason,
-      '',
-      null
-    );
+    await api('reviewUserForm', formToReject.id, 'REJECTED', reason, '', null);
     $('form-rejection-dialog').close();
     formToReject = null;
     await loadFormsForReview();
@@ -2201,6 +2196,7 @@ window.cancelAccountabilityTagChecks = () =>
     .forEach((editor) => editor.cancelAssetTagCheck?.());
 
 let pendingAnnouncements = [];
+let pendingChangelogEntries = [];
 let pendingIncidentNotifications = [];
 let dailyNteReminders = [];
 
@@ -2222,19 +2218,27 @@ async function showPendingAnnouncements() {
 }
 async function loadPendingAnnouncementsPopup() {
   const owner = session.email;
-  const [announcements, notifications, reminders] = await Promise.all([
-    session.perms.includes('announcements.read')
-      ? api('listUnseenAnnouncements')
-      : Promise.resolve([]),
-    api('listPendingIncidentNotifications'),
-    api('listDailyNteReminders')
-  ]);
+  const [announcements, changelogEntries, notifications, reminders] =
+    await Promise.all([
+      session.perms.includes('announcements.read')
+        ? api('listUnseenAnnouncements')
+        : Promise.resolve([]),
+      session.perms.includes('changelog.read')
+        ? api('listUnseenChangelogEntries')
+        : Promise.resolve([]),
+      api('listPendingIncidentNotifications'),
+      api('listDailyNteReminders')
+    ]);
   if (owner !== session?.email) return;
   pendingAnnouncements = announcements;
+  pendingChangelogEntries = changelogEntries;
   pendingIncidentNotifications = notifications;
   dailyNteReminders = reminders;
+  await window.refreshChangelogBadge?.();
+  if (owner !== session?.email) return;
   if (
     !pendingAnnouncements.length &&
+    !pendingChangelogEntries.length &&
     !pendingIncidentNotifications.length &&
     !dailyNteReminders.length
   )
@@ -2252,6 +2256,20 @@ async function loadPendingAnnouncementsPopup() {
     const details = document.createElement('p');
     details.className = 'note';
     details.textContent = `From ${announcement.created_by_name} · ${userDate(announcement.created_at)}`;
+    card.append(title, message, details);
+    list.appendChild(card);
+  });
+  pendingChangelogEntries.forEach((entry) => {
+    const card = document.createElement('article');
+    card.className = 'announcement-card';
+    const title = document.createElement('h3');
+    title.textContent = 'Version Changelog';
+    const message = document.createElement('p');
+    message.className = 'announcement-message changelog-message';
+    message.textContent = entry.message;
+    const details = document.createElement('p');
+    details.className = 'note';
+    details.textContent = `Published ${DateUtils.formatDateTime(entry.created_at)}`;
     card.append(title, message, details);
     list.appendChild(card);
   });
@@ -2326,29 +2344,44 @@ async function loadPendingAnnouncementsPopup() {
     'Notifications';
   $('staff-announcements-acknowledge').textContent = pendingAnnouncements.length
     ? 'Acknowledge announcements'
-    : 'Close';
+    : pendingChangelogEntries.length
+      ? 'Acknowledge updates'
+      : 'Close';
   $('staff-announcements-dialog').dataset.outsideDismiss =
-    pendingAnnouncements.length ? 'never' : '';
+    pendingAnnouncements.length || pendingChangelogEntries.length
+      ? 'never'
+      : '';
   $('staff-announcements-dialog').showModal();
 }
 
 async function acknowledgePendingAnnouncements() {
   const button = $('staff-announcements-acknowledge');
+  const owner = session?.email;
   button.disabled = true;
   try {
+    if (owner !== session?.email) return;
     if (pendingAnnouncements.length)
       await api(
         'markAnnouncementsSeen',
         pendingAnnouncements.map((announcement) => announcement.id)
+      );
+    if (owner !== session?.email) return;
+    if (pendingChangelogEntries.length)
+      await api(
+        'markChangelogEntriesRead',
+        pendingChangelogEntries.map((entry) => entry.id)
       );
     await Promise.all(
       pendingIncidentNotifications.map((notification) =>
         api('markIncidentNotificationSeen', notification.id)
       )
     );
+    if (owner !== session?.email) return;
     pendingAnnouncements = [];
+    pendingChangelogEntries = [];
     pendingIncidentNotifications = [];
     $('staff-announcements-dialog').close();
+    await window.refreshChangelogBadge?.();
   } catch (error) {
     showErr(error.message || String(error));
   } finally {

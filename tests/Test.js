@@ -135,6 +135,34 @@ test('review lists and summaries share role-specific visibility and pending scop
   assert.deepEqual(hrHeadScope.pendingValues, hrHeadScope.whereValues);
 });
 
+test('Admin review lists, totals, and Inbox exclude employees no longer reporting to that Admin', () => {
+  const admin = {
+    role: 'ADMIN',
+    email: 'admin@example.com',
+    perms: ['forms.view']
+  };
+  for (const stage of ['ALL', 'HEAD', 'HR']) {
+    const scope = buildReviewScope(admin, stage);
+    for (const [sql, values] of [
+      [scope.whereSql, scope.whereValues],
+      [scope.pendingSql, scope.pendingValues]
+    ]) {
+      assert.match(sql, /reporting_account\.email = f\.user_email/);
+      assert.match(sql, /reporting_account\.assigned_head_email/);
+      assert.match(sql, /reporting_account\.secondary_head_email/);
+      assert.match(sql, /f\.user_email <> \?/);
+      assert.equal((sql.match(/\?/g) || []).length, values.length);
+      assert.ok(values.every((value) => value === admin.email));
+    }
+  }
+
+  const hrScope = buildReviewScope(
+    { role: 'HR', email: 'hr@example.com', perms: ['forms.review'] },
+    'HR'
+  );
+  assert.doesNotMatch(hrScope.whereSql, /reporting_account/);
+});
+
 test('changing Head HR reassigns pending HR forms or blocks removing the reviewer', async () => {
   const calls = [];
   const connection = {
@@ -267,6 +295,7 @@ test('requested account roles map to the intended permission profiles', () => {
     'employee.self',
     'forms.self',
     'announcements.read',
+    'changelog.read',
     'inbox.read',
     'account.password'
   ]);
@@ -275,6 +304,7 @@ test('requested account roles map to the intended permission profiles', () => {
     'forms.self',
     'forms.review',
     'announcements.read',
+    'changelog.read',
     'inbox.read',
     'account.password'
   ]);
@@ -298,8 +328,11 @@ test('requested account roles map to the intended permission profiles', () => {
   assert.equal(ACCOUNT_ROLE_MAP.ADMIN, 'ADMIN');
   assert.ok(ROLE_PERMS.ADMIN.includes('admin.manage'));
   assert.ok(ROLE_PERMS.ADMIN.includes('announcements.manage'));
+  assert.ok(ROLE_PERMS.ADMIN.includes('changelog.manage'));
+  assert.ok(ROLE_PERMS.ADMIN.includes('changelog.read'));
   assert.ok(ROLE_PERMS.ADMIN.includes('inbox.read'));
   assert.ok(ROLE_PERMS.HR.includes('announcements.manage'));
+  assert.ok(ROLE_PERMS.HR.includes('changelog.read'));
   assert.ok(ROLE_PERMS.HR.includes('inbox.read'));
   assert.ok(!ROLE_PERMS.HR.includes('admin.manage'));
   assert.ok(ROLE_PERMS.HEAD.includes('forms.review'));

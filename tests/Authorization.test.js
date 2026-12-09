@@ -15,6 +15,7 @@ const accounts = require('../server/services/AccountService');
 const { getAuditLogs } = require('../server/services/AuditService');
 const { getFormOptions } = require('../server/services/EmployeeService');
 const announcements = require('../server/services/AnnouncementService');
+const changelog = require('../server/services/ChangelogService');
 const performance = require('../server/services/PerformanceService');
 const tasks = require('../server/services/TaskService');
 const configuration = require('../server/services/incident-management/WorkflowConfiguration');
@@ -31,6 +32,7 @@ const privileged = [
   'emp.archive',
   'report.run',
   'announcements.manage',
+  'changelog.manage',
   'forms.review',
   'forms.view',
   'incidents.coc.manage'
@@ -66,7 +68,10 @@ for (const role of ['USER', 'OFFICER', 'HEAD']) {
   test(`${role} cannot gain privileged permissions from residual extras`, async (t) => {
     const { req } = fixture(t, role);
     const user = await getCurrentUser(req);
-    const permitted = role === 'USER' ? [] : ['forms.review'];
+    const permitted = [
+      'changelog.read',
+      ...(role === 'USER' ? [] : ['forms.review'])
+    ];
     for (const permission of privileged) {
       assert.equal(
         user.perms.includes(permission),
@@ -80,6 +85,7 @@ for (const role of ['USER', 'OFFICER', 'HEAD']) {
       'employee.self',
       'forms.self',
       'announcements.read',
+      'changelog.read',
       'inbox.read',
       'account.password'
     ])
@@ -109,6 +115,7 @@ for (const role of ['USER', 'OFFICER', 'HEAD']) {
       () => assets.listEmployeeAssets(req),
       () => assets.getEmployeeAssets(req, 'EMP-000001'),
       () => announcements.createAnnouncement(req, 'Title', 'Message'),
+      () => changelog.publish(req, 'Update'),
       () => announcements.listAnnouncementsForManagement(req),
       () => performance.getDashboard(req),
       () => tasks.assignees(req, 'FORM', 1),
@@ -150,6 +157,7 @@ for (const role of ['HR', 'ADMIN']) {
       'report.run',
       'announcements.manage',
       'announcements.read',
+      'changelog.read',
       'inbox.read',
       'account.password'
     ];
@@ -162,12 +170,20 @@ for (const role of ['HR', 'ADMIN']) {
             'forms.review',
             'incidents.coc.manage'
           ]
-        : [...common, 'admin.manage', 'audit.read', 'exec.view', 'forms.view', 'forms.self'];
+        : [
+            ...common,
+            'admin.manage',
+            'audit.read',
+            'exec.view',
+            'forms.view',
+            'forms.self',
+            'changelog.manage'
+          ];
     for (const permission of allowed)
       assert.equal((await requirePerm(req, permission)).role, role);
     const forbidden =
       role === 'HR'
-        ? ['admin.manage', 'audit.read', 'exec.view', 'forms.view']
+        ? ['admin.manage', 'audit.read', 'exec.view', 'forms.view', 'changelog.manage']
         : ['dash.view', 'forms.review', 'incidents.coc.manage'];
     for (const permission of forbidden)
       await assert.rejects(requirePerm(req, permission), { status: 403 });

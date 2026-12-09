@@ -1,6 +1,6 @@
 # NexSyncHR User Guide
 
-Updated: 12/07/2026
+Updated: 12/09/2026
 
 ## Contents
 
@@ -45,7 +45,8 @@ You can return to it using the first item in the menu.
   The selected day's status appears above the time entries. **Refresh** sits beside
   **View** opens Time Logs; the weekday appears directly above **Time In**. A small italic
   disclaimer at the bottom explains that schedule-specific status flags are still
-  being refined. A dash means no time is available.
+  being refined and that mobile phone attendance and attendance corrections are
+  not shown. A dash means no time is available.
   Personal attendance matches the employee's current EmployeeID, ignoring hyphens.
   Ask HR to review a missing or conflicting ID.
 - Select **View** at the top of Daily Attendance to see each scan, its device name,
@@ -94,6 +95,8 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 | Find completed personal cases                      | **Incident Management → History**; USER and OFFICER; HEAD uses **Review → Closed** |
 | View the disciplinary matrix and violation history | **Incident Management → Code of Conduct** |
 | Create an announcement                             | **Reports → Create Announcement**; HR and ADMIN |
+| Publish an update                                  | **Reports → Update Changelog**; ADMIN |
+| Read published updates                             | **Version Changelog** at the bottom of the menu; all roles |
 | Approve account requests                           | **Manage Accounts → Account Requests**; ADMIN |
 
 ## 3. Use common controls
@@ -112,9 +115,18 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 ### Notification marks
 
 - The **Inbox number** shows unseen items. Opening Inbox clears its count.
+- ADMIN form requests in Inbox and **Review Requests**, including previous
+  approved or rejected requests and their counts, are limited to employees
+  whose current primary or secondary **Reports To** assignment is that ADMIN.
+  Requests disappear from these views when the employee reports elsewhere;
+  their saved forms and signed history are retained.
 - Numbers beside form reviews or incident pages indicate pending requests or active cases. Reading an Inbox message does not resolve those requests.
 - A small **yellow dot** on a closed Forms or Incident Management group means a
   page inside has a notification badge.
+- **Version Changelog** shows all published updates, newest first. Its number and
+  update popup clear when you acknowledge the popup or open the page. ADMIN
+  publishes a new dated entry from **Reports → Update Changelog**; published
+  entries stay in the history.
 - Use the **↑** button to return to the top of a long page.
 
 ## 4. Submit and review forms
@@ -203,7 +215,8 @@ serial number or details.
 
 1. Open **Forms → Review Requests**.
 2. Use status, form type, search, and submission-date filters to find the request.
-3. Select **View** and read the request.
+3. Select **View** and read the request. Each saved signature shows the signer’s
+   name under its signature label when that name is available.
    HR must select **Take** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them, their own assigned forms, and Head HR executive forms assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
    reviewer has taken it, their name is shown and you can still view the form.
 4. Select **Sign** when a signature is required, or **Approve** when it is not. Officer or Head approval normally forwards the request to HR.

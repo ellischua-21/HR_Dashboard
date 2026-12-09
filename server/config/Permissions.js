@@ -14,6 +14,8 @@ const ROLE_PERMS = {
     'forms.view',
     'announcements.manage',
     'announcements.read',
+    'changelog.read',
+    'changelog.manage',
     'inbox.read',
     'account.password'
   ],
@@ -30,6 +32,7 @@ const ROLE_PERMS = {
     'forms.review',
     'announcements.manage',
     'announcements.read',
+    'changelog.read',
     'inbox.read',
     'account.password'
   ],
@@ -38,6 +41,7 @@ const ROLE_PERMS = {
     'forms.self',
     'forms.review',
     'announcements.read',
+    'changelog.read',
     'inbox.read',
     'account.password'
   ],
@@ -45,6 +49,7 @@ const ROLE_PERMS = {
     'employee.self',
     'forms.self',
     'announcements.read',
+    'changelog.read',
     'inbox.read',
     'account.password'
   ]
@@ -73,6 +78,8 @@ const ROLE_ONLY_PERMISSIONS = new Set([
   'emp.archive',
   'report.run',
   'announcements.manage',
+  'changelog.read',
+  'changelog.manage',
   'forms.review',
   'forms.view',
   'incidents.coc.manage'

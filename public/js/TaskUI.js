@@ -28,11 +28,15 @@
       window.refreshSubmittedFormsBadge?.('ALL')
     ]);
   }
-  function render(task, reload, compact = false) {
+  function render(task, reload, compact = false, formReview = false) {
     const panel = el(
-      'section',
+      formReview ? 'div' : 'section',
       undefined,
-      compact ? 'task-ownership task-ownership-compact' : 'task-ownership'
+      formReview
+        ? 'task-ownership task-ownership-review'
+        : compact
+          ? 'task-ownership task-ownership-compact'
+          : 'task-ownership'
     );
     if (!task) return panel;
     const details = el('div', undefined, 'task-ownership-details');

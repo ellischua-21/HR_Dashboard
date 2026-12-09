@@ -247,7 +247,11 @@
           : DateUtils.formatDateTime(new Date(task.lastActionMs))
       );
       const actionCell = cell(row, '');
-      const actions = el('div', undefined, 'actions');
+      const actions = el(
+        'div',
+        undefined,
+        'actions form-review-action-section'
+      );
       actionCell.appendChild(actions);
       const view = el(
         'button',

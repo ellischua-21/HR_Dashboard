@@ -1024,6 +1024,11 @@ test('HR Performance labels form, case, and log actions by their purpose', async
   );
   assert.match(formActions[0].getAttribute('aria-label'), /LV-21/);
   assert.match(formActions[1].getAttribute('aria-label'), /LV-21/);
+  assert.ok(rows[0].querySelector('.form-review-action-section'));
+  assert.equal(
+    rows[0].querySelector('.form-review-action-section').querySelectorAll('button').length,
+    3
+  );
   await formActions[0].click();
   assert.deepEqual(shownForm, { control_no: 'LV-21' });
   await formActions[1].click();
@@ -1061,7 +1066,9 @@ test('all browser controllers initialize in the declared asset order', () => {
     'incident-track',
     'incident-review',
     'incident-history',
-    'incident-code-of-conduct'
+    'incident-code-of-conduct',
+    'changelog',
+    'changelog-update'
   ])
     assert.equal(
       browser.evaluate(`typeof VIEWS['${route}']`),
@@ -1088,7 +1095,7 @@ test('self-service account links share one sidebar group for every role', async 
           ? {
               role,
               email: 'person@example.invalid',
-              perms: ['account.password']
+            perms: ['account.password', 'changelog.read']
             }
           : {}
     });
@@ -1111,6 +1118,11 @@ test('self-service account links share one sidebar group for every role', async 
         1,
         `${role} shows ${id} exactly once`
       );
+    assert.equal(
+      nav.querySelectorAll('a').at(-1).dataset.id,
+      'changelog',
+      `${role} sees Version Changelog last`
+    );
   }
 });
 
@@ -1127,13 +1139,25 @@ test('HR and ADMIN see the Employees links in the confirmed order and labels', a
         employee_id: role === 'HR' ? '00123456' : null,
         perms:
           role === 'HR'
-            ? ['emp.read', 'emp.write', 'employee.self', 'dash.view']
+            ? [
+                'emp.read',
+                'emp.write',
+                'employee.self',
+                'dash.view',
+                'changelog.read',
+                'report.run',
+                'announcements.manage'
+              ]
             : [
                 'emp.read',
                 'emp.write',
                 'employee.self',
                 'admin.manage',
-                'exec.view'
+                'exec.view',
+                'changelog.read',
+                'changelog.manage',
+                'report.run',
+                'announcements.manage'
               ]
       })
     });
@@ -1172,7 +1196,177 @@ test('HR and ADMIN see the Employees links in the confirmed order and labels', a
     assert.equal(dashboardLinks.length, 1, `${role} sees one Dashboard link`);
     assert.equal(dashboardLinks[0].textContent, 'Dashboard');
     assert.equal(typeof browser.context.VIEWS.assets, 'function');
+    assert.equal(
+      browser.document
+        .getElementById('nav')
+        .querySelectorAll('.nav-group')
+        .find((item) => item.querySelector('summary').textContent === 'Reports')
+        .querySelectorAll('a')
+        .some((link) => link.dataset.id === 'changelog-update'),
+      role === 'ADMIN'
+    );
   }
+});
+
+test('signature sheets show saved names for actual signers only', () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const sheet = browser.context.buildGenericFormSheet(
+    {
+      name: 'Employee Name',
+      signature: 'data:image/png;base64,a',
+      _workflow: { policy: 'ADMIN_ASSIGNED', submitterRole: 'USER' }
+    },
+    {
+      submitterRole: 'USER',
+      status: 'APPROVED',
+      headSignature: 'data:image/png;base64,b',
+      headSignedByName: 'Actual Reports To',
+      hrSignature: 'data:image/png;base64,c',
+      reviewedByName: 'Actual HR Approver'
+    },
+    { key: 'test', title: 'Test Form', fields: [] }
+  );
+  const signatures = sheet.querySelectorAll('.leave-sheet-signature');
+  assert.deepEqual(
+    signatures.map((field) => field.querySelector('.leave-sheet-signer-name')?.textContent),
+    ['Employee Name', 'Actual Reports To', 'Actual HR Approver']
+  );
+  const unsigned = browser.context.buildGenericFormSheet(
+    { name: 'Employee Name' },
+    { submitterRole: 'USER', status: 'PENDING' },
+    { key: 'test', title: 'Test Form', fields: [] }
+  );
+  assert.equal(unsigned.querySelector('.leave-sheet-signer-name'), null);
+});
+
+test('changelog publishing preserves a failed draft and allows a successful retry', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'ADMIN', email: 'admin@example.invalid', perms: ['changelog.manage'] }"
+  );
+  const form = browser.document.getElementById('changelog-publish-form');
+  const message = browser.document.getElementById('changelog-message');
+  const submit = form.querySelector('[type="submit"]');
+  const draft = 'First update\nSecond update';
+  message.value = draft;
+  let resets = 0;
+  form.reset = () => {
+    resets++;
+    message.value = '';
+  };
+  const errors = [];
+  browser.context.AppErrors.show = (text) => errors.push(text);
+  for (const ok of [false, true]) {
+    let completeRequest;
+    browser.context.fetch = async (url, options) => {
+      assert.ok(url.endsWith('/publishChangelogEntry'));
+      assert.deepEqual(JSON.parse(options.body).args, [draft]);
+      return new Promise((resolve) => {
+        completeRequest = () =>
+          resolve({
+            ok,
+            json: async () =>
+              ok ? { ok: true } : { error: 'Please try again.' }
+          });
+      });
+    };
+    const publishing = form.onsubmit({
+      currentTarget: form,
+      preventDefault() {}
+    });
+    assert.equal(submit.disabled, true);
+    completeRequest();
+    await publishing;
+    assert.equal(submit.disabled, false);
+    assert.equal(message.value, ok ? '' : draft);
+    assert.equal(resets, ok ? 1 : 0);
+  }
+  assert.ok(errors.includes('Please try again.'));
+});
+
+test('Version Changelog renders entry text safely and reads only the displayed page', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'USER', email: 'person@example.invalid', perms: ['changelog.read'] }; document.getElementById('view-changelog').hidden = false"
+  );
+  const calls = [];
+  browser.context.fetch = async (url, options) => {
+    const method = new URL(url).pathname.split('/').at(-1);
+    const args = JSON.parse(options.body).args;
+    calls.push({ method, args });
+    const result =
+      method === 'listChangelogEntries'
+        ? {
+            entries: [
+              {
+                id: 12,
+                message: '<img src=x> update\nsecond line',
+                created_at: '2026-12-09 12:00:00'
+              }
+            ],
+            hasMore: false,
+            nextCursor: null
+          }
+        : method === 'getChangelogUnreadCount'
+          ? 0
+          : { ok: true };
+    return { ok: true, json: async () => result };
+  };
+
+  await browser.context.VIEWS.changelog();
+  const list = browser.document.getElementById('changelog-list');
+  assert.equal(list.querySelectorAll('img').length, 0);
+  assert.equal(
+    list.querySelector('.changelog-message').textContent,
+    '<img src=x> update\nsecond line'
+  );
+  assert.deepEqual(
+    calls.filter((call) => call.method === 'markChangelogEntriesRead')[0].args,
+    [[12]]
+  );
+});
+
+test('acknowledging the changelog popup marks its captured entries read', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'USER', email: 'person@example.invalid', perms: ['announcements.read', 'changelog.read'] }"
+  );
+  const calls = [];
+  browser.context.fetch = async (url, options) => {
+    const method = new URL(url).pathname.split('/').at(-1);
+    const result =
+      method === 'listUnseenChangelogEntries'
+        ? [
+            {
+              id: 21,
+              message: 'Update 1',
+              created_at: '2026-12-09 12:00:00'
+            }
+          ]
+        : method === 'getChangelogUnreadCount'
+          ? 0
+          : [];
+    calls.push({ method, args: JSON.parse(options.body).args });
+    return { ok: true, json: async () => result };
+  };
+
+  await browser.context.showPendingAnnouncements();
+  const dialog = browser.document.getElementById('staff-announcements-dialog');
+  assert.equal(dialog.open, true);
+  assert.equal(
+    browser.document.getElementById('staff-announcements-acknowledge').textContent,
+    'Acknowledge updates'
+  );
+  await browser.document.getElementById('staff-announcements-acknowledge').click();
+  assert.equal(dialog.open, false);
+  assert.deepEqual(
+    calls.find((call) => call.method === 'markChangelogEntriesRead').args,
+    [[21]]
+  );
 });
 
 test('HR and ADMIN switch between one personal dashboard and their work view', async () => {

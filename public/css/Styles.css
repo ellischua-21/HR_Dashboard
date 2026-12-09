@@ -1612,12 +1612,14 @@ dialog.announcement-dialog .announcement-message,
 .inbox-heading h3 {
   margin: 0;
 }
-form#announcement-create-form > label {
+form#announcement-create-form > label,
+form#changelog-publish-form > label {
   display: block;
   margin: 10px 0 4px;
 }
 form#announcement-create-form > input,
-form#announcement-create-form > textarea {
+form#announcement-create-form > textarea,
+form#changelog-publish-form > textarea {
   display: block;
   width: 100%;
 }
@@ -1666,11 +1668,32 @@ dialog.decision-dialog textarea {
   width: 100%;
 }
 .form-review-actions {
+  min-width: 240px;
+  white-space: normal;
+}
+.form-review-action-section {
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
-  min-width: 240px;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.form-review-action-section > .task-ownership-review {
+  display: contents;
+}
+.task-ownership-review .actions {
+  margin: 0;
+}
+.form-review-action-section .task-ownership-details {
+  flex: 1 1 180px;
+}
+.form-review-action-section > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .review-reason-cell {
   min-width: 220px;
@@ -2356,6 +2379,11 @@ legend {
   display: block;
   text-align: center;
   margin-top: 5px;
+}
+.leave-sheet-signature .leave-sheet-signer-name {
+  padding-top: 0;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 .leave-sheet-hr {
   border: 1px solid #555;
