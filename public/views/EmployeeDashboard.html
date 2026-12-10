@@ -64,7 +64,14 @@
             id="employee-profile-expanded"
             class="employee-profile-expanded"
           >
-            <summary>View Full Profile</summary>
+            <summary>
+              <span class="employee-profile-disclosure-label"
+                >View Full Profile</span
+              >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
             <div id="employee-profile-details"></div>
           </details>
         </div>
@@ -98,25 +105,30 @@
           Daily Attendance
         </h2>
         <div class="employee-attendance-heading-actions">
-          <button
-            id="employee-attendance-refresh"
-            class="ghost"
-            type="submit"
-            form="employee-attendance-filters"
-          >
-            Refresh
-          </button>
+          <div class="employee-attendance-button-group">
+            <button
+              id="employee-attendance-refresh"
+              class="ghost"
+              type="submit"
+              form="employee-attendance-filters"
+            >
+              Refresh
+            </button>
+            <button
+              id="employee-time-logs-toggle"
+              class="ghost employee-time-logs-button"
+              type="button"
+              aria-label="View Time Logs"
+              aria-controls="employee-time-logs"
+              aria-expanded="false"
+            >
+              View Time Logs
+              <span class="employee-time-logs-chevron" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+              </span>
+            </button>
+          </div>
           <span id="employee-attendance-loading" class="loading-slot"></span>
-          <button
-            id="employee-time-logs-toggle"
-            class="ghost employee-time-logs-button"
-            type="button"
-            aria-label="Show All Time Logs"
-            aria-controls="employee-time-logs"
-            aria-expanded="false"
-          >
-            View <span aria-hidden="true">&#9662;</span>
-          </button>
         </div>
       </div>
       <form
@@ -133,20 +145,24 @@
             id="employee-previous-day"
             class="ghost"
             type="button"
-            aria-label="Previous"
-            title="Previous"
+            aria-label="Previous day"
+            title="Previous day"
           >
-            &#8249;
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m14 6-6 6 6 6" />
+            </svg>
           </button>
           <input id="employee-attendance-date" type="date" required />
           <button
             id="employee-next-day"
             class="ghost"
             type="button"
-            aria-label="Next"
-            title="Next"
+            aria-label="Next day"
+            title="Next day"
           >
-            &#8250;
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m10 6 6 6-6 6" />
+            </svg>
           </button>
         </div>
       </form>

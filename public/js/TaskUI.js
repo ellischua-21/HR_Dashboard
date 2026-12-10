@@ -90,6 +90,12 @@
         task.owner ? 'Reassign' : 'Assign',
         'ghost'
       );
+      reassign.setAttribute(
+        'aria-label',
+        (task.owner ? 'Reassign' : 'Assign') +
+          ' review task ' +
+          (task.reference || task.title || 'task')
+      );
       reassign.type = 'button';
       reassign.onclick = () =>
         assign(task, reload).catch((error) => AppErrors.show(error.message));
@@ -106,7 +112,12 @@
     );
     const dialog = el('dialog', undefined, 'task-assignment-dialog');
     const form = el('form'),
-      heading = el('h2', 'Assign Review Task');
+      heading = el(
+        'h2',
+        `Assign Review Task: ${task.reference || task.title || 'task'}`
+      );
+    heading.id = 'task-assignment-heading';
+    dialog.setAttribute('aria-labelledby', heading.id);
     const label = el('label', 'Reviewer'),
       select = el('select');
     select.required = true;

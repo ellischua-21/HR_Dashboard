@@ -1,4 +1,4 @@
-<form class="filters" id="filters" onsubmit="return false;">
+<form class="filters" id="filters" aria-label="HR overview filters">
   <label>From<input type="date" id="f_dateFrom" /></label>
   <label>To (Reporting Date)<input type="date" id="f_dateTo" /></label>
   <label>Company<select id="f_company"></select></label>
@@ -7,8 +7,10 @@
   <label>Employment Status<select id="f_status"></select></label>
   <label>Employee Rank<select id="f_rank"></select></label>
   <label>Function Type<select id="f_function_type"></select></label>
-  <button type="button" id="applyBtn">Apply</button>
-  <button type="button" class="ghost" id="resetBtn">Reset</button>
+  <div class="dashboard-filter-actions">
+    <button type="submit" id="applyBtn">Apply</button>
+    <button type="button" class="ghost" id="resetBtn">Reset</button>
+  </div>
 </form>
 <div class="kpis" id="kpis"></div>
 <div class="grid">

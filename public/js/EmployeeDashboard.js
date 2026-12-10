@@ -9,6 +9,9 @@
   };
   const jobDetails = $('employee-job-details');
   const expanded = $('employee-profile-expanded');
+  const disclosureLabel = expanded.querySelector(
+    '.employee-profile-disclosure-label'
+  );
   const date = $('employee-attendance-date');
   const filter = $('employee-attendance-filters');
   const logButton = $('employee-time-logs-toggle');
@@ -75,7 +78,7 @@
   }
 
   function renderFullProfile() {
-    expanded.querySelector('summary').textContent = expanded.open
+    disclosureLabel.textContent = expanded.open
       ? 'Hide Full Profile'
       : 'View Full Profile';
     if (!expanded.open || !profile) return;

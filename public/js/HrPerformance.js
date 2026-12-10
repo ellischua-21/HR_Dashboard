@@ -13,6 +13,22 @@
   }
   function chart(id, labels, datasets, type = 'bar') {
     charts.get(id)?.destroy();
+    const summary = byId(id + '-chart-data');
+    summary.replaceChildren();
+    if (labels.length) {
+      labels.forEach((label, index) =>
+        datasets.forEach((dataset) =>
+          summary.appendChild(
+            el(
+              'li',
+              label + ': ' + dataset.label + ' ' + (dataset.data[index] ?? 0)
+            )
+          )
+        )
+      );
+    } else {
+      summary.appendChild(el('li', 'No chart data for current filters.'));
+    }
     if (!window.Chart) return;
     charts.set(
       id,
@@ -20,6 +36,7 @@
         type,
         data: { labels, datasets },
         options: {
+          animation: false,
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { position: 'bottom' } },
@@ -87,7 +104,7 @@
       series(
         'Tasks Waiting for Employee Response',
         rows.map((row) => row.waiting),
-        '#c49842'
+        '#9b855e'
       )
     ]);
     const tasks = data.tasks.filter((task) => task.state !== 'COMPLETED');
@@ -118,7 +135,7 @@
     chart(
       'age',
       ['Up to 1 Workday', '1–3 Workdays', '3–5 Workdays', 'Over 5 Workdays'],
-      [series('Tasks', age, '#c49842')]
+      [series('Tasks', age, '#9b855e')]
     );
     const daily = new Map();
     data.tasks
@@ -174,7 +191,13 @@
     const entries = await api('getReviewTaskHistory', task.id);
     const dialog = el('dialog', undefined, 'task-history-dialog'),
       heading = el('div', undefined, 'account-heading');
-    heading.appendChild(el('h2', task.reference));
+    const title = el(
+      'h2',
+      'Task History: ' + (task.reference || task.title || 'task')
+    );
+    title.id = 'task-history-heading';
+    dialog.setAttribute('aria-labelledby', title.id);
+    heading.appendChild(title);
     const close = el('button', 'Close', 'ghost');
     close.type = 'button';
     close.onclick = () => dialog.close();
@@ -249,11 +272,7 @@
       const actionCell = cell(row, '');
       const actions = el('div', undefined, 'actions');
       actionCell.appendChild(actions);
-      const view = el(
-        'button',
-        task.type === 'INCIDENT' ? 'View Case' : 'View Form',
-        'ghost'
-      );
+      const view = el('button', 'View', 'ghost');
       view.setAttribute(
         'aria-label',
         `${task.type === 'INCIDENT' ? 'View case' : 'View form'} ${task.reference || task.title || 'task'}`
@@ -389,9 +408,12 @@
         'Median working time for tracked completions in this period. Older durations are unavailable.'
       ]
     ]) {
-      const card = el('article');
+      const card = el('article'),
+        description = el('span', title, 'visually-hidden');
+      description.id = 'performance-kpi-description-' + kpis.children.length;
       card.title = title;
-      card.append(el('span', label), el('strong', value));
+      card.setAttribute('aria-describedby', description.id);
+      card.append(el('span', label), el('strong', value), description);
       kpis.appendChild(card);
     }
     renderReviewers();

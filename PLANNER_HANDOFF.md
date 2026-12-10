@@ -94,6 +94,60 @@ end-to-end deployment were not thereby verified.
 
 ## Persistence and next-chat instruction
 
+### Active UI/UX cleanup handoff — December 10, 2026
+
+The user authorized a top-to-bottom cleanup preserving the existing layout,
+palette, feature organization, and working behavior. Read
+`docs/UiUxPageByPageImplementationPlan.md` for all role-specific pages, forms,
+popups, and the saved checkpoint. Read `docs/HrisUiUxRulesForLuna.md` in full:
+all 11 tables and 180 assessed entries, with no skipped/truncated ranges.
+Follow the plan's mandatory design-rule application section: map named rules
+to controls/states, record actual selected animation scale/timing/easing and
+justified non-use, and account for all 11 categories before page completion.
+The P01/P02 first-pass records do not establish exhaustive 180-entry per-page
+coverage. P01, P02, and P03 visible-improvement rework now each record all 180
+entries across 11 categories, named outcomes, motion values/non-use, and
+acceptance checks. P03 is complete for its rework pass; P04 Forms / Fill Out is
+the next page and still needs its own rework assessment.
+The user may switch to Luna manually. The P01, P02, and P03 visible-improvement
+reworks are implemented in the workspace under the explicit request. P01–P04
+have first-pass changes and checks recorded, but the user reported no meaningful
+visible/interactive improvement and requested reworking everything from the top.
+The current rework checkpoint is 3 of 28 pages: P01 My Dashboard, P02 HR
+Overview, and P03 Admin View. Resume at P04 Forms / Fill Out only after the
+user's explicit resume command; the former P05 continuation remains superseded.
+P01/P02/P03 results, source/test evidence, rule coverage, and unverified rendered
+checks are recorded in the plan. P01 now has equal-width Refresh/View Time Logs
+actions, matched 44px icon targets, flatter summary/attendance surfaces, a
+familiar profile disclosure, a regular note, and a recognizable shared calendar
+icon. P02 has equal larger filter actions, clearer metric figures, consistent
+analytics-card accents, stronger doughnut colors, and no false hover lift on
+static cards. P03 has equal 44px filters and task actions, the restored
+clay/sage/gold KPI color cycle with tabular figures, compact View task actions
+with task-specific accessible names, and a fixed-width shared dashboard mode
+switch. Report headings are aligned, panels remain static, and dialog titles
+identify their task. P01's icon change affects other generated date controls without
+completing those pages. Seven focused P01, two focused P02, four initial P03,
+and five P03 user-review follow-up BrowserWorkflow tests passed; `npm.cmd run check`, targeted formatting, and
+`git diff --check` passed. No Browser Use or live data was used; rendered checks
+remain user-owned and unverified. The P03 shared assignment-dialog styling also
+reaches UserDashboard, Incident Review, and Incident Workflow; those pages are
+not reviewed or complete. Preserve prior working changes. The user explicitly
+requires modernizing the look and prioritizing Jakob's law across every surface
+and role/state variant; follow the complete guide's modernization and familiarity
+priority while preserving layout, palette, organization, and workflows. This
+priority does not replace the other rules.
+After each page, save its checkpoint, STOP, and wait for the
+user's explicit resume before the next page. Rendered checks stay user-owned;
+the existing waiver remains in force.
+The user instructs us not to use the Browser Use integration for this or
+upcoming tasks. Record rendered checks the agent does not perform as
+user-owned/unverified, not passed; continue source review and applicable code
+checks for every page.
+The docs files are Git-ignored and must be transferred separately if changing
+machines. This subsection updates the current task; older checkpoints below
+remain historical context rather than authorization for unrelated work.
+
 Latest implementation checkpoint (December 7, 2026):
 `docs/LeaveAllowanceAndOffsetImplementationPlan.md`. The leave allowance,
 multiple-duration, and Offset redesign is implemented in the workspace only;

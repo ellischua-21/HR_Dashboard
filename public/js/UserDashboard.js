@@ -8,6 +8,7 @@ let reviewLoadVersion = 0;
 let employeeProfile = {};
 let assignedFormReviewer = null;
 let leaveBalanceRequest = 0;
+let leavePayChangeVersion = 0;
 
 const APPLICANT_IDENTITY_FIELDS = new Set([
   'name',
@@ -1345,7 +1346,10 @@ async function refreshLeaveBalances(selectPay = false) {
   const year =
     Number(dateFrom?.slice(0, 4)) || Number(DateUtils.manilaDate().slice(0, 4));
   const request = ++leaveBalanceRequest;
-  $('leave-available-balances').hidden = true;
+  const payChangeVersion = leavePayChangeVersion;
+  const balanceStatus = $('leave-available-balances');
+  $('leave-balance-summary').textContent = 'Loading leave balances…';
+  balanceStatus.hidden = false;
   try {
     const balances = await api('getMyLeaveBalances', year);
     if (request !== leaveBalanceRequest) return;
@@ -1368,7 +1372,7 @@ async function refreshLeaveBalances(selectPay = false) {
       ? `${selectedBalance.available} days left · ${year}`
       : '';
     $('leave-available-balances').hidden = !showBalance;
-    if (selectPay) {
+    if (selectPay && payChangeVersion === leavePayChangeVersion) {
       const available = selectedBalance ? selectedBalance.available : null;
       form.elements.payType.value =
         available === null || (selectedBalance.eligible && available > 0)
@@ -1377,8 +1381,11 @@ async function refreshLeaveBalances(selectPay = false) {
       updateLeaveAllocation();
     }
   } catch (error) {
-    if (request === leaveBalanceRequest)
+    if (request === leaveBalanceRequest) {
+      $('leave-balance-summary').textContent = '';
+      balanceStatus.hidden = true;
       showErr(error.message || String(error));
+    }
   }
 }
 
@@ -2480,7 +2487,10 @@ $('leave-delete-duration').onclick = deleteLeaveDurationRow;
 $('leave-form')
   .querySelectorAll('[name="payType"]')
   .forEach((input) => {
-    input.addEventListener('change', () => updateLeaveAllocation());
+    input.addEventListener('change', () => {
+      leavePayChangeVersion++;
+      updateLeaveAllocation();
+    });
   });
 $('leave-form').onsubmit = submitLeaveRequest;
 $('uf_cancel_leave').onclick = () => {

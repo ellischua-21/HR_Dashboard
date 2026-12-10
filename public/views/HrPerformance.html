@@ -1,5 +1,9 @@
 <section id="view-hr-performance" class="view" hidden>
-  <form id="performance-filters" class="panel performance-toolbar">
+  <form
+    id="performance-filters"
+    class="panel performance-toolbar"
+    aria-label="HR performance filters"
+  >
     <label>From<input id="performance-from" type="date" required /></label>
     <label>To<input id="performance-to" type="date" required /></label>
     <label
@@ -42,43 +46,87 @@
     <section class="panel">
       <h2>Reviews By Reviewer</h2>
       <div class="performance-chart">
-        <canvas id="performance-completions-chart"></canvas>
+        <canvas
+          id="performance-completions-chart"
+          role="img"
+          aria-label="Reviews By Reviewer"
+          aria-describedby="performance-completions-chart-data"
+        ></canvas>
+        <ul
+          id="performance-completions-chart-data"
+          class="visually-hidden"
+        ></ul>
       </div>
     </section>
     <section class="panel">
       <h2>Review Trends</h2>
       <div class="performance-chart">
-        <canvas id="performance-trend-chart"></canvas>
+        <canvas
+          id="performance-trend-chart"
+          role="img"
+          aria-label="Review Trends"
+          aria-describedby="performance-trend-chart-data"
+        ></canvas>
+        <ul id="performance-trend-chart-data" class="visually-hidden"></ul>
       </div>
     </section>
     <section class="panel">
       <h2>Current Workload</h2>
       <div class="performance-chart">
-        <canvas id="performance-workload-chart"></canvas>
+        <canvas
+          id="performance-workload-chart"
+          role="img"
+          aria-label="Current Workload"
+          aria-describedby="performance-workload-chart-data"
+        ></canvas>
+        <ul id="performance-workload-chart-data" class="visually-hidden"></ul>
       </div>
     </section>
     <section class="panel">
       <h2>Current Workflow Stages</h2>
       <div class="performance-chart">
-        <canvas id="performance-stages-chart"></canvas>
+        <canvas
+          id="performance-stages-chart"
+          role="img"
+          aria-label="Current Workflow Stages"
+          aria-describedby="performance-stages-chart-data"
+        ></canvas>
+        <ul id="performance-stages-chart-data" class="visually-hidden"></ul>
       </div>
     </section>
     <section class="panel">
       <h2>Pending Task Durations</h2>
       <div class="performance-chart">
-        <canvas id="performance-age-chart"></canvas>
+        <canvas
+          id="performance-age-chart"
+          role="img"
+          aria-label="Pending Task Durations"
+          aria-describedby="performance-age-chart-data"
+        ></canvas>
+        <ul id="performance-age-chart-data" class="visually-hidden"></ul>
       </div>
     </section>
     <section class="panel">
       <h2>HR Turnaround Trends</h2>
       <div class="performance-chart">
-        <canvas id="performance-turnaround-chart"></canvas>
+        <canvas
+          id="performance-turnaround-chart"
+          role="img"
+          aria-label="HR Turnaround Trends"
+          aria-describedby="performance-turnaround-chart-data"
+        ></canvas>
+        <ul id="performance-turnaround-chart-data" class="visually-hidden"></ul>
       </div>
     </section>
   </div>
   <section class="panel">
     <h2>Reviewer Performance</h2>
-    <div class="performance-scroll">
+    <div
+      class="performance-scroll"
+      role="region"
+      tabindex="0"
+      aria-label="Scrollable reviewer performance table"
+    >
       <table class="performance-reviewers-table">
         <thead>
           <tr>
@@ -88,12 +136,14 @@
             <th
               scope="col"
               title="Each incident report counts once per HR with recorded review work in the selected period."
+              aria-label="Incidents Reviewed. Each incident report counts once per HR with recorded review work in the selected period."
             >
               Incidents Reviewed
             </th>
             <th
               scope="col"
               title="All unfinished tasks owned by this HR, including tasks waiting for employee responses."
+              aria-label="Tasks Assigned. All unfinished tasks owned by this HR, including tasks waiting for employee responses."
             >
               Tasks Assigned
             </th>
@@ -107,7 +157,12 @@
   </section>
   <section class="panel">
     <h2>Review Tasks</h2>
-    <div class="performance-scroll">
+    <div
+      class="performance-scroll"
+      role="region"
+      tabindex="0"
+      aria-label="Scrollable review tasks table"
+    >
       <table class="performance-tasks-table">
         <thead>
           <tr>
@@ -129,7 +184,12 @@
   </section>
   <section class="panel">
     <h2>Incident Task Assignments</h2>
-    <div class="performance-scroll">
+    <div
+      class="performance-scroll"
+      role="region"
+      tabindex="0"
+      aria-label="Scrollable incident task assignments table"
+    >
       <table class="performance-assignments-table">
         <thead>
           <tr>

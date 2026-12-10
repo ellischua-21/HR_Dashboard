@@ -53,7 +53,10 @@
     const picker = document.createElement('button');
     picker.type = 'button';
     picker.className = 'ghost date-time-entry-picker';
-    picker.textContent = type === 'time' ? '◷' : '▦';
+    if (type === 'time') picker.textContent = '◷';
+    else
+      picker.innerHTML =
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg>';
     picker.setAttribute(
       'aria-label',
       type === 'time' ? 'Choose time' : 'Choose date'

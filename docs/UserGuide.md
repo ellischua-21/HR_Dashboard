@@ -43,13 +43,13 @@ You can return to it using the first item in the menu.
 - **Daily Attendance** shows your Time In, AM Out/In, Lunch Out/In, PM Out/In,
   and Time Out. Use the arrows to change day or choose a date from the calendar.
   The selected day's status appears above the time entries. **Refresh** sits beside
-  **View** opens Time Logs; the weekday appears directly above **Time In**. A small italic
-  disclaimer at the bottom explains that schedule-specific status flags are still
+  **View Time Logs**; the weekday appears directly above **Time In**. A note at the
+  bottom explains that schedule-specific status flags are still
   being refined and that mobile phone attendance and attendance corrections are
   not shown. A dash means no time is available.
   Personal attendance matches the employee's current EmployeeID, ignoring hyphens.
   Ask HR to review a missing or conflicting ID.
-- Select **View** at the top of Daily Attendance to see each scan, its device name,
+- Select **View Time Logs** at the top of Daily Attendance to see each scan, its device name,
   and device serial number. Click outside that box or press Escape to close it.
 
 Your dashboard displays only your own profile and attendance. HR and ADMIN also

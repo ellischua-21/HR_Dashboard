@@ -127,9 +127,9 @@ const PALETTE = [
   '#6b8e23',
   '#a75b43',
   '#9b855e',
-  '#d19b6f',
+  '#80571b',
   '#4f6240',
-  '#c88f7e',
+  '#526839',
   '#79685b'
 ];
 let charts = {},
@@ -540,7 +540,10 @@ async function init() {
       }
       return;
     }
-    $('applyBtn').onclick = loadDashboard;
+    $('filters').onsubmit = (event) => {
+      event.preventDefault();
+      loadDashboard();
+    };
     $('resetBtn').onclick = () => {
       $('filters').reset();
       loadDashboard();
@@ -854,7 +857,11 @@ function buildKpiAndChartShells() {
       c[0] +
       '" role="img" aria-label="' +
       c[1] +
-      '"></canvas></div><p class="note" id="n_' +
+      '" aria-describedby="chart-data-' +
+      c[0] +
+      '"></canvas></div><ul class="visually-hidden" id="chart-data-' +
+      c[0] +
+      '"></ul><p class="note" id="n_' +
       c[0] +
       '"></p>';
     $('charts').appendChild(p);
@@ -896,18 +903,31 @@ function render(d) {
     const data = d.charts[c[3]],
       box = $('c_' + c[0]);
     if (charts[c[0]]) charts[c[0]].destroy();
+    const labels = data.map((x) =>
+      c[0] === 'hiringTrend' ? DateUtils.formatMonth(x.label) : x.label
+    );
+    const summary = $('chart-data-' + c[0]);
+    summary.replaceChildren();
     $('n_' + c[0]).textContent = data.length
       ? ''
       : 'No records match the selected filters.';
-    if (!data.length) return;
+    if (!data.length) {
+      const item = document.createElement('li');
+      item.textContent = 'No records match the selected filters.';
+      summary.appendChild(item);
+      return;
+    }
+    data.forEach((item, i) => {
+      const entry = document.createElement('li');
+      entry.textContent = `${labels[i]}: ${item.value}`;
+      summary.appendChild(entry);
+    });
     const horizontal =
       c[2] === 'bar' && ['company', 'department', 'location'].includes(c[0]);
     charts[c[0]] = new Chart(box, {
       type: c[2],
       data: {
-        labels: data.map((x) =>
-          c[0] === 'hiringTrend' ? DateUtils.formatMonth(x.label) : x.label
-        ),
+        labels,
         datasets: [
           {
             data: data.map((x) => x.value),

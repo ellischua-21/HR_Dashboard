@@ -80,6 +80,47 @@ test('leave pay shows the selected remaining balance and year without a redundan
   assert.doesNotMatch(summary.textContent, /Service Incentive Leave/);
 });
 
+test('leave balance loading is announced and does not override a changed pay choice', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'USER', email: 'employee@example.invalid', perms: ['forms.self'] }; document.getElementById('leave-form').elements.leaveType.value = 'SIL (Service Incentive Leave)'"
+  );
+  let resolveFetch;
+  browser.context.fetch = () =>
+    new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+
+  const loading = browser.context.refreshLeaveBalances(true);
+  const status = browser.document.getElementById('leave-available-balances');
+  const summary = browser.document.getElementById('leave-balance-summary');
+  assert.equal(status.getAttribute('role'), 'status');
+  assert.equal(status.hidden, false);
+  assert.equal(summary.textContent, 'Loading leave balances…');
+
+  const payChoices = browser.document
+    .getElementById('leave-form')
+    .querySelectorAll('[name="payType"]')
+  const withPay = payChoices.find(
+    (input) => input.getAttribute('value') === 'WITH_PAY'
+  );
+  withPay.checked = true;
+  browser.document.getElementById('leave-form').elements.payType.value = 'WITH_PAY';
+  await withPay.trigger('change');
+  resolveFetch({
+    ok: true,
+    json: async () => ({
+      balances: { SIL: { eligible: true, available: 0 } }
+    })
+  });
+  await loading;
+
+  assert.equal(browser.document.getElementById('leave-form').elements.payType.value, 'WITH_PAY');
+  assert.equal(withPay.checked, true);
+  assert.match(summary.textContent, /0 days left/);
+});
+
 test('assigned HR approval is confirmed inside View and nonowners get no approval actions', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
@@ -1057,6 +1098,26 @@ test('employee dashboard shows current leave balances and held or pending assets
       markup.indexOf('employee-assets-card'),
     'Assets Owned follows Employee Profile in the profile column'
   );
+  const refresh = browser.document.getElementById('employee-attendance-refresh');
+  const timeLogs = browser.document.getElementById('employee-time-logs-toggle');
+  assert.equal(refresh.getAttribute('type'), 'submit');
+  assert.equal(refresh.getAttribute('form'), 'employee-attendance-filters');
+  assert.equal(refresh.parentElement.className, 'employee-attendance-button-group');
+  assert.equal(timeLogs.parentElement.className, 'employee-attendance-button-group');
+  assert.equal(timeLogs.getAttribute('aria-label'), 'View Time Logs');
+  assert.equal(
+    browser.document.getElementById('employee-previous-day').getAttribute('aria-label'),
+    'Previous day'
+  );
+  assert.equal(
+    browser.document.getElementById('employee-next-day').getAttribute('aria-label'),
+    'Next day'
+  );
+  assert.match(
+    markup,
+    /class="employee-profile-disclosure-label"[\s\S]*?View Full Profile[\s\S]*?<\/span>/
+  );
+  assert.match(markup, /View Time Logs[\s\S]*?employee-time-logs-chevron/);
   const leaveBalances = browser.document.getElementById('employee-leave-balances').textContent;
   assert.match(leaveBalances, /Vacation Leave4 days/);
   assert.match(leaveBalances, /Sick Leave2 days/);
@@ -1313,9 +1374,9 @@ test('HR Performance labels form, case, and log actions by their purpose', async
   const formActions = rows[0].querySelectorAll('button');
   assert.deepEqual(
     formActions.slice(0, 2).map((button) => button.textContent),
-    ['View Form', 'Logs']
+    ['View', 'Logs']
   );
-  assert.match(formActions[0].getAttribute('aria-label'), /LV-21/);
+  assert.equal(formActions[0].getAttribute('aria-label'), 'View form LV-21');
   assert.match(formActions[1].getAttribute('aria-label'), /LV-21/);
   assert.equal(rows[0].querySelector('.form-review-action-section'), null);
   assert.equal(
@@ -1334,15 +1395,15 @@ test('HR Performance labels form, case, and log actions by their purpose', async
   const caseActions = rows[1].querySelectorAll('button');
   assert.deepEqual(
     caseActions.slice(0, 2).map((button) => button.textContent),
-    ['View Case', 'Logs']
+    ['View', 'Logs']
   );
-  assert.match(caseActions[0].getAttribute('aria-label'), /IR-31/);
+  assert.equal(caseActions[0].getAttribute('aria-label'), 'View case IR-31');
   await caseActions[0].click();
   assert.deepEqual(openedCase, { id: 31, route: 'incident-track' });
   const restrictedActions = rows[2]
     .querySelectorAll('button')
     .map((button) => button.textContent);
-  assert.equal(restrictedActions.includes('View Case'), false);
+  assert.equal(restrictedActions.includes('View'), false);
   assert.equal(restrictedActions.includes('Logs'), false);
 });
 
@@ -1825,7 +1886,7 @@ test('acknowledging the changelog popup marks its captured entries read', async 
   );
 });
 
-test('HR and ADMIN switch between one personal dashboard and their work view', async () => {
+test('HR and ADMIN switch dashboards; HR overview filters submit from the keyboard', async () => {
   const kpiKeys = [
     'headcount', 'active', 'inactive', 'newHires', 'resigned',
     'avgTenureYears', 'companies', 'departments', 'locations'
@@ -1839,6 +1900,7 @@ test('HR and ADMIN switch between one personal dashboard and their work view', a
     browser.loadDashboard();
     const calls = [];
     let resolveFilterOptions;
+    let submittedFilters;
     const session = {
       role,
       email: `${role.toLowerCase()}@example.invalid`,
@@ -1849,9 +1911,11 @@ test('HR and ADMIN switch between one personal dashboard and their work view', a
           ? ['employee.self', 'dash.view']
           : ['employee.self', 'admin.manage']
     };
-    browser.context.fetch = async (url) => {
+    browser.context.fetch = async (url, options = {}) => {
       const method = decodeURIComponent(new URL(url).pathname.split('/').pop());
       calls.push(method);
+      if (method === 'getDashboard')
+        submittedFilters = JSON.parse(options.body).args[0];
       if (role === 'HR' && method === 'getFilterOptions')
         return new Promise((resolve) => {
           resolveFilterOptions = resolve;
@@ -1877,7 +1941,7 @@ test('HR and ADMIN switch between one personal dashboard and their work view', a
                   ? []
                   : method === 'getFilterOptions'
                     ? {
-                        company: [], department: [], location: [], status: [],
+                        company: [], department: ['Operations'], location: [], status: [],
                         rank: [], function_type: []
                       }
                     : method === 'getDashboard'
@@ -1922,11 +1986,21 @@ test('HR and ADMIN switch between one personal dashboard and their work view', a
       resolveFilterOptions({
         ok: true,
         json: async () => ({
-          company: [], department: [], location: [], status: [], rank: [],
+          company: [], department: ['Operations'], location: [], status: [], rank: [],
           function_type: []
         })
       });
       await new Promise(setImmediate);
+      const form = document.getElementById('filters');
+      assert.equal(form.getAttribute('aria-label'), 'HR overview filters');
+      assert.equal(
+        document.getElementById('applyBtn').getAttribute('type'),
+        'submit'
+      );
+      document.getElementById('f_department').value = 'Operations';
+      await form.trigger('submit');
+      await new Promise(setImmediate);
+      assert.deepEqual(submittedFilters, { department: 'Operations' });
     }
     assert.equal(control.textContent, 'Switch to My Dashboard');
     assert.equal(control.getAttribute('aria-checked'), 'true');
@@ -1951,6 +2025,283 @@ test('HR and ADMIN switch between one personal dashboard and their work view', a
     assert.equal(control.getAttribute('aria-checked'), 'false');
     assert.equal(document.getElementById('employee-greeting').textContent, greeting);
   }
+});
+
+test('HR overview charts describe plotted values and empty states to assistive technology', () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const renderedCharts = [];
+  browser.context.Chart = class {
+    constructor(canvas, config) {
+      renderedCharts.push({ id: canvas.id, config });
+    }
+    destroy() {}
+  };
+  browser.context.buildKpiAndChartShells();
+  const chartKeys = [
+    'company', 'department', 'location', 'status', 'gender', 'age',
+    'education', 'rank', 'functionType', 'tenure', 'hiringTrend'
+  ];
+  const charts = Object.fromEntries(chartKeys.map((key) => [key, []]));
+  charts.company = [{ label: 'Example Co', value: 3 }];
+  charts.status = [{ label: 'Regular', value: 3 }];
+  charts.hiringTrend = [{ label: '2026-12', value: 2 }];
+
+  browser.context.render({
+    kpis: {}, charts, observations: [], asOf: '2026-12-10', from: '2026-01-01',
+    quality: { overallPct: null, lowestFields: [] }
+  });
+
+  const companyChart = browser.document.getElementById('c_company');
+  assert.equal(companyChart.getAttribute('aria-label'), 'Headcount By Company');
+  assert.equal(
+    companyChart.getAttribute('aria-describedby'),
+    'chart-data-company'
+  );
+  assert.equal(
+    browser.document.getElementById('chart-data-company').textContent,
+    'Example Co: 3'
+  );
+  assert.equal(
+    browser.document.getElementById('chart-data-department').textContent,
+    'No records match the selected filters.'
+  );
+  assert.equal(
+    browser.document.getElementById('chart-data-hiringTrend').textContent,
+    `${browser.context.DateUtils.formatMonth('2026-12')}: 2`
+  );
+  const statusChart = renderedCharts.find((chart) => chart.id === 'c_status');
+  assert.deepEqual(
+    Array.from(statusChart.config.data.datasets[0].backgroundColor),
+    [
+      '#c86b4b', '#6b8e23', '#a75b43', '#9b855e',
+      '#80571b', '#4f6240', '#526839', '#79685b'
+    ]
+  );
+  assert.equal(statusChart.config.options.animation, false);
+});
+
+test('Admin View exposes chart data and contextual task actions without restricted incident details', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const { context, document } = browser;
+  const charts = [];
+  context.Chart = class {
+    constructor(canvas, config) {
+      this.canvas = canvas;
+      this.config = config;
+      charts.push(this);
+    }
+    destroy() {}
+  };
+  const task = (overrides = {}) => ({
+    id: 21,
+    type: 'FORM',
+    resourceId: 41,
+    reference: 'F-41',
+    title: 'Leave Application',
+    employeeName: 'Applicant',
+    owner: null,
+    stage: 'HR',
+    state: 'READY',
+    canViewCase: true,
+    canReassign: true,
+    ...overrides
+  });
+  const performance = {
+    from: '2026-12-01',
+    to: '2026-12-10',
+    accounts: [],
+    summary: {
+      forms: 2,
+      incidentsReviewed: 1,
+      totalBacklog: 2,
+      waiting: 1,
+      unassignedBacklog: 1,
+      medianMs: null
+    },
+    comparison: [
+      {
+        name: 'HR Reviewer',
+        role: 'HR',
+        forms: 2,
+        incidentsReviewed: 1,
+        assigned: 1,
+        waiting: 0,
+        medianMs: null
+      }
+    ],
+    tasks: [
+      task(),
+      task({
+        id: 22,
+        type: 'INCIDENT',
+        resourceId: 51,
+        reference: 'IR-51',
+        title: 'Restricted Incident',
+        employeeName: '',
+        stage: 'HR_REVIEW',
+        canViewCase: false,
+        canReassign: false
+      })
+    ],
+    trend: [{ period: '2026-12-01', forms: 2, incidents: 0 }],
+    incidentAssignments: [
+      {
+        caseNumber: 'IR-51',
+        subject: '',
+        reviewerName: 'HR Reviewer',
+        takenMs: Date.parse('2026-12-02T00:00:00Z'),
+        state: 'READY',
+        currentOwner: null,
+        email: 'hr@example.invalid',
+        incidentId: 51,
+        canViewCase: false
+      }
+    ]
+  };
+  context.fetch = async (url) => {
+    const method = decodeURIComponent(new URL(url).pathname.split('/').pop());
+    const result =
+      method === 'getHrPerformance'
+        ? performance
+        : method === 'getReviewTaskAssignees'
+          ? [{ email: 'hr@example.invalid', name: 'HR Reviewer', role: 'HR' }]
+          : [];
+    return { ok: true, json: async () => result };
+  };
+  browser.evaluate(
+    "session = { role: 'ADMIN', email: 'admin@example.invalid', perms: ['admin.manage'] }; document.getElementById('view-hr-performance').hidden = false"
+  );
+
+  await context.VIEWS['hr-performance']();
+
+  assert.equal(
+    document.getElementById('performance-filters').getAttribute('aria-label'),
+    'HR performance filters'
+  );
+  const completionChart = document.getElementById(
+    'performance-completions-chart'
+  );
+  assert.equal(completionChart.getAttribute('role'), 'img');
+  assert.equal(
+    completionChart.getAttribute('aria-describedby'),
+    'performance-completions-chart-data'
+  );
+  assert.deepEqual(
+    document
+      .getElementById('performance-completions-chart-data')
+      .children.map((item) => item.textContent),
+    ['HR Reviewer: Forms 2', 'HR Reviewer: Incidents Reviewed 1']
+  );
+  assert.equal(
+    document.getElementById('performance-turnaround-chart-data').textContent,
+    'No chart data for current filters.'
+  );
+  assert.ok(charts.every((chart) => chart.config.options.animation === false));
+  assert.equal(
+    charts
+      .find((chart) => chart.canvas.id === 'performance-workload-chart')
+      .config.data.datasets[1].backgroundColor,
+    '#9b855e'
+  );
+  assert.equal(
+    charts
+      .find((chart) => chart.canvas.id === 'performance-age-chart')
+      .config.data.datasets[0].backgroundColor,
+    '#9b855e'
+  );
+
+  const kpi = document.getElementById('performance-kpis').children[0];
+  assert.equal(
+    kpi.getAttribute('aria-describedby'),
+    'performance-kpi-description-0'
+  );
+  assert.match(
+    document.getElementById(kpi.getAttribute('aria-describedby')).textContent,
+    /Final approvals and rejections/
+  );
+  assert.match(
+    document
+      .getElementById('performance-reviewer-rows')
+      .parentElement.parentElement.querySelectorAll('th')[3]
+      .getAttribute('aria-label'),
+    /Each incident report counts once/
+  );
+  assert.equal(
+    document.querySelectorAll('.performance-scroll').length,
+    3
+  );
+  assert.ok(
+    document
+      .querySelectorAll('.performance-scroll')
+      .every(
+        (region) =>
+          region.getAttribute('role') === 'region' &&
+          region.getAttribute('tabindex') === '0' &&
+          region.getAttribute('aria-label')
+      )
+  );
+
+  const taskRows = document.getElementById('performance-task-rows').children;
+  const assign = taskRows[0]
+    .querySelectorAll('button')
+    .find((button) => button.textContent === 'Assign');
+  assert.equal(assign.getAttribute('aria-label'), 'Assign review task F-41');
+  assert.equal(taskRows[1].querySelectorAll('button').length, 0);
+  assert.equal(
+    document
+      .getElementById('performance-assignment-rows')
+      .children[0]
+      .querySelectorAll('button').length,
+    0
+  );
+
+  await assign.click();
+  const assignmentDialog = document.querySelector('.task-assignment-dialog');
+  assert.equal(
+    document.getElementById(
+      assignmentDialog.getAttribute('aria-labelledby')
+    ).textContent,
+    'Assign Review Task: F-41'
+  );
+  await assignmentDialog
+    .querySelectorAll('button')
+    .find((button) => button.textContent === 'Cancel')
+    .click();
+
+  await taskRows[0]
+    .querySelectorAll('button')
+    .find((button) => button.textContent === 'Logs')
+    .click();
+  const historyDialog = document.querySelector('.task-history-dialog');
+  assert.equal(
+    document.getElementById(historyDialog.getAttribute('aria-labelledby'))
+      .textContent,
+    'Task History: F-41'
+  );
+});
+
+test('Admin View uses balanced controls and colored KPI cards', () => {
+  const fs = require('node:fs');
+  const styles = fs.readFileSync('public/css/Styles.css', 'utf8');
+  const theme = fs.readFileSync('public/css/Theme.css', 'utf8');
+
+  assert.match(
+    styles,
+    /\.performance-toolbar input, \.performance-toolbar select \{[^}]*height: 44px;/
+  );
+  assert.match(styles, /\.performance-toolbar \.actions \{[^}]*236px/);
+  assert.match(styles, /\.performance-toolbar \.actions > button \{[^}]*44px/);
+  assert.match(styles, /\.performance-kpis strong \{[^}]*tabular-nums/);
+  assert.match(styles, /\.performance-charts h2, #view-hr-performance > \.panel > h2 \{[^}]*16px/);
+  assert.match(styles, /\.performance-tasks-table \.actions > button \{[^}]*76px[^}]*44px/);
+  assert.match(styles, /\.dashboard-mode-switch \{[^}]*width: 230px;/);
+  assert.match(styles, /\.task-assignment-dialog \.actions > button \{[^}]*120px[^}]*44px/);
+  assert.match(styles, /\.task-history-dialog button \{ min-height: 44px; \}/);
+  assert.match(theme, /#view-hr-performance \.performance-kpis article:nth-child\(3n \+ 2\) \{[^}]*var\(--ui-sage\)[^}]*var\(--ui-sage-soft\)/);
+  assert.match(theme, /#view-hr-performance \.performance-kpis article:nth-child\(3n\) \{[^}]*#c49842[^}]*var\(--ui-gold-soft\)/);
+  assert.match(theme, /#view-hr-performance \.panel \{\s*transition: none;/);
 });
 
 test('setup ADMIN gets an empty personal view and the work-view switch without self-data calls', async () => {
@@ -2116,8 +2467,12 @@ test('employee profile eye masks rendered values and restores canonical fields w
   assert.equal(eye.getAttribute('aria-pressed'), 'false');
 
   const expanded = document.getElementById('employee-profile-expanded');
+  const disclosureLabel = expanded.querySelector(
+    '.employee-profile-disclosure-label'
+  );
   expanded.open = true;
   await expanded.trigger('toggle');
+  assert.equal(disclosureLabel.textContent, 'Hide Full Profile');
   const renderedDetails = document.getElementById('employee-profile-details');
   assert.deepEqual(Array.from(renderedDetails.querySelectorAll('input'), (field) => field.value), ['***']);
   assert.deepEqual(Array.from(renderedDetails.querySelectorAll('textarea'), (field) => field.value), ['***']);
@@ -2153,8 +2508,10 @@ test('employee profile eye masks rendered values and restores canonical fields w
 
   expanded.open = false;
   await expanded.trigger('toggle');
+  assert.equal(disclosureLabel.textContent, 'View Full Profile');
   expanded.open = true;
   await expanded.trigger('toggle');
+  assert.equal(disclosureLabel.textContent, 'Hide Full Profile');
   assert.deepEqual(
     Array.from(renderedDetails.querySelectorAll('td'), (cell) => cell.textContent),
     [
