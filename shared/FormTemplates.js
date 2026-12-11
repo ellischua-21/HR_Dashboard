@@ -232,7 +232,7 @@
       prefix: 'OT',
       sequenceWidth: 6,
       description:
-        'Request overtime by entering your regular shift, authorized hours, and reason.',
+        'Request overtime by entering your regular shift, authorized times, and reason. Hours are calculated automatically.',
       fields: [
         {
           name: 'name',
@@ -284,10 +284,11 @@
           name: 'overtimeHours',
           label: 'Overtime Hours',
           type: 'number',
+          readOnly: true,
           required: true,
-          min: 0.25,
+          min: 1 / 60,
           max: 24,
-          step: 0.25
+          step: 'any'
         },
         {
           name: 'reason',

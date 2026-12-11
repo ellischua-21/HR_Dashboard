@@ -7,6 +7,8 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
   let onChange = () => {};
 
   const notify = () => onChange({ hasSignature, locked });
+  const notifyUserChange = () =>
+    canvas.dispatchEvent(new Event('input', { bubbles: true }));
 
   function accept() {
     if (!hasSignature || locked) return false;
@@ -60,6 +62,7 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
     context.moveTo(point.x, point.y);
     hasSignature = true;
     notify();
+    notifyUserChange();
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!drawing || locked) return;
@@ -75,7 +78,11 @@ window.createSignaturePad = function createSignaturePad(canvas, clearButton) {
   };
   canvas.addEventListener('pointerup', stopDrawing);
   canvas.addEventListener('pointercancel', stopDrawing);
-  clearButton.addEventListener('click', clear);
+  clearButton.addEventListener('click', () => {
+    const changed = hasSignature;
+    clear();
+    if (changed) notifyUserChange();
+  });
   clear();
 
   return {

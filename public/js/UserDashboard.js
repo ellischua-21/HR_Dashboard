@@ -9,6 +9,17 @@ let employeeProfile = {};
 let assignedFormReviewer = null;
 let leaveBalanceRequest = 0;
 let leavePayChangeVersion = 0;
+const pendingFormSubmissions = new WeakSet();
+
+function confirmFormSubmission(isEdit) {
+  return window.appConfirm('', {
+    title: isEdit ? 'SAVE these changes?' : 'SUBMIT this request?',
+    confirmText: 'Yes',
+    cancelText: 'No',
+    confirmFirst: true,
+    separateActions: true
+  });
+}
 
 const APPLICANT_IDENTITY_FIELDS = new Set([
   'name',
@@ -830,6 +841,7 @@ function createTimeRecordEditor(field, formData) {
   addButton.onclick = () => {
     if (tbody.rows.length >= 100) return;
     addRecord();
+    window.AppOutsideDismiss.markDirty($('user-template-dialog'));
     scheduleTagCheck();
   };
   deleteButton = document.createElement('button');
@@ -864,7 +876,10 @@ function createTimeRecordEditor(field, formData) {
         ))
       )
         return;
-      if (row.parentElement === tbody && tbody.rows.length > 1) row.remove();
+      if (row.parentElement === tbody && tbody.rows.length > 1) {
+        row.remove();
+        window.AppOutsideDismiss.markDirty($('user-template-dialog'));
+      }
     } finally {
       updateRows();
       scheduleTagCheck();
@@ -1042,6 +1057,69 @@ function createAssetSelectionEditor(field, formData, existingForm) {
   return section;
 }
 
+function formatOvertimeHours(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const hours = Number(value);
+  if (!Number.isFinite(hours) || hours < 0) return '';
+  // Recover whole minutes from stored decimal hours for display only.
+  const minutes = Math.round(hours * 60);
+  const wholeHours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return `${wholeHours} ${wholeHours === 1 ? 'hour' : 'hours'} ${remainingMinutes} ${remainingMinutes === 1 ? 'min' : 'mins'}`;
+}
+
+function updateOvertimeHours(form, template) {
+  const field = template.fields.find((item) => item.name === 'overtimeHours');
+  const input = form.elements.overtimeHours;
+  if (!field || !input) return;
+  const result = FormValidation.calculateOvertimeHours(
+    form.elements.timeFrom?.value,
+    form.elements.timeTo?.value,
+    field
+  );
+  input.value =
+    result.hours === null ? 'Invalid' : formatOvertimeHours(result.hours);
+  input.setAttribute('aria-invalid', String(Boolean(result.error)));
+  const status = form.querySelector('[data-overtime-status]');
+  if (status) {
+    status.textContent = overtimeValidationMessage(result, field);
+    status.hidden = !result.error;
+  }
+  return result;
+}
+
+function overtimeValidationMessage(result, field) {
+  if (result.error === 'time')
+    return 'Enter valid Authorized Time From and To.';
+  if (result.error === 'order')
+    return 'Authorized Time To must be later than Authorized Time From.';
+  if (result.error === 'range')
+    return `Overtime Hours must be between ${field.min} and ${field.max}.`;
+  return '';
+}
+
+function setupOvertimeHours(form, template) {
+  if (template.key !== 'ot-slip') return;
+  // A number input cannot display the required Invalid state.
+  const hours = form.elements.overtimeHours;
+  hours.type = 'text';
+  const status = document.createElement('small');
+  status.className = 'note';
+  status.id = 'overtime-hours-status';
+  status.dataset.overtimeStatus = 'true';
+  status.setAttribute('role', 'status');
+  hours.setAttribute('aria-describedby', status.id);
+  hours.parentElement.appendChild(status);
+  const recalculate = () => updateOvertimeHours(form, template);
+  ['timeFrom', 'timeTo'].forEach((name) => {
+    const input = form.elements[name];
+    if (!input) return;
+    input.addEventListener('input', recalculate);
+    input.addEventListener('change', recalculate);
+  });
+  recalculate();
+}
+
 function openTemplateForm(template, existingForm = null) {
   const form = $('user-template-form');
   const confirmation = $('user-template-confirmation');
@@ -1178,6 +1256,7 @@ function openTemplateForm(template, existingForm = null) {
     label.append(input, text);
     fields.appendChild(label);
   });
+  setupOvertimeHours(form, template);
   $('user-template-submit').textContent = existingForm ? 'Save' : 'Submit';
   $('user-template-dialog').showModal();
   form
@@ -1335,6 +1414,7 @@ async function deleteLeaveDurationRow() {
     )
       return;
     row.remove();
+    window.AppOutsideDismiss.markDirty($('leave-form-dialog'));
   } finally {
     button.disabled = rows.children.length <= 1;
     $('leave-add-duration').disabled = rows.children.length >= 100;
@@ -1454,18 +1534,30 @@ function openLeaveForm(existingForm = null) {
 async function submitLeaveRequest(event) {
   event.preventDefault();
   const form = $('leave-form');
-  if (!FormValidation.hasSufficientExplanation(form.elements.reason.value)) {
-    showErr('Insufficient explanation.');
-    form.elements.reason.focus();
-    return;
-  }
-  if (!leaveSignaturePad.hasSignature()) {
-    showErr('Add your signature before submitting.');
-    return;
-  }
+  if (pendingFormSubmissions.has(form)) return;
+  pendingFormSubmissions.add(form);
   const submit = form.querySelector('button[type="submit"]');
-  submit.disabled = true;
+  const wasDisabled = submit.disabled;
   try {
+    if (!form.reportValidity()) return;
+    if (!FormValidation.hasSufficientExplanation(form.elements.reason.value)) {
+      showErr('Insufficient explanation.');
+      form.elements.reason.focus();
+      return;
+    }
+    if (!leaveSignaturePad.hasSignature()) {
+      showErr('Add your signature before submitting.');
+      return;
+    }
+    const editing = formBeingEdited;
+    submit.disabled = true;
+    if (
+      !(await confirmFormSubmission(Boolean(editing))) ||
+      editing !== formBeingEdited ||
+      !$('leave-form-dialog').open
+    )
+      return;
+
     const values = new FormData(form);
     const formData = {
       name: values.get('name'),
@@ -1479,18 +1571,13 @@ async function submitLeaveRequest(event) {
       payType: values.get('payType'),
       signature: leaveSignaturePad.toDataURL()
     };
-    if (formBeingEdited) {
-      await api(
-        'updateMyForm',
-        formBeingEdited.id,
-        formBeingEdited.template_key,
-        formData
-      );
+    if (editing) {
+      await api('updateMyForm', editing.id, editing.template_key, formData);
     } else {
       await api('submitLeaveForm', formData);
     }
     $('leave-form-dialog').close();
-    const wasEdited = Boolean(formBeingEdited);
+    const wasEdited = Boolean(editing);
     formBeingEdited = null;
     if (wasEdited) await loadMyForms();
     else go(FORM_NAV.find(([id]) => id === 'user-dashboard'));
@@ -1500,7 +1587,8 @@ async function submitLeaveRequest(event) {
   } catch (error) {
     showErr(error.message || String(error));
   } finally {
-    submit.disabled = false;
+    submit.disabled = wasDisabled;
+    pendingFormSubmissions.delete(form);
   }
 }
 
@@ -1561,7 +1649,9 @@ function buildGenericFormSheet(formData, metadata, template) {
         ? formData[field.name]
           ? 'Acknowledged'
           : 'Not acknowledged'
-        : DateUtils.formatField(formData[field.name], field.type);
+        : template.key === 'ot-slip' && field.name === 'overtimeHours'
+          ? formatOvertimeHours(formData[field.name])
+          : DateUtils.formatField(formData[field.name], field.type);
     appendFormField(
       fields,
       field.label.toUpperCase(),
@@ -1951,6 +2041,8 @@ function openHeadSignature(form) {
 
 async function signAndForwardForm(event) {
   event.preventDefault();
+  const form = $('head-signature-form');
+  if (pendingFormSubmissions.has(form)) return;
   if (!formToSign) return;
   if (!headSignaturePad.hasSignature()) {
     showErr(
@@ -1963,6 +2055,7 @@ async function signAndForwardForm(event) {
     return;
   }
   const submit = $('head-signature-form').querySelector('[type="submit"]');
+  pendingFormSubmissions.add(form);
   submit.disabled = true;
   try {
     const isExecutiveApproval =
@@ -1991,6 +2084,7 @@ async function signAndForwardForm(event) {
     showErr(error.message || String(error));
   } finally {
     submit.disabled = false;
+    pendingFormSubmissions.delete(form);
   }
 }
 
@@ -2005,6 +2099,8 @@ function openFormRejection(form) {
 
 async function rejectSelectedForm(event) {
   event.preventDefault();
+  const form = $('form-rejection-form');
+  if (pendingFormSubmissions.has(form)) return;
   if (!formToReject) return;
   const reason = $('form-rejection-reason').value.trim();
   if (!reason) {
@@ -2013,6 +2109,7 @@ async function rejectSelectedForm(event) {
   }
 
   const submit = $('form-rejection-form').querySelector('[type="submit"]');
+  pendingFormSubmissions.add(form);
   submit.disabled = true;
   try {
     await api('reviewUserForm', formToReject.id, 'REJECTED', reason, '', null);
@@ -2025,6 +2122,7 @@ async function rejectSelectedForm(event) {
     showErr(error.message || String(error));
   } finally {
     submit.disabled = false;
+    pendingFormSubmissions.delete(form);
   }
 }
 
@@ -2038,12 +2136,15 @@ function openHrSignature(form) {
 
 async function signAndApproveForm(event) {
   event.preventDefault();
+  const form = $('hr-signature-form');
+  if (pendingFormSubmissions.has(form)) return;
   if (!formToApprove) return;
   if (!hrSignaturePad.hasSignature()) {
     showErr('Add your signature before approving this form.');
     return;
   }
   const submit = $('hr-signature-form').querySelector('[type="submit"]');
+  pendingFormSubmissions.add(form);
   submit.disabled = true;
   try {
     await api(
@@ -2063,6 +2164,7 @@ async function signAndApproveForm(event) {
     showErr(error.message || String(error));
   } finally {
     submit.disabled = false;
+    pendingFormSubmissions.delete(form);
   }
 }
 
@@ -2130,64 +2232,95 @@ function renderFormsForReview() {
 
 async function submitTemplateForm(event) {
   event.preventDefault();
+  const form = $('user-template-form');
+  if (pendingFormSubmissions.has(form)) return;
   const template = FORM_TEMPLATES.find(
-    (item) => item.key === $('user-template-form').dataset.templateKey
+    (item) => item.key === form.dataset.templateKey
   );
   if (!template) return;
-  const form = $('user-template-form');
+  pendingFormSubmissions.add(form);
   const submit = form.querySelector('[type="submit"]');
-  const explanation = form.querySelector('[data-explanation]');
-  if (
-    explanation &&
-    !FormValidation.hasSufficientExplanation(explanation.value)
-  ) {
-    showErr('Insufficient explanation.');
-    explanation.focus();
-    return;
-  }
-  if (!templateSignaturePad.hasSignature()) {
-    showErr('Add your signature before submitting.');
-    return;
-  }
-  const assetEditor = form.querySelector(
-    '[data-time-records="propertyRecords"]'
-  );
-  const returnEditor = form.querySelector('[data-asset-selection]');
-  if (returnEditor && !returnEditor.assetSelectionReady()) {
-    showErr(
-      returnEditor.querySelector('[role="status"]')?.textContent ||
-        'Your asset list is still loading.'
-    );
-    return;
-  }
-  if (returnEditor) {
-    const selected = returnEditor.getAssetSelection();
-    if (!selected.length || selected.length > 100) {
+  const wasDisabled = submit.disabled;
+  let assetEditor;
+  try {
+    if (template.key === 'ot-slip') {
+      const result = updateOvertimeHours(form, template);
+      const field = template.fields.find(
+        (item) => item.name === 'overtimeHours'
+      );
+      const overtimeError = overtimeValidationMessage(result, field);
+      if (overtimeError) {
+        showErr(overtimeError);
+        form.elements.timeTo.focus();
+        return;
+      }
+    }
+    if (!form.reportValidity()) return;
+    const explanation = form.querySelector('[data-explanation]');
+    if (
+      explanation &&
+      !FormValidation.hasSufficientExplanation(explanation.value)
+    ) {
+      showErr('Insufficient explanation.');
+      explanation.focus();
+      return;
+    }
+    if (!templateSignaturePad.hasSignature()) {
+      showErr('Add your signature before submitting.');
+      return;
+    }
+    assetEditor = form.querySelector('[data-time-records="propertyRecords"]');
+    const returnEditor = form.querySelector('[data-asset-selection]');
+    if (returnEditor && !returnEditor.assetSelectionReady()) {
       showErr(
-        selected.length > 100
-          ? 'Select no more than 100 assets.'
-          : 'Select at least one asset to return.'
+        returnEditor.querySelector('[role="status"]')?.textContent ||
+          'Your asset list is still loading.'
       );
       return;
     }
-    if (!formBeingEdited && form.elements.returnDate)
-      form.elements.returnDate.value = DateUtils.manilaDate();
-  }
-  if (assetEditor && !(await assetEditor.checkAssetTagsNow?.())) {
-    showErr(
-      assetEditor.querySelector('.asset-tag-status')?.textContent ||
-        'Change duplicate Tag # values before submitting.'
-    );
-    assetEditor.focusAssetTagConflict?.();
-    return;
-  }
-  if (assetEditor) assetEditor.setAssetTagSubmitBusy(true);
-  else submit.disabled = true;
-  try {
+    if (returnEditor) {
+      const selected = returnEditor.getAssetSelection();
+      if (!selected.length || selected.length > 100) {
+        showErr(
+          selected.length > 100
+            ? 'Select no more than 100 assets.'
+            : 'Select at least one asset to return.'
+        );
+        return;
+      }
+      if (!formBeingEdited && form.elements.returnDate)
+        form.elements.returnDate.value = DateUtils.manilaDate();
+    }
+    if (assetEditor && !(await assetEditor.checkAssetTagsNow?.())) {
+      showErr(
+        assetEditor.querySelector('.asset-tag-status')?.textContent ||
+          'Change duplicate Tag # values before submitting.'
+      );
+      assetEditor.focusAssetTagConflict?.();
+      return;
+    }
+    const editing = formBeingEdited;
+    submit.disabled = true;
+    assetEditor?.setAssetTagSubmitBusy(true);
+    if (
+      !(await confirmFormSubmission(Boolean(editing))) ||
+      editing !== formBeingEdited ||
+      !$('user-template-dialog').open
+    )
+      return;
+
     const values = new FormData(form);
     const data = {};
     template.fields.forEach((field) => {
       if (field.type === 'time-records' || field.legacyTimeRecordColumn) return;
+      if (template.key === 'ot-slip' && field.name === 'overtimeHours') {
+        data[field.name] = FormValidation.calculateOvertimeHours(
+          values.get('timeFrom'),
+          values.get('timeTo'),
+          field
+        ).hours;
+        return;
+      }
       data[field.name] =
         field.type === 'checkbox'
           ? values.get(field.name) === 'on'
@@ -2214,14 +2347,14 @@ async function submitTemplateForm(event) {
       data[returnEditor.dataset.assetSelection] =
         returnEditor.getAssetSelection();
     data.signature = templateSignaturePad.toDataURL();
-    if (formBeingEdited) {
-      await api('updateMyForm', formBeingEdited.id, template.key, data);
+    if (editing) {
+      await api('updateMyForm', editing.id, template.key, data);
     } else {
       await api('submitUserForm', template.key, data);
     }
     $('user-template-dialog').close();
     form.dataset.templateKey = '';
-    const wasEdited = Boolean(formBeingEdited);
+    const wasEdited = Boolean(editing);
     formBeingEdited = null;
     if (wasEdited) await loadMyForms();
     else go(FORM_NAV.find(([id]) => id === 'user-dashboard'));
@@ -2234,7 +2367,8 @@ async function submitTemplateForm(event) {
     showErr(error.message || String(error));
   } finally {
     if (assetEditor) assetEditor.setAssetTagSubmitBusy(false);
-    else submit.disabled = false;
+    else submit.disabled = wasDisabled;
+    pendingFormSubmissions.delete(form);
   }
 }
 
@@ -2488,7 +2622,13 @@ $('leave-form').elements.leaveType.onchange = () => {
   updateLeaveAllocation();
   refreshLeaveBalances(true);
 };
-$('leave-add-duration').onclick = () => addLeaveDurationRow();
+$('leave-add-duration').onclick = () => {
+  const rows = $('leave-duration-rows');
+  const previousCount = rows.children.length;
+  addLeaveDurationRow();
+  if (rows.children.length !== previousCount)
+    window.AppOutsideDismiss.markDirty($('leave-form-dialog'));
+};
 $('leave-delete-duration').onclick = deleteLeaveDurationRow;
 $('leave-form')
   .querySelectorAll('[name="payType"]')
@@ -2499,36 +2639,57 @@ $('leave-form')
     });
   });
 $('leave-form').onsubmit = submitLeaveRequest;
-$('uf_cancel_leave').onclick = () => {
+
+function guardedFormClose(dialog, close) {
+  return window.AppOutsideDismiss.guardClose(dialog, close, () =>
+    pendingFormSubmissions.has(dialog.querySelector('form'))
+  );
+}
+
+$('uf_cancel_leave').onclick = guardedFormClose($('leave-form-dialog'), () => {
   $('leave-form-dialog').close();
   formBeingEdited = null;
-};
+});
 $('uf_close_view').onclick = () => $('leave-view-dialog').close();
 $('user-template-form').onsubmit = submitTemplateForm;
 $('head-signature-form').onsubmit = signAndForwardForm;
 $('hr-signature-form').onsubmit = signAndApproveForm;
-$('hr-signature-cancel').onclick = () => {
-  $('hr-signature-dialog').close();
-  formToApprove = null;
-};
-$('head-signature-cancel').onclick = () => {
-  $('head-signature-dialog').close();
-  formToSign = null;
-};
-$('user-template-cancel').onclick = () => {
-  window.cancelAccountabilityTagChecks?.();
-  $('user-template-dialog').close();
-  $('user-template-form').dataset.templateKey = '';
-  formBeingEdited = null;
-};
+$('hr-signature-cancel').onclick = guardedFormClose(
+  $('hr-signature-dialog'),
+  () => {
+    $('hr-signature-dialog').close();
+    formToApprove = null;
+  }
+);
+$('head-signature-cancel').onclick = guardedFormClose(
+  $('head-signature-dialog'),
+  () => {
+    $('head-signature-dialog').close();
+    formToSign = null;
+  }
+);
+$('user-template-cancel').onclick = guardedFormClose(
+  $('user-template-dialog'),
+  () => {
+    $('user-template-dialog').close();
+    $('user-template-form').dataset.templateKey = '';
+    formBeingEdited = null;
+  }
+);
 $('user-template-dialog').addEventListener('close', () =>
   window.cancelAccountabilityTagChecks?.()
 );
 $('form-rejection-form').onsubmit = rejectSelectedForm;
-$('form-rejection-cancel').onclick = () => {
-  $('form-rejection-dialog').close();
-  formToReject = null;
-};
+$('form-rejection-cancel').onclick = guardedFormClose(
+  $('form-rejection-dialog'),
+  () => {
+    $('form-rejection-dialog').close();
+    formToReject = null;
+  }
+);
+$('form-rejection-dialog').addEventListener('close', () => {
+  $('form-rejection-reason').value = '';
+});
 $('staff-announcements-acknowledge').onclick = acknowledgePendingAnnouncements;
 $('staff-announcements-dialog').addEventListener('cancel', (event) =>
   event.preventDefault()

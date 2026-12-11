@@ -12,7 +12,8 @@ const {
 const FORM_TEMPLATES = require('../../shared/FormTemplates');
 const {
   hasSufficientExplanation,
-  duplicateAssetTagIndexes
+  duplicateAssetTagIndexes,
+  calculateOvertimeHours
 } = require('../../shared/FormValidation');
 const {
   canEditForm,
@@ -121,6 +122,7 @@ function validateUserForm(templateKey, data = {}) {
     errors.push('Add your signature before submitting.');
 
   template.fields.forEach((field) => {
+    if (templateKey === 'ot-slip' && field.name === 'overtimeHours') return;
     if (
       field.type === 'time-records' ||
       field.type === 'asset-selection' ||
@@ -232,6 +234,20 @@ function validateUserForm(templateKey, data = {}) {
     }
     clean[field.name] = value;
   });
+
+  if (templateKey === 'ot-slip') {
+    const field = template.fields.find((item) => item.name === 'overtimeHours');
+    const result = calculateOvertimeHours(clean.timeFrom, clean.timeTo, field);
+    clean.overtimeHours = result.hours ?? '';
+    if (result.error === 'order')
+      errors.push(
+        'Authorized Time To must be later than Authorized Time From.'
+      );
+    if (result.error === 'range')
+      errors.push(
+        `Overtime Hours must be between ${field.min} and ${field.max}.`
+      );
+  }
 
   const timeRecordField = template.fields.find(
     (field) => field.type === 'time-records'

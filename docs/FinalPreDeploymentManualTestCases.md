@@ -1721,15 +1721,45 @@ the current status, scheduled archive, and access rules.
 
 **Test Steps:**
 
-1. Try hours 0, 0.25, 24, 24.25 and 0.3 with otherwise valid details.
-2. Enter valid shift/date/from/to and sufficient reason.
-3. Submit 1.25 hours and reopen.
+1. Enter valid shift/date/from/to and sufficient reason; confirm the hours are
+   calculated and read-only, using hours and mins (for example 6:17 PM to
+   11:45 PM displays **5 hours 28 mins**). Confirm saved and printed requests use
+   the same display while the submitted/stored total remains numeric.
+2. Change either time through typed AM/PM entry and the native time picker and
+   confirm the total updates. Try a missing or malformed time, an equal or earlier
+   end time (including 10:58 AM to 12:58 AM). Confirm **Invalid** replaces the
+   previous total and an explanation appears. Try one minute, ten minutes, and
+   6:31 PM to 11:45 PM; confirm each is valid and the last totals 314 / 60 hours.
+3. Submit and reopen a pending request after changing its times; confirm the
+   saved total matches the times.
 
-**Expected Result:** Only 0.25–24 in quarter-hour increments succeeds; date and times use valid formats. Hours are entered manually: no automatic reconciliation to the schedule is claimed.
+**Expected Result:** The server calculates hours as elapsed whole minutes divided
+by 60 from valid same-day times, with the end later than the start. Every positive
+whole-minute duration is accepted, including durations shorter than 15 minutes.
+Missing or invalid times and equal or earlier end times are rejected; no rounding
+or deductions occur. A missing or tampered client total does not affect the saved
+calculation.
 
-**Data Integrity Check:** OT serial and exact requested hours persist; no scanner or payroll overtime is generated.
+**Confirmation regression (rendered checks pending):** Repeat with Leave and each
+generic template, including permitted pending edits. Invalid entries must not
+open submit confirmation. For valid drafts, verify **SUBMIT this request?** or
+**SAVE these changes?**, Yes/No buttons, initial focus on No, and no API write
+before Yes. No/Escape must preserve fields, selections, signature, and edit
+context. Repeated clicks must create one prompt and one write. A failed write
+must preserve the draft for retry; success must close and reopen cleanly.
 
-**Result:** Pass
+For unsaved typed values, selections, added/deleted rows, and drawn/cleared
+signatures, use X/Cancel/Escape in form, signature, and rejection dialogs. Verify
+**Discard unsaved work?** / **Are you sure? You have unsaved written work.** with
+Yes/No: No/Escape preserves everything; Yes closes and cleans up once. Initial
+autofill or loaded saved values alone must close without this prompt. Dirty
+outside clicks must leave the dialog and existing validation feedback intact
+without a message, confirmation, or cleanup. Clean outside clicks, read-only
+viewers, and dialogs marked never-dismiss must retain their existing behavior.
+
+**Data Integrity Check:** OT serial and exact calculated hours persist on creation and permitted pending edits; no scanner or payroll overtime is generated.
+
+**Result:** Prior manual-entry behavior was recorded Pass; the calculated-hours behavior is not manually tested.
 
 **Notes / Evidence:** ____________________  
 **Variant / tester / execution date / defect reference:** ____________________

@@ -40,7 +40,8 @@ const {
   validateApprovalSignature,
   formatSerialNumber,
   currentSerialYear,
-  canEditForm
+  canEditForm,
+  updateMyForm
 } = require('../server/services/FormService');
 const { buildReviewScope } = require('../server/services/FormReviewScope');
 const { initializeTaskSchema } = require('../server/db/TaskSchema');
@@ -564,6 +565,7 @@ test('all supplied non-leave form templates accept valid field data', () => {
             : values[field.type]
       ])
     );
+    if (template.key === 'ot-slip') data.timeTo = '09:15';
     for (const field of template.fields.filter(
       (item) => item.type === 'time-records'
     )) {
@@ -892,17 +894,180 @@ test('non-leave form submissions enforce required fields and date/time relations
       'Date/time of return must not be before departure.'
     )
   );
-  assert.ok(
-    validateUserForm('ot-slip', {
+  const overtime = validateUserForm('ot-slip', {
+    department: 'Operations',
+    regularShiftTime: '8:00 AM - 5:00 PM',
+    overtimeDate: '2026-10-19',
+    timeFrom: '17:00',
+    timeTo: '18:00',
+    overtimeHours: '1.1',
+    reason: 'Support'
+  });
+  assert.equal(overtime.data.overtimeHours, 1);
+  assert.ok(!overtime.errors.includes('Overtime Hours has an invalid increment.'));
+});
+
+test('overtime totals derive from same-day times and ignore client-supplied hours', () => {
+  const valid = {
+    name: 'Sample Employee',
+    employeeNo: '00123456',
+    department: 'Operations',
+    regularShiftTime: '8:00 AM - 5:00 PM',
+    overtimeDate: '2026-10-19',
+    timeFrom: '17:00',
+    timeTo: '18:15',
+    reason: 'Prepare the payroll release',
+    signature: 'data:image/png;base64,iVBORw0KGgo='
+  };
+  const missingClientTotal = validateUserForm('ot-slip', valid);
+  assert.deepEqual(missingClientTotal.errors, []);
+  assert.equal(missingClientTotal.data.overtimeHours, 1.25);
+
+  for (const overtimeHours of ['0.25', '999', '0.3', 'not-a-number']) {
+    const result = validateUserForm('ot-slip', { ...valid, overtimeHours });
+    assert.deepEqual(
+      result.errors,
+      [],
+      `ignored client total ${overtimeHours}`
+    );
+    assert.equal(result.data.overtimeHours, 1.25);
+  }
+
+  for (const [timeFrom, timeTo, minutes] of [
+    ['18:31', '23:45', 314],
+    ['17:00', '18:10', 70],
+    ['17:00', '17:01', 1],
+    ['00:00', '23:59', 1439]
+  ]) {
+    const result = validateUserForm('ot-slip', {
+      ...valid,
+      timeFrom,
+      timeTo,
+      overtimeHours: '999'
+    });
+    assert.deepEqual(result.errors, [], `${minutes}-minute duration is valid`);
+    assert.equal(result.data.overtimeHours, minutes / 60);
+  }
+
+  for (const [timeFrom, timeTo, expectedError] of [
+    ['', '18:15', 'Authorized Time From is required.'],
+    ['25:00', '18:15', 'Authorized Time From must be a valid time.'],
+    ['17:00', '', 'Authorized Time To is required.'],
+    ['17:00', '25:00', 'Authorized Time To must be a valid time.'],
+    [
+      '18:00',
+      '17:00',
+      'Authorized Time To must be later than Authorized Time From.'
+    ],
+    [
+      '17:00',
+      '17:00',
+      'Authorized Time To must be later than Authorized Time From.'
+    ],
+    [
+      '23:45',
+      '00:01',
+      'Authorized Time To must be later than Authorized Time From.'
+    ],
+    ['17:00:30', '18:15', 'Authorized Time From must be a valid time.']
+  ]) {
+    const result = validateUserForm('ot-slip', {
+      ...valid,
+      timeFrom,
+      timeTo,
+      overtimeHours: '3'
+    });
+    assert.equal(result.data.overtimeHours, '');
+    assert.ok(result.errors.includes(expectedError), expectedError);
+  }
+});
+
+test('permitted pending overtime edits persist recalculated hours', async (t) => {
+  const { pool } = require('../server/db/database');
+  const account = {
+    email: 'user@example.invalid',
+    role: 'USER',
+    active: 1,
+    extra_perms: ''
+  };
+  const identityExecute = accountIdentityMock(() => account);
+  t.mock.method(pool, 'execute', async (sql, values) => {
+    const result = await identityExecute(sql, values);
+    if (
+      sql.includes('FROM employees') &&
+      !sql.includes('SELECT record_status')
+    ) {
+      if (result[0][0]) {
+        result[0][0].position = 'Staff';
+        result[0][0].department = 'Operations';
+      }
+    }
+    return result;
+  });
+
+  const employeeId = `TEST-${account.email}`;
+  const savedForm = {
+    id: 44,
+    control_no: 'OT-2026-000044',
+    template_key: 'ot-slip',
+    status: 'PENDING',
+    review_stage: 'HEAD',
+    head_reviewer_email: 'officer@example.invalid',
+    secondary_head_reviewer_email: null,
+    task_taken: 0,
+    form_data: JSON.stringify({
+      name: 'Sample Employee',
+      employeeNo: 'TEST001',
       department: 'Operations',
       regularShiftTime: '8:00 AM - 5:00 PM',
       overtimeDate: '2026-10-19',
       timeFrom: '17:00',
       timeTo: '18:00',
-      overtimeHours: '1.1',
-      reason: 'Support'
-    }).errors.includes('Overtime Hours has an invalid increment.')
+      overtimeHours: 1,
+      reason: 'Prepare the payroll release',
+      signature: 'data:image/png;base64,iVBORw0KGgo='
+    })
+  };
+  let updatedData;
+  const connection = {
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {},
+    release() {},
+    execute: async (sql, values) => {
+      if (sql.startsWith('SELECT template_key FROM user_forms'))
+        return [[{ template_key: 'ot-slip' }]];
+      if (sql.includes('SELECT e.record_id FROM user_roles u JOIN employees e'))
+        return [[{ record_id: employeeId }]];
+      if (sql.startsWith('SELECT id, control_no, template_key, form_data'))
+        return [[savedForm]];
+      if (sql.startsWith('UPDATE user_forms SET form_data = ?')) {
+        updatedData = JSON.parse(values[0]);
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.startsWith('INSERT INTO audit_logs'))
+        return [{ affectedRows: 1 }];
+      throw new Error(`Unexpected edit query: ${sql}`);
+    }
+  };
+  t.mock.method(pool, 'getConnection', async () => connection);
+
+  const result = await updateMyForm(
+    { session: { userEmail: account.email } },
+    savedForm.id,
+    'ot-slip',
+    {
+      timeFrom: '18:31',
+      timeTo: '23:45',
+      overtimeHours: '0.25',
+      regularShiftTime: '8:00 AM - 5:00 PM',
+      overtimeDate: '2026-10-19',
+      reason: 'Prepare the payroll release',
+      signature: 'data:image/png;base64,iVBORw0KGgo='
+    }
   );
+  assert.equal(result.status, 'PENDING');
+  assert.equal(updatedData.overtimeHours, 314 / 60);
 });
 
 test('account passwords are stored as verifiable hashes, never plaintext', () => {

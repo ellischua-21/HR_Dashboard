@@ -2,6 +2,62 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createBrowser } = require('./helpers/Browser');
 
+function installFormData(browser) {
+  browser.context.FormData = class {
+    constructor(form) {
+      this.values = new Map();
+      for (const control of form.elements) {
+        const name = control.name || control.getAttribute('name');
+        const type = control.type || control.getAttribute('type');
+        if (
+          !name ||
+          control.disabled ||
+          (['checkbox', 'radio'].includes(type) && !control.checked)
+        )
+          continue;
+        this.values.set(name, type === 'checkbox' ? 'on' : control.value);
+      }
+    }
+    get(name) {
+      return this.values.get(name) ?? null;
+    }
+  };
+}
+
+const settleFormEvents = () => new Promise((resolve) => setImmediate(resolve));
+
+function formInteractionBrowser() {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.enableDocumentEvents();
+  installFormData(browser);
+  browser.evaluate(
+    "session = { role: 'USER', email: 'user@example.invalid', full_name: 'User', perms: ['forms.self'] }; employeeProfile = { name: 'User', emp_no: '00123456', position: 'Staff', department: 'Operations' }"
+  );
+  browser.context.fetch = async (url) => ({
+    ok: true,
+    json: async () =>
+      url.endsWith('/listMyForms')
+        ? { forms: [] }
+        : { signature: null, balances: {}, conflictIndexes: [] }
+  });
+  return browser;
+}
+
+function assertFormConfirmation(browser, title) {
+  const dialog = browser.document.querySelector('.app-confirm-dialog');
+  assert.ok(dialog?.open, `${title}: opens`);
+  assert.equal(dialog.querySelector('#app-confirm-title').textContent, title);
+  assert.equal(dialog.querySelector('.app-confirm-accept').textContent, 'Yes');
+  assert.equal(dialog.querySelector('.app-confirm-cancel').textContent, 'No');
+  assert.ok(
+    browser.document.activeElement ===
+      dialog.querySelector('.app-confirm-cancel'),
+    'No has initial focus'
+  );
+  return dialog;
+}
+
 test('API requests use Node on localhost, the live proxy on public hosts, and explicit overrides', async () => {
   for (const [hostname, override, expectedBase] of [
     ['localhost', null, 'http://localhost:3001/api'],
@@ -2711,11 +2767,76 @@ test('Admin View uses balanced controls and colored KPI cards', () => {
   assert.match(styles, /\.performance-charts h2, #view-hr-performance > \.panel > h2 \{[^}]*16px/);
   assert.match(styles, /\.performance-tasks-table \.actions > button \{[^}]*76px[^}]*44px/);
   assert.match(styles, /\.dashboard-mode-switch \{[^}]*width: 230px;/);
+  assert.match(styles, /\.dashboard-mode-switch\[hidden\] \{\s*display: none;/);
   assert.match(styles, /\.task-assignment-dialog \.actions > button \{[^}]*120px[^}]*44px/);
   assert.match(styles, /\.task-history-dialog button \{ min-height: 44px; \}/);
   assert.match(theme, /#view-hr-performance \.performance-kpis article:nth-child\(3n \+ 2\) \{[^}]*var\(--ui-sage\)[^}]*var\(--ui-sage-soft\)/);
   assert.match(theme, /#view-hr-performance \.performance-kpis article:nth-child\(3n\) \{[^}]*#c49842[^}]*var\(--ui-gold-soft\)/);
   assert.match(theme, /#view-hr-performance \.panel \{\s*transition: none;/);
+});
+
+test('dashboard switch stays role-limited through navigation, sign-out, and role changes', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const { context, document } = browser;
+  const control = document.getElementById('dashboard-mode-switch');
+  const routes = [];
+  const routeFunction = context.go;
+  context.go = (route) => routes.push(route);
+
+  for (const role of ['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN']) {
+    routes.length = 0;
+    browser.evaluate(
+      `session = { role: '${role}', email: 'test@example.invalid', perms: [] }; dashboardMode = 'personal'; initializeLandingWelcome();`
+    );
+    document.getElementById('landing-welcome-slot').hidden = false;
+    const authorized = ['HR', 'ADMIN'].includes(role);
+    assert.equal(control.hidden, !authorized, role);
+    assert.equal(control.disabled, !authorized, role);
+    assert.equal(control.tabIndex, authorized ? 0 : -1, role);
+    if (authorized) {
+      assert.equal(
+        control.textContent,
+        role === 'HR' ? 'Switch to HR Overview' : 'Switch to Admin View'
+      );
+      for (let repeat = 0; repeat < 3; repeat++)
+        context.updateDashboardModeSwitch();
+      await control.click();
+      assert.equal(browser.evaluate('dashboardMode'), 'work', role);
+      assert.equal(control.textContent, 'Switch to My Dashboard', role);
+      await control.click();
+      assert.equal(browser.evaluate('dashboardMode'), 'personal', role);
+      assert.equal(routes.length, 2, role);
+    } else {
+      for (let repeat = 0; repeat < 3; repeat++)
+        context.updateDashboardModeSwitch();
+      await control.click();
+      assert.equal(browser.evaluate('dashboardMode'), 'personal', role);
+      assert.equal(routes.length, 0, role);
+    }
+  }
+
+  browser.evaluate(
+    "session = { role: 'ADMIN', email: 'admin@example.invalid', perms: [] }; dashboardMode = 'work'; updateDashboardModeSwitch()"
+  );
+  context.showLogin();
+  assert.equal(control.hidden, true);
+  assert.equal(control.disabled, true);
+  assert.equal(control.tabIndex, -1);
+
+  browser.evaluate(
+    "session = { role: 'USER', email: 'user@example.invalid', perms: [] }; initializeLandingWelcome()"
+  );
+  assert.equal(control.hidden, true);
+  assert.equal(control.disabled, true);
+  browser.evaluate("session.role = 'ADMIN'; updateDashboardModeSwitch()");
+  assert.equal(control.hidden, false);
+  browser.evaluate("session.role = 'HEAD'; updateDashboardModeSwitch()");
+  assert.equal(control.hidden, true);
+  assert.equal(control.disabled, true);
+  context.go = routeFunction;
+  routeFunction(['hr-performance', 'HR Performance', 'admin.manage']);
+  assert.equal(document.getElementById('view-hr-performance').hidden, true);
 });
 
 test('setup ADMIN gets an empty personal view and the work-view switch without self-data calls', async () => {
@@ -3062,6 +3183,822 @@ test('Assets page has four summary columns, keyboard row activation, and approve
   await view.click();
   assert.equal(viewedForm.id, 15);
   assert.equal(document.getElementById('assets-detail-dialog').open, false);
+});
+
+test('Overtime form recalculates a read-only total on open and includes it when saving an edit', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  const { document, context } = browser;
+  browser.evaluate(
+    "session = { role: 'USER', email: 'user@example.invalid', full_name: 'User', perms: ['forms.self'] }; employeeProfile = { name: 'User', emp_no: '00123456', department: 'Operations' }; assignedFormReviewer = null"
+  );
+  context.fetch = async (url, options = {}) => {
+    const method = url.split('/').pop();
+    if (method === 'updateMyForm') submitted = JSON.parse(options.body).args[2];
+    return {
+      ok: true,
+      json: async () => ({ signature: null, forms: [] })
+    };
+  };
+  let submitted;
+  context.FormData = class {
+    constructor(form) {
+      this.values = new Map(
+        form.elements
+          .filter((input) => input.name && !input.disabled)
+          .map((input) => [input.name, input.value])
+      );
+    }
+    get(name) {
+      return this.values.get(name) ?? null;
+    }
+  };
+  browser.evaluate(
+    "templateSignaturePad.hasSignature = () => true; templateSignaturePad.toDataURL = () => 'data:image/png;base64,iVBORw0KGgo='"
+  );
+  context.appConfirm = async (message, options) => {
+    assert.equal(message, '');
+    assert.equal(options.title, 'SAVE these changes?');
+    assert.equal(options.confirmText, 'Yes');
+    assert.equal(options.cancelText, 'No');
+    return true;
+  };
+  const template = context.FORM_TEMPLATES.find(
+    (item) => item.key === 'ot-slip'
+  );
+  context.openTemplateForm(template, {
+    id: 44,
+    template_key: 'ot-slip',
+    form_data: {
+      timeFrom: '17:00',
+      timeTo: '18:00',
+      overtimeHours: 99
+    }
+  });
+
+  const form = document.getElementById('user-template-form');
+  const hours = form.elements.overtimeHours;
+  const timeFrom = form.elements.timeFrom;
+  const timeTo = form.elements.timeTo;
+  browser.installDateTimeInputs();
+  const visibleTime = (source) =>
+    source.parentElement.querySelector('input[type="text"]');
+  const chooseTime = (source) =>
+    source.parentElement.querySelector('.date-time-entry-picker');
+  assert.equal(hours.readOnly, true);
+  assert.equal(hours.disabled, false);
+  assert.equal(hours.value, '1 hour 0 mins');
+  assert.equal(visibleTime(timeFrom).value, '5:00 PM');
+  assert.equal(visibleTime(timeTo).value, '6:00 PM');
+
+  visibleTime(timeTo).value = '7:15 PM';
+  await visibleTime(timeTo).trigger('input');
+  assert.equal(timeTo.value, '19:15');
+  assert.equal(hours.value, '2 hours 15 mins');
+  visibleTime(timeFrom).value = '6:00 PM';
+  await visibleTime(timeFrom).trigger('input');
+  assert.equal(timeFrom.value, '18:00');
+  assert.equal(hours.value, '1 hour 15 mins');
+
+  visibleTime(timeFrom).value = '';
+  await visibleTime(timeFrom).trigger('input');
+  assert.equal(timeFrom.value, '');
+  assert.equal(hours.value, 'Invalid');
+  visibleTime(timeFrom).value = '5:00 PM';
+  await visibleTime(timeFrom).trigger('input');
+  assert.equal(hours.value, '2 hours 15 mins');
+
+  visibleTime(timeTo).value = '7:30 PM';
+  await visibleTime(timeTo).trigger('change');
+  assert.equal(hours.value, '2 hours 30 mins');
+  visibleTime(timeTo).value = 'not a time';
+  await visibleTime(timeTo).trigger('change');
+  assert.equal(timeTo.value, '');
+  assert.equal(hours.value, 'Invalid');
+
+  visibleTime(timeTo).value = '7:15 PM';
+  await visibleTime(timeTo).trigger('input');
+  assert.equal(hours.value, '2 hours 15 mins');
+  let pickerOpens = 0;
+  timeTo.showPicker = () => pickerOpens++;
+  await chooseTime(timeTo).click();
+  assert.equal(pickerOpens, 1);
+  timeTo.value = '19:31';
+  await timeTo.trigger('input');
+  await timeTo.trigger('change');
+  assert.equal(visibleTime(timeTo).value, '7:31 PM');
+  assert.equal(hours.value, '2 hours 31 mins');
+
+  visibleTime(timeTo).value = '7:10 PM';
+  await visibleTime(timeTo).trigger('input');
+  assert.equal(hours.value, '2 hours 10 mins');
+  visibleTime(timeFrom).value = '6:31 PM';
+  await visibleTime(timeFrom).trigger('input');
+  visibleTime(timeTo).value = '11:45 PM';
+  await visibleTime(timeTo).trigger('input');
+  assert.equal(hours.value, '5 hours 14 mins');
+  visibleTime(timeFrom).value = '6:17 PM';
+  await visibleTime(timeFrom).trigger('input');
+  assert.equal(hours.value, '5 hours 28 mins');
+  form.elements.overtimeDate.value = '2026-10-19';
+  form.elements.regularShiftTime.value = '8:00 AM - 5:00 PM';
+  form.elements.reason.value = 'Prepare the payroll release';
+
+  await context.submitTemplateForm({ preventDefault() {} });
+  assert.equal(submitted.overtimeHours, 328 / 60);
+});
+
+test('overtime duration display preserves every whole minute and saved document output', () => {
+  const browser = formInteractionBrowser();
+  for (let minutes = 1; minutes < 1440; minutes++) {
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    assert.equal(
+      browser.context.formatOvertimeHours(minutes / 60),
+      `${hours} ${hours === 1 ? 'hour' : 'hours'} ${mins} ${mins === 1 ? 'min' : 'mins'}`
+    );
+  }
+  const data = { overtimeHours: 328 / 60 };
+  const sheet = browser.context.buildGenericFormSheet(
+    data,
+    { status: 'PENDING', submittedAt: '2026-12-11' },
+    browser.context.formTemplate('ot-slip')
+  );
+  assert.match(sheet.textContent, /OVERTIME HOURS5 hours 28 mins/);
+  assert.equal(
+    data.overtimeHours,
+    328 / 60,
+    'formatting does not change saved data'
+  );
+});
+
+test('Overtime Hours hides native number spinners only on its read-only field', () => {
+  const styles = require('node:fs').readFileSync(
+    'public/css/Styles.css',
+    'utf8'
+  );
+
+  assert.match(
+    styles,
+    /#user-template-fields input\[name='overtimeHours'\]\[readonly\] \{\s*appearance: textfield;\s*-moz-appearance: textfield;/
+  );
+  assert.match(
+    styles,
+    /#user-template-fields input\[name='overtimeHours'\]\[readonly\]::\-webkit-inner-spin-button,[\s\S]*?#user-template-fields input\[name='overtimeHours'\]\[readonly\]::\-webkit-outer-spin-button \{\s*-webkit-appearance: none;\s*margin: 0;/
+  );
+});
+
+test('Leave Application asks before submitting and No preserves the draft and selected values', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.enableDocumentEvents();
+  installFormData(browser);
+  const { context, document } = browser;
+  browser.evaluate(
+    "session = { role: 'USER', email: 'user@example.invalid', full_name: 'User', perms: ['forms.self'] }; employeeProfile = { name: 'User', emp_no: '00123456', position: 'Staff', department: 'Operations' }; leaveSignaturePad.hasSignature = () => true; leaveSignaturePad.toDataURL = () => 'saved-signature'"
+  );
+  const writes = [];
+  context.fetch = async (url) => {
+    const method = url.split('/').at(-1);
+    if (method === 'submitLeaveForm' || method === 'updateMyForm')
+      writes.push(method);
+    return {
+      ok: true,
+      json: async () =>
+        method === 'getMySavedSignature'
+          ? { signature: null }
+          : { year: 2026, balances: {} }
+    };
+  };
+  context.openLeaveForm();
+  const form = document.getElementById('leave-form');
+  form.elements.leaveType.value = 'Vacation Leave (VL)';
+  form.elements.reason.value = 'Attend a family appointment.';
+  form.elements.confirmation.checked = true;
+  const payChoices = form.querySelectorAll('[name="payType"]');
+  payChoices[0].checked = true;
+  const duration = document
+    .getElementById('leave-duration-rows')
+    .querySelectorAll('[data-duration-field]');
+  duration.find((input) => input.dataset.durationField === 'dateFrom').value =
+    '2026-12-14';
+  duration.find((input) => input.dataset.durationField === 'dateTo').value =
+    '2026-12-14';
+  duration.find((input) => input.dataset.durationField === 'days').value = '1';
+
+  const pending = form.trigger('submit');
+  const confirmation = document.querySelector('.app-confirm-dialog');
+  assert.equal(
+    confirmation.querySelector('#app-confirm-title').textContent,
+    'SUBMIT this request?'
+  );
+  assert.equal(
+    confirmation.querySelector('.app-confirm-accept').textContent,
+    'Yes'
+  );
+  assert.equal(
+    confirmation.querySelector('.app-confirm-cancel').textContent,
+    'No'
+  );
+  assert.equal(
+    document.activeElement,
+    confirmation.querySelector('.app-confirm-cancel')
+  );
+  assert.deepEqual(writes, []);
+  await confirmation.querySelector('.app-confirm-cancel').click();
+  await pending;
+
+  assert.equal(document.getElementById('leave-form-dialog').open, true);
+  assert.equal(form.elements.leaveType.value, 'Vacation Leave (VL)');
+  assert.equal(form.elements.reason.value, 'Attend a family appointment.');
+  assert.equal(form.elements.confirmation.checked, true);
+  assert.equal(payChoices[0].checked, true);
+  assert.equal(browser.evaluate('formBeingEdited'), null);
+  assert.deepEqual(writes, []);
+});
+
+test('every generic pending edit shares confirmation and Escape preserves its draft', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.enableDocumentEvents();
+  installFormData(browser);
+  const { context, document } = browser;
+  browser.evaluate(
+    "session = { role: 'USER', email: 'user@example.invalid', full_name: 'User', perms: ['forms.self'] }; employeeProfile = { name: 'User', emp_no: '00123456', position: 'Staff', department: 'Operations' }; templateSignaturePad.hasSignature = () => true; templateSignaturePad.toDataURL = () => 'saved-signature'"
+  );
+  const writes = [];
+  context.fetch = async (url) => {
+    const method = url.split('/').at(-1);
+    if (method === 'submitUserForm' || method === 'updateMyForm')
+      writes.push(method);
+    return {
+      ok: true,
+      json: async () =>
+        method === 'getMySavedSignature'
+          ? { signature: null }
+          : method === 'listMyForms'
+            ? { forms: [] }
+            : { conflictIndexes: [] }
+    };
+  };
+
+  const templates = context.FORM_TEMPLATES.filter(
+    (template) => template.key !== 'leave-2026'
+  );
+  for (const [index, template] of templates.entries()) {
+    const existing = {
+      id: 400 + index,
+      template_key: template.key,
+      form_data: {}
+    };
+    context.openTemplateForm(template, existing);
+    const form = document.getElementById('user-template-form');
+    for (const field of template.fields) {
+      const input = form.elements[field.name];
+      if (!input) continue;
+      if (field.type === 'checkbox') input.checked = true;
+      else if (field.type === 'date') input.value = '2026-12-11';
+      else if (field.type === 'time') input.value = '17:00';
+      else if (field.type === 'datetime-local')
+        input.value = '2026-12-11T17:00';
+      else if (field.type === 'number') input.value = String(field.min || 1);
+      else
+        input.value = field.explanation
+          ? 'This is a sufficiently detailed reason.'
+          : 'Saved test value';
+    }
+    if (template.key === 'ot-slip') form.elements.timeTo.value = '18:00';
+    form.elements.confirmation.checked = true;
+    form.querySelectorAll('[data-time-records]').forEach((editor) => {
+      editor.checkAssetTagsNow = async () => true;
+      editor.setAssetTagSubmitBusy = () => {};
+    });
+    const returns = form.querySelector('[data-asset-selection]');
+    if (returns) {
+      returns.assetSelectionReady = () => true;
+      returns.getAssetSelection = () => [
+        { formId: 1, rowIndex: 0, returnRemarks: '' }
+      ];
+    }
+
+    const pending = form.trigger('submit');
+    await new Promise((resolve) => setImmediate(resolve));
+    const confirmation = document.querySelector('.app-confirm-dialog');
+    assert.ok(confirmation?.open, `${template.key}: confirmation opens`);
+    assert.equal(
+      confirmation.querySelector('#app-confirm-title').textContent,
+      'SAVE these changes?',
+      template.key
+    );
+    assert.equal(
+      confirmation.querySelector('.app-confirm-accept').textContent,
+      'Yes'
+    );
+    assert.equal(
+      confirmation.querySelector('.app-confirm-cancel').textContent,
+      'No'
+    );
+    assert.ok(
+      document.activeElement ===
+        confirmation.querySelector('.app-confirm-cancel')
+    );
+    assert.deepEqual(writes, [], template.key);
+    await confirmation.trigger('cancel');
+    await pending;
+    assert.equal(document.getElementById('user-template-dialog').open, true);
+    assert.equal(browser.evaluate('formBeingEdited.id'), existing.id);
+    assert.equal(form.elements.confirmation.checked, true);
+    assert.deepEqual(writes, [], template.key);
+    await document.getElementById('user-template-cancel').click();
+  }
+});
+
+test('submit and save wait for Yes, reject duplicates, retain failed drafts, and clean up after retry', async () => {
+  for (const leave of [true, false]) {
+    for (const isEdit of [false, true]) {
+      const browser = formInteractionBrowser();
+      const { context, document } = browser;
+      const existing = isEdit
+        ? {
+            id: 45,
+            template_key: leave ? 'leave-2026' : 'authority-to-deduct',
+            form_data: {}
+          }
+        : null;
+      if (leave) context.openLeaveForm(existing);
+      else
+        context.openTemplateForm(
+          context.formTemplate('authority-to-deduct'),
+          existing
+        );
+      const form = document.getElementById(
+        leave ? 'leave-form' : 'user-template-form'
+      );
+      const dialog = document.getElementById(
+        leave ? 'leave-form-dialog' : 'user-template-dialog'
+      );
+      const field = leave ? form.elements.reason : form.elements.particulars;
+      field.value = 'Keep this written work after a failed save.';
+      await field.trigger('input');
+      form.elements.confirmation.checked = true;
+      if (leave) form.elements.leaveType.value = 'Vacation Leave (VL)';
+      const padName = leave ? 'leaveSignaturePad' : 'templateSignaturePad';
+      browser.evaluate(
+        `${padName}.toDataURL = () => 'data:image/png;base64,signed'`
+      );
+      await document
+        .getElementById(
+          leave ? 'leave-signature-pad' : 'template-signature-pad'
+        )
+        .trigger('pointerdown', { pointerId: 1, clientX: 10, clientY: 10 });
+      assert.ok(browser.evaluate(`${padName}.hasSignature()`));
+
+      const writes = [];
+      let releaseRequest;
+      context.fetch = async (url, options = {}) => {
+        const method = url.split('/').at(-1);
+        if (
+          ['submitLeaveForm', 'submitUserForm', 'updateMyForm'].includes(method)
+        ) {
+          writes.push({ method, args: JSON.parse(options.body).args });
+          return new Promise((resolve) => {
+            releaseRequest = resolve;
+          });
+        }
+        return {
+          ok: true,
+          json: async () => ({ forms: [], signature: null, balances: {} })
+        };
+      };
+      let confirmations = 0;
+      const realConfirm = context.appConfirm;
+      context.appConfirm = (...args) => {
+        confirmations++;
+        return realConfirm(...args);
+      };
+      const submit = form.querySelector('[type="submit"]');
+      const pending = form.trigger('submit');
+      const confirmation = assertFormConfirmation(
+        browser,
+        isEdit ? 'SAVE these changes?' : 'SUBMIT this request?'
+      );
+      await form.trigger('submit');
+      assert.equal(confirmations, 1);
+      assert.equal(writes.length, 0);
+      assert.equal(submit.disabled, true);
+      await confirmation.trigger('cancel');
+      await pending;
+      assert.equal(submit.disabled, false);
+      assert.equal(field.value, 'Keep this written work after a failed save.');
+      assert.equal(form.elements.confirmation.checked, true);
+      assert.equal(
+        browser.evaluate('formBeingEdited?.id ?? null'),
+        existing?.id ?? null
+      );
+      assert.ok(browser.evaluate(`${padName}.hasSignature()`));
+
+      const saving = form.trigger('submit');
+      assertFormConfirmation(
+        browser,
+        isEdit ? 'SAVE these changes?' : 'SUBMIT this request?'
+      );
+      await confirmation.querySelector('.app-confirm-accept').click();
+      await settleFormEvents();
+      assert.equal(writes.length, 1);
+      assert.equal(
+        writes[0].method,
+        isEdit ? 'updateMyForm' : leave ? 'submitLeaveForm' : 'submitUserForm'
+      );
+      await form.trigger('submit');
+      assert.equal(writes.length, 1);
+      await dialog.trigger('cancel');
+      assert.ok(dialog.open, 'cannot discard while the request is in flight');
+      releaseRequest({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: 'Synthetic save failure.' })
+      });
+      await saving;
+      assert.ok(dialog.open);
+      assert.equal(submit.disabled, false);
+      assert.equal(field.value, 'Keep this written work after a failed save.');
+      assert.equal(form.elements.confirmation.checked, true);
+      assert.equal(
+        browser.evaluate('formBeingEdited?.id ?? null'),
+        existing?.id ?? null
+      );
+      assert.ok(browser.evaluate(`${padName}.hasSignature()`));
+
+      const retry = form.trigger('submit');
+      assertFormConfirmation(
+        browser,
+        isEdit ? 'SAVE these changes?' : 'SUBMIT this request?'
+      );
+      await confirmation.querySelector('.app-confirm-accept').click();
+      await settleFormEvents();
+      releaseRequest({ ok: true, json: async () => ({ status: 'PENDING' }) });
+      await retry;
+      assert.equal(writes.length, 2);
+      assert.equal(confirmations, 3, 'successful save has no discard prompt');
+      assert.equal(dialog.open, false);
+      assert.equal(browser.evaluate('formBeingEdited'), null);
+      assert.equal(browser.evaluate(`${padName}.hasSignature()`), false);
+      if (leave) context.openLeaveForm();
+      else
+        context.openTemplateForm(context.formTemplate('authority-to-deduct'));
+      await settleFormEvents();
+      await document
+        .getElementById(leave ? 'uf_cancel_leave' : 'user-template-cancel')
+        .click();
+      assert.equal(dialog.open, false, 'reopening starts clean');
+      assert.equal(confirmations, 3);
+    }
+  }
+});
+
+test('all five editable form dialogs guard X and Escape, preserve No, and clean up once after Yes', async () => {
+  for (const kind of ['leave', 'template', 'head', 'hr', 'rejection']) {
+    const browser = formInteractionBrowser();
+    const { context, document } = browser;
+    const saved = {
+      id: 45,
+      control_no: 'TEST-45',
+      template_key: 'authority-to-deduct',
+      form_data: {}
+    };
+    const ids = {
+      leave: ['leave-form-dialog', 'uf_cancel_leave'],
+      template: ['user-template-dialog', 'user-template-cancel'],
+      head: ['head-signature-dialog', 'head-signature-cancel'],
+      hr: ['hr-signature-dialog', 'hr-signature-cancel'],
+      rejection: ['form-rejection-dialog', 'form-rejection-cancel']
+    }[kind];
+    const open = () => {
+      if (kind === 'leave') context.openLeaveForm();
+      if (kind === 'template')
+        context.openTemplateForm(
+          context.formTemplate('authority-to-deduct'),
+          saved
+        );
+      if (kind === 'head') context.openHeadSignature(saved);
+      if (kind === 'hr') context.openHrSignature(saved);
+      if (kind === 'rejection') context.openFormRejection(saved);
+    };
+    open();
+    await settleFormEvents();
+    const dialog = document.getElementById(ids[0]);
+    const close = document.getElementById(ids[1]);
+    await close.click();
+    assert.equal(dialog.open, false, `${kind}: untouched form closes`);
+    open();
+    await settleFormEvents();
+    let closed = 0;
+    dialog.addEventListener('close', () => {
+      closed++;
+    });
+    if (kind === 'head' || kind === 'hr') {
+      await document
+        .getElementById(`${kind}-signature-pad`)
+        .trigger('pointerdown', {
+          pointerId: 1,
+          clientX: 10,
+          clientY: 10
+        });
+    } else {
+      const field =
+        kind === 'leave'
+          ? document.getElementById('leave-form').elements.reason
+          : kind === 'template'
+            ? document.getElementById('user-template-form').elements.particulars
+            : document.getElementById('form-rejection-reason');
+      field.value = 'Keep my draft.';
+      await field.trigger('input');
+    }
+    const pending = close.click();
+    const confirmation = assertFormConfirmation(
+      browser,
+      'Discard unsaved work?'
+    );
+    assert.equal(
+      confirmation.querySelector('.app-confirm-message').textContent,
+      'Are you sure? You have unsaved written work.'
+    );
+    const duplicate = close.click();
+    await confirmation.querySelector('.app-confirm-cancel').click();
+    await Promise.all([pending, duplicate]);
+    assert.ok(dialog.open);
+    assert.equal(closed, 0);
+    await dialog.trigger('cancel');
+    assertFormConfirmation(browser, 'Discard unsaved work?');
+    await confirmation.trigger('cancel');
+    await settleFormEvents();
+    assert.ok(dialog.open, 'Escape on confirmation preserves draft');
+    await dialog.trigger('cancel');
+    assertFormConfirmation(browser, 'Discard unsaved work?');
+    await confirmation.querySelector('.app-confirm-accept').click();
+    await settleFormEvents();
+    assert.equal(dialog.open, false);
+    assert.equal(closed, 1);
+    open();
+    await settleFormEvents();
+    await close.click();
+    assert.equal(
+      dialog.open,
+      false,
+      `${kind}: confirmed discard resets dirtiness`
+    );
+    assert.equal(closed, 2);
+  }
+});
+
+test('outside clicks silently protect dirty forms, retain validation feedback, and preserve clean and never behavior', async () => {
+  const browser = formInteractionBrowser();
+  const { context, document } = browser;
+  context.openTemplateForm(context.formTemplate('authority-to-deduct'));
+  const dialog = document.getElementById('user-template-dialog');
+  const field =
+    document.getElementById('user-template-form').elements.particulars;
+  const outsideClick = async () => {
+    await dialog.trigger('pointerdown', { clientX: -10, clientY: -10 });
+    await dialog.trigger('click', { clientX: -10, clientY: -10 });
+    await settleFormEvents();
+  };
+  let confirmations = 0,
+    errors = 0,
+    cleared = 0,
+    closeClicks = 0;
+  context.appConfirm = async () => {
+    confirmations++;
+    return false;
+  };
+  context.AppErrors.show = () => {
+    errors++;
+  };
+  context.AppFeedback.clear = () => {
+    cleared++;
+  };
+  const feedback = document.createElement('div');
+  feedback.className = 'feedback-popup';
+  feedback.textContent = 'Unrelated validation error';
+  document.body.append(feedback);
+  const close = document.getElementById('user-template-cancel');
+  const realClose = close.onclick;
+  close.onclick = () => {
+    closeClicks++;
+    return realClose();
+  };
+  field.value = 'Do not discard this draft.';
+  await field.trigger('input');
+  await outsideClick();
+  assert.ok(dialog.open);
+  assert.equal(field.value, 'Do not discard this draft.');
+  assert.equal(confirmations, 0);
+  assert.equal(errors, 0);
+  assert.equal(cleared, 0);
+  assert.equal(closeClicks, 0);
+  context.AppOutsideDismiss.clearDirty(dialog);
+  dialog.dataset.outsideDismiss = 'never';
+  await outsideClick();
+  assert.ok(dialog.open);
+  assert.equal(closeClicks, 0);
+  delete dialog.dataset.outsideDismiss;
+  await outsideClick();
+  assert.equal(dialog.open, false);
+  assert.equal(closeClicks, 1);
+});
+
+test('keyboard row add and delete and actual signature changes count as unsaved work', async () => {
+  const browser = formInteractionBrowser();
+  const { context, document } = browser;
+  let prompts = 0;
+  context.appConfirm = async () => {
+    prompts++;
+    return false;
+  };
+  context.openLeaveForm();
+  await document.getElementById('leave-add-duration').click();
+  assert.equal(
+    document.getElementById('leave-duration-rows').children.length,
+    2
+  );
+  await document.getElementById('uf_cancel_leave').click();
+  assert.equal(prompts, 1);
+  context.AppOutsideDismiss.clearDirty(
+    document.getElementById('leave-form-dialog')
+  );
+  await document.getElementById('leave-delete-duration').click();
+  assert.equal(
+    document.getElementById('leave-duration-rows').children.length,
+    1
+  );
+  await document.getElementById('uf_cancel_leave').click();
+  assert.equal(prompts, 2);
+  document.getElementById('leave-form-dialog').close();
+
+  context.openTemplateForm(context.formTemplate('time-in-out'));
+  const editor = document.querySelector('[data-time-records]');
+  const [add, remove] = editor.querySelectorAll('button');
+  await add.click();
+  assert.equal(editor.querySelector('tbody').rows.length, 2);
+  await document.getElementById('user-template-cancel').click();
+  assert.equal(prompts, 3);
+  context.AppOutsideDismiss.clearDirty(
+    document.getElementById('user-template-dialog')
+  );
+  await remove.click();
+  assert.equal(editor.querySelector('tbody').rows.length, 1);
+  await document.getElementById('user-template-cancel').click();
+  assert.equal(prompts, 4);
+  document.getElementById('user-template-dialog').close();
+
+  context.openHeadSignature({
+    id: 45,
+    template_key: 'authority-to-deduct',
+    form_data: {}
+  });
+  await document.getElementById('head-signature-clear').click();
+  await document.getElementById('head-signature-cancel').click();
+  assert.equal(prompts, 4, 'clearing a blank pad is not a change');
+  context.openHeadSignature({
+    id: 45,
+    template_key: 'authority-to-deduct',
+    form_data: {}
+  });
+  await document
+    .getElementById('head-signature-pad')
+    .trigger('pointerdown', { pointerId: 1, clientX: 10, clientY: 10 });
+  context.AppOutsideDismiss.clearDirty(
+    document.getElementById('head-signature-dialog')
+  );
+  await document.getElementById('head-signature-clear').click();
+  await document.getElementById('head-signature-cancel').click();
+  assert.equal(prompts, 5, 'clearing a signature is a change');
+});
+
+test('validation precedes confirmation, and loaded values and signatures stay clean until user changes', async () => {
+  const browser = formInteractionBrowser();
+  const { context, document } = browser;
+  const images = [];
+  context.Image = class {
+    constructor() {
+      this.naturalWidth = 560;
+      this.naturalHeight = 130;
+      images.push(this);
+    }
+    set src(value) {
+      this.source = value;
+    }
+  };
+  let prompts = 0;
+  context.appConfirm = async () => {
+    prompts++;
+    return false;
+  };
+  for (const leave of [true, false]) {
+    if (leave) context.openLeaveForm();
+    else
+      context.openTemplateForm(context.formTemplate('authority-to-deduct'), {
+        id: 45,
+        template_key: 'authority-to-deduct',
+        form_data: { particulars: 'Loaded saved written work.', amount: '100' }
+      });
+    await settleFormEvents();
+    const form = document.getElementById(
+      leave ? 'leave-form' : 'user-template-form'
+    );
+    const field = leave ? form.elements.reason : form.elements.particulars;
+    const pad = leave ? 'leaveSignaturePad' : 'templateSignaturePad';
+    const close = document.getElementById(
+      leave ? 'uf_cancel_leave' : 'user-template-cancel'
+    );
+    const dialog = document.getElementById(
+      leave ? 'leave-form-dialog' : 'user-template-dialog'
+    );
+    const originalValidity = form.reportValidity;
+    form.reportValidity = () => false;
+    await form.trigger('submit');
+    assert.equal(prompts, 0, 'native validation runs before confirmation');
+    form.reportValidity = originalValidity;
+    field.value = 'short';
+    await form.trigger('submit');
+    assert.equal(prompts, 0, 'explanation validation runs before confirmation');
+    field.value = 'Loaded sufficient written work.';
+    await form.trigger('submit');
+    assert.equal(prompts, 0, 'missing signature prevents confirmation');
+    const load = browser.evaluate(`${pad}.loadImage('saved-signature')`);
+    images.at(-1).onload();
+    assert.equal(await load, true);
+    await close.click();
+    assert.equal(
+      prompts,
+      0,
+      'autofill and loaded signature do not count as user edits'
+    );
+    assert.equal(dialog.open, false);
+  }
+  context.openLeaveForm();
+  const selection = document.getElementById('leave-form').elements.leaveType;
+  selection.value = 'Vacation Leave (VL)';
+  await selection.trigger('change');
+  await document.getElementById('uf_cancel_leave').click();
+  assert.equal(prompts, 1, 'a changed selection does count as unsaved work');
+  assert.ok(document.getElementById('leave-form-dialog').open);
+  assert.equal(selection.value, 'Vacation Leave (VL)');
+});
+
+test('invalid overtime shows Invalid with an explanation and cannot request submit confirmation', async () => {
+  const browser = formInteractionBrowser();
+  const { context, document } = browser;
+  context.openTemplateForm(context.formTemplate('ot-slip'));
+  browser.installDateTimeInputs();
+  const form = document.getElementById('user-template-form');
+  const display = (name) =>
+    form.elements[name].parentElement.querySelector('input[type="text"]');
+  let prompts = 0;
+  context.appConfirm = async () => {
+    prompts++;
+    return true;
+  };
+  display('timeFrom').value = '10:58 AM';
+  await display('timeFrom').trigger('input');
+  for (const [end, reason] of [
+    ['12:58 AM', /must be later/],
+    ['10:58 AM', /must be later/],
+    ['bad', /Enter valid/]
+  ]) {
+    display('timeTo').value = end;
+    await display('timeTo').trigger('change');
+    assert.equal(form.elements.overtimeHours.type, 'text');
+    assert.equal(form.elements.overtimeHours.readOnly, true);
+    assert.equal(form.elements.overtimeHours.value, 'Invalid');
+    assert.match(
+      form.querySelector('[data-overtime-status]').textContent,
+      reason
+    );
+    await form.trigger('submit');
+    assert.equal(prompts, 0);
+  }
+  for (const [end, minutes] of [
+    ['10:59 AM', 1],
+    ['11:08 AM', 10],
+    ['11:18 AM', 20]
+  ]) {
+    display('timeTo').value = end;
+    await display('timeTo').trigger('change');
+    assert.equal(
+      form.elements.overtimeHours.value,
+      `0 hours ${minutes} ${minutes === 1 ? 'min' : 'mins'}`
+    );
+    assert.equal(form.querySelector('[data-overtime-status]').hidden, true);
+  }
+  display('timeTo').value = '12:58 PM';
+  await display('timeTo').trigger('input');
+  assert.equal(form.elements.overtimeHours.value, '2 hours 0 mins');
+  assert.equal(form.querySelector('[data-overtime-status]').hidden, true);
+  assert.equal(
+    form.elements.overtimeHours.getAttribute('aria-invalid'),
+    'false'
+  );
 });
 
 test('Returns form loads unchecked holdings, disables pending items, and keeps its declarations and date fixed', async () => {
@@ -3958,6 +4895,7 @@ test('review confirmations show one question, place Yes first, focus No, and res
 
 test('drawn signatures export directly without an Accept control and Clear resets them', () => {
   const listeners = {};
+  const userChanges = [];
   const pixels = new Uint8ClampedArray([
     0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255
   ]);
@@ -3976,6 +4914,7 @@ test('drawn signatures export directly without an Accept control and Clear reset
     addEventListener: (name, callback) => {
       listeners[name] = callback;
     },
+    dispatchEvent: (event) => userChanges.push([event.type, event.bubbles]),
     setPointerCapture() {}
   };
   const browser = createBrowser();
@@ -4006,6 +4945,10 @@ test('drawn signatures export directly without an Accept control and Clear reset
   listeners.clear();
   assert.equal(pad.hasSignature(), false);
   assert.equal(pad.isLocked(), false);
+  assert.deepEqual(userChanges, [
+    ['input', true],
+    ['input', true]
+  ]);
 });
 
 test('forms and My Signature omit Accept controls and signature instructions', () => {

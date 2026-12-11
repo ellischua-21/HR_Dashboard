@@ -151,7 +151,7 @@ All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from 
 | Authority to Deduct                | The deduction details and amount, plus the authorization acknowledgment.                                                 |
 | Time-In/Out Correction Request     | Dates and the time entries that need correction.                                                                         |
 | Official Business / Travel Request | Business or travel details, requested schedule, and whether the trip earns an Offset day.                                |
-| Overtime Request                   | The overtime schedule and reason.                                                                                        |
+| Overtime Request                   | The overtime schedule and reason; hours are calculated from the authorized times.                                         |
 | Time In/Out Record                 | Daily time and break records.                                                                               |
 | Company Property Accountability    | Each company property item, its required Tag #, issue date, and remarks.                                        |
 | Company Property Returns           | Select company assets you currently hold and confirm their return.                                               |
@@ -160,6 +160,23 @@ For Time In/Out, Time-In/Out Correction, Company Property Accountability, and
 Leave Application, use **Add** or **Delete** to manage rows. Deleting a populated
 row asks for confirmation; at least one row remains. Leave days are totaled for
 you, and overlapping date periods are not accepted.
+
+Overtime Hours updates when either authorized time changes. Missing or invalid
+times display **Invalid** with an explanation. The end must be later on the same
+day. Any whole-minute duration of at least one minute is accepted. The form and
+saved/printed request display hours and minutes, such as **5 hours 28 mins**.
+The numeric total is calculated as minutes divided by 60, without rounding or
+deductions.
+
+After validation, submitting a form asks **SUBMIT this request?**; editing a
+pending form asks **SAVE these changes?**. Choose **Yes** to send it. **No** or
+Escape keeps your draft, selections, and signature. A failed save also keeps them.
+
+Closing an edited form, signature dialog, or rejection dialog with **X**, **Cancel**,
+or Escape asks **Discard unsaved work?**. Choose **Yes** to discard or **No** to
+keep working. Escape from this confirmation keeps the dialog open. Clicking
+outside a dialog with unsaved work silently keeps it open. Untouched dialogs
+close normally.
 
 Each Company Property Accountability row can represent one item or a bulk quantity
 under a single required Tag #. Date Returned is recorded through Company Property

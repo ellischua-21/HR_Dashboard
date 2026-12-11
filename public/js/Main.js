@@ -152,12 +152,18 @@ function updateDashboardModeSwitch() {
         : 'Switch to Admin View'
       : 'Switch to My Dashboard';
   control.hidden = !enabled;
+  control.disabled = !enabled;
+  control.tabIndex = enabled ? 0 : -1;
   $('dashboard-mode-switch-label').textContent = label;
   control.title = label;
   control.setAttribute('aria-label', label);
   control.setAttribute('aria-checked', String(dashboardMode === 'work'));
   control.onclick = () => {
-    if (!enabled) return;
+    if (!['HR', 'ADMIN'].includes(session?.role)) {
+      dashboardMode = 'personal';
+      updateDashboardModeSwitch();
+      return;
+    }
     dashboardMode = dashboardMode === 'personal' ? 'work' : 'personal';
     updateDashboardModeSwitch();
     go(['dashboard', 'Dashboard', 'employee.self']);
@@ -588,6 +594,9 @@ async function init() {
 
 function showLogin(message = '', isError = false) {
   navigationVersion++;
+  session = null;
+  dashboardMode = 'personal';
+  updateDashboardModeSwitch();
   $('landing-welcome-slot').hidden = true;
   window.resetEmployeeProfilePrivacy?.();
   window.Assets?.deactivate?.();
@@ -691,6 +700,7 @@ function go(n) {
     });
     return;
   }
+  if (n[0] === 'hr-performance' && session?.role !== 'ADMIN') return;
   if (
     session?.role === 'HR' &&
     n[0] === 'dashboard' &&

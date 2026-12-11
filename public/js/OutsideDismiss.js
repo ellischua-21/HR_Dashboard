@@ -1,6 +1,8 @@
 // Shared outside-click behavior for navigation and dismissible dialogs.
 (function () {
   const dirtyDialogs = new WeakSet();
+  const closeRequests = new WeakMap();
+  const guardedDialogs = new WeakSet();
   const sidebar = document.getElementById('side');
   const menuButton = document.getElementById('menuBtn');
   const navigation = document.getElementById('nav');
@@ -45,7 +47,10 @@
 
   function markDirty(event) {
     const dialog = editableDialog(event.target);
-    if (dialog && event.target.matches('input, select, textarea'))
+    if (
+      dialog &&
+      event.target.matches('input, select, textarea, canvas.signature-pad')
+    )
       dirtyDialogs.add(dialog);
   }
 
@@ -87,7 +92,7 @@
         dialog && target === dialog && outsideDialog(event, dialog)
           ? dialog
           : null;
-      if (dialog && target instanceof Element) {
+      if (dialog && !guardedDialogs.has(dialog) && target instanceof Element) {
         const button = target.closest('button');
         if (
           target.matches('canvas.signature-pad') ||
@@ -104,6 +109,7 @@
         !menuButton.contains(target)
       )
         setSidebarOpen(false);
+      if (backdropStart === dialog && dirtyDialogs.has(dialog)) return;
       const feedback = document.querySelector('.feedback-popup:not([hidden])');
       if (feedback && !feedback.contains(target)) window.AppFeedback?.clear();
     },
@@ -128,10 +134,7 @@
       return;
     backdropStart = null;
     if (dialog.dataset.outsideDismiss === 'never') return;
-    if (dirtyDialogs.has(dialog)) {
-      window.AppErrors?.show('Save or cancel your changes first.');
-      return;
-    }
+    if (dirtyDialogs.has(dialog)) return;
     const closeButton =
       dialog.dataset.outsideDismissTarget &&
       dialog.querySelector(`#${dialog.dataset.outsideDismissTarget}`);
@@ -142,6 +145,55 @@
   window.AppOutsideDismiss = {
     openNavigationGroup,
     closeSidebar: () => setSidebarOpen(false),
-    clearDirty: (dialog) => dirtyDialogs.delete(dialog)
+    clearDirty: (dialog) => dirtyDialogs.delete(dialog),
+    markDirty: (dialog) => {
+      if (dialog?.open) dirtyDialogs.add(dialog);
+    },
+    guardClose: (dialog, close, isBusy = () => false) => {
+      guardedDialogs.add(dialog);
+      const request = () => {
+        if (isBusy()) return Promise.resolve(false);
+        return window.AppOutsideDismiss.requestClose(dialog, close);
+      };
+      dialog.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        request();
+      });
+      return request;
+    },
+    requestClose: async (dialog, close) => {
+      if (!dialog.open) return false;
+      const pending = closeRequests.get(dialog);
+      if (pending) return pending;
+      if (!dirtyDialogs.has(dialog)) {
+        close();
+        return true;
+      }
+      const request = (async () => {
+        try {
+          if (
+            !(await window.appConfirm(
+              'Are you sure? You have unsaved written work.',
+              {
+                title: 'Discard unsaved work?',
+                confirmText: 'Yes',
+                cancelText: 'No',
+                confirmFirst: true,
+                separateActions: true
+              }
+            )) ||
+            !dialog.open
+          )
+            return false;
+          close();
+          dirtyDialogs.delete(dialog);
+          return true;
+        } finally {
+          closeRequests.delete(dialog);
+        }
+      })();
+      closeRequests.set(dialog, request);
+      return request;
+    }
   };
 })();

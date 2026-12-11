@@ -7,27 +7,52 @@ function createBrowser() {
   const nodes = new Map();
   const timers = new Map();
   let timerId = 0;
-  const document = { activeElement: null, hidden: false };
+  const documentListeners = new Map();
+  let enhancedSelectors = false;
+  let propagateEvents = false;
+  const document = {
+    activeElement: null,
+    hidden: false,
+    addEventListener(type, listener) {
+      const listeners = documentListeners.get(type) || [];
+      listeners.push(listener);
+      documentListeners.set(type, listeners);
+    },
+    async dispatchEvent(event) {
+      event.currentTarget = document;
+      for (const listener of documentListeners.get(event.type) || [])
+        await listener(event);
+      return !event.defaultPrevented;
+    }
+  };
   class Element {
     constructor(tag) {
       this.tagName = tag.toUpperCase();
       this.children = [];
       this.attributes = {};
-      this.dataset = new Proxy({}, {
-        set: (target, key, value) => {
-          const name = String(key).replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
-          target[key] = String(value);
-          this.attributes['data-' + name] = String(value);
-          return true;
+      this.dataset = new Proxy(
+        {},
+        {
+          set: (target, key, value) => {
+            const name = String(key).replace(
+              /[A-Z]/g,
+              (letter) => '-' + letter.toLowerCase()
+            );
+            target[key] = String(value);
+            this.attributes['data-' + name] = String(value);
+            return true;
+          }
         }
-      });
+      );
       this.listeners = new Map();
-      this.value = '';
+      this._value = '';
       this.className = '';
       this.style = {};
       this.hidden = false;
       this.open = false;
       this.disabled = false;
+      this.readOnly = false;
+      this.required = false;
       this.files = [];
       this.classList = {
         contains: (name) => this.className.split(/\s+/).includes(name),
@@ -53,6 +78,41 @@ function createBrowser() {
     get isConnected() {
       return this === document.body || Boolean(this.parentElement?.isConnected);
     }
+    get parentNode() {
+      return this.parentElement || null;
+    }
+    get value() {
+      return this._value;
+    }
+    set value(value) {
+      this._value = enhancedSelectors
+        ? value == null
+          ? ''
+          : String(value)
+        : value;
+    }
+    get labels() {
+      let parent = this.parentElement;
+      while (parent && parent.tagName !== 'LABEL')
+        parent = parent.parentElement;
+      return parent ? [parent] : [];
+    }
+    get validity() {
+      return (
+        this._validity || {
+          valid: !this._customValidity,
+          rangeUnderflow: false,
+          rangeOverflow: false,
+          stepMismatch: false
+        }
+      );
+    }
+    set validity(value) {
+      this._validity = value;
+    }
+    get validationMessage() {
+      return this._customValidity || '';
+    }
     get childElementCount() {
       return this.children.length;
     }
@@ -64,8 +124,9 @@ function createBrowser() {
     }
     get previousElementSibling() {
       const siblings =
-        this.parentElement?.children.filter((child) => child.tagName !== '#TEXT') ||
-        [];
+        this.parentElement?.children.filter(
+          (child) => child.tagName !== '#TEXT'
+        ) || [];
       return siblings[siblings.indexOf(this) - 1] || null;
     }
     get options() {
@@ -110,6 +171,9 @@ function createBrowser() {
     getAttribute(name) {
       return this.attributes[name] ?? null;
     }
+    hasAttribute(name) {
+      return Object.hasOwn(this.attributes, name);
+    }
     removeAttribute(name) {
       delete this.attributes[name];
     }
@@ -120,6 +184,7 @@ function createBrowser() {
           text.textContent = child;
           child = text;
         }
+        if (enhancedSelectors) child.remove();
         child.parentElement = this;
         this.children.push(child);
       });
@@ -164,8 +229,54 @@ function createBrowser() {
       );
     }
     matches(selector) {
+      if (enhancedSelectors && selector.includes(','))
+        return selector.split(',').some((part) => this.matches(part.trim()));
+      if (enhancedSelectors) {
+        const descendant = /^(.*)\s+([^ ]+)$/.exec(selector);
+        if (descendant) {
+          if (!this.matches(descendant[2])) return false;
+          return Boolean(this.parentElement?.closest(descendant[1]));
+        }
+        const not = /:not\(([^)]+)\)/.exec(selector);
+        if (not)
+          return (
+            !this.matches(not[1]) && this.matches(selector.replace(not[0], ''))
+          );
+      }
       if (selector === 'input[type="checkbox"]:checked')
-        return this.tagName === 'INPUT' && this.type === 'checkbox' && this.checked;
+        return (
+          this.tagName === 'INPUT' && this.type === 'checkbox' && this.checked
+        );
+      if (enhancedSelectors) {
+        const tag = /^([a-z][\w-]*)/i.exec(selector);
+        if (tag && this.tagName !== tag[1].toUpperCase()) return false;
+        if (tag && selector.slice(tag[0].length)) {
+          const rest = selector.slice(tag[0].length);
+          if (!/^(?:(?:\.[\w-]+)|(?:\[[^\]]+\]))+$/.test(rest)) return false;
+          for (const [, className] of rest.matchAll(/\.([\w-]+)/g))
+            if (!this.classList.contains(className)) return false;
+          for (const [, name, value] of rest.matchAll(
+            /\[([^=\]]+)(?:=["']?([^\]"']+)["']?)?\]/g
+          )) {
+            if (name === 'open') {
+              if (!this.open) return false;
+            } else {
+              const actual =
+                name === 'type'
+                  ? this.type || this.getAttribute(name)
+                  : this.getAttribute(name);
+              if (
+                value === undefined
+                  ? !this.hasAttribute(name)
+                  : actual !== value
+              )
+                return false;
+            }
+          }
+          return true;
+        }
+        if (tag) return true;
+      }
       if (selector.startsWith('#')) return this.id === selector.slice(1);
       if (selector.startsWith('.'))
         return this.classList.contains(selector.slice(1));
@@ -199,20 +310,54 @@ function createBrowser() {
     }
     async trigger(type, properties = {}) {
       const event = {
+        type,
         currentTarget: this,
         target: this,
-        preventDefault() {},
+        bubbles: propagateEvents,
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
         ...properties
       };
       for (const listener of this.listeners.get(type) || [])
         await listener(event);
       if (this['on' + type]) await this['on' + type](event);
+      let parent = propagateEvents ? this.parentElement : null;
+      while (parent && event.bubbles) {
+        event.currentTarget = parent;
+        for (const listener of parent.listeners.get(type) || [])
+          await listener(event);
+        parent = parent.parentElement;
+      }
+      if (event.bubbles && propagateEvents) await document.dispatchEvent(event);
+      return !event.defaultPrevented;
+    }
+    dispatchEvent(event) {
+      if (!event.target) event.target = this;
+      for (const listener of this.listeners.get(event.type) || [])
+        listener(event);
+      if (event.bubbles && propagateEvents) {
+        let parent = this.parentElement;
+        while (parent) {
+          event.currentTarget = parent;
+          for (const listener of parent.listeners.get(event.type) || [])
+            listener(event);
+          parent = parent.parentElement;
+        }
+        document.dispatchEvent(event);
+      }
+      return !event.defaultPrevented;
     }
     focus() {
       document.activeElement = this;
     }
+    setPointerCapture() {}
     reportValidity() {
-      return true;
+      return this.validity.valid;
+    }
+    setCustomValidity(message) {
+      this._customValidity = String(message || '');
     }
     click() {
       return this.trigger('click');
@@ -223,11 +368,31 @@ function createBrowser() {
     }
     close() {
       this.open = false;
+      if (propagateEvents) {
+        for (const listener of this.listeners.get('close') || [])
+          listener({ type: 'close', target: this });
+        document.dispatchEvent({ type: 'close', target: this, bubbles: false });
+      }
     }
     scrollIntoView() {}
-    reset() {}
+    reset() {
+      if (!enhancedSelectors) return;
+      for (const control of this.elements) {
+        if (control.tagName === 'BUTTON') continue;
+        control.value = control.getAttribute('value') || '';
+        control.checked = control.hasAttribute('checked');
+        control.setCustomValidity('');
+      }
+    }
     getBoundingClientRect() {
-      return { width: 560, height: 112 };
+      return {
+        left: 0,
+        top: 0,
+        right: 560,
+        bottom: 112,
+        width: 560,
+        height: 112
+      };
     }
     getContext() {
       return new Proxy({}, { get: () => () => {} });
@@ -258,13 +423,28 @@ function createBrowser() {
   document.body = new Element('body');
   document.head = new Element('head');
   document.createElement = (tag) => new Element(tag);
+  document.createTextNode = (text) => {
+    const node = new Element('#text');
+    node.textContent = text;
+    return node;
+  };
   document.getElementById = (id) => nodes.get(id) || null;
   document.querySelectorAll = (selector) =>
     document.body.querySelectorAll(selector);
   document.querySelector = (selector) => document.body.querySelector(selector);
-  document.addEventListener = () => {};
+  class TestEvent {
+    constructor(type, options = {}) {
+      this.type = type;
+      this.bubbles = Boolean(options.bubbles);
+      this.defaultPrevented = false;
+    }
+    preventDefault() {
+      this.defaultPrevented = true;
+    }
+  }
   const context = vm.createContext({
     document,
+    Event: TestEvent,
     location: { hostname: 'localhost', protocol: 'http:' },
     console,
     URL,
@@ -331,6 +511,28 @@ function createBrowser() {
     load,
     loadDashboard,
     runTimers,
+    enableDocumentEvents() {
+      enhancedSelectors = true;
+      propagateEvents = true;
+      context.Element = Element;
+      context.HTMLDialogElement = Element;
+      context.Event = TestEvent;
+    },
+    installDateTimeInputs() {
+      enhancedSelectors = true;
+      propagateEvents = true;
+      context.Element = Element;
+      context.HTMLDialogElement = Element;
+      context.HTMLInputElement = Element;
+      context.Event = TestEvent;
+      context.MutationObserver = class {
+        constructor(callback) {
+          this.callback = callback;
+        }
+        observe() {}
+      };
+      load('public/js/DateTimeInputs.js');
+    },
     evaluate: (source) => vm.runInContext(source, context)
   };
 }

@@ -1110,6 +1110,9 @@ button.ghost {
   white-space: nowrap;
   color: #6d3326;
 }
+.dashboard-mode-switch[hidden] {
+  display: none;
+}
 .dashboard-mode-switch-track {
   position: relative;
   display: inline-flex;
@@ -2947,6 +2950,15 @@ legend {
 #leave-form input[readonly],
 #user-template-fields input[readonly] {
   background: #f5f6f8;
+}
+#user-template-fields input[name='overtimeHours'][readonly] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+#user-template-fields input[name='overtimeHours'][readonly]::-webkit-inner-spin-button,
+#user-template-fields input[name='overtimeHours'][readonly]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .incident-search-field {
   position: relative;

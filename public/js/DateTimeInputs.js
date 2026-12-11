@@ -126,21 +126,21 @@
     });
     for (const eventName of ['input', 'change'])
       display.addEventListener(eventName, () => {
-        valueProperty.set.call(
-          source,
-          DateUtils.parseInput(display.value, type)
-        );
-        validate();
-        if (eventName === 'change' && !display.validity.valid) {
-          display.reportValidity();
-          return;
-        }
-        if (eventName === 'change') sync();
         editing = true;
         try {
+          valueProperty.set.call(
+            source,
+            DateUtils.parseInput(display.value, type)
+          );
+          validate();
+          // Dependents must also see a cleared canonical value after invalid text.
           source.dispatchEvent(new Event(eventName, { bubbles: true }));
         } finally {
           editing = false;
+        }
+        if (eventName === 'change') {
+          if (display.validity.valid) sync();
+          else display.reportValidity();
         }
       });
     picker.addEventListener('click', () => {
