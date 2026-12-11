@@ -4,7 +4,7 @@
       id="e_search"
       type="search"
       placeholder="Search name or EmployeeID"
-      aria-label="Search"
+      aria-label="Search name or EmployeeID"
     />
     <select id="e_company" aria-label="Company"></select
     ><select id="e_department" aria-label="Department"></select
@@ -15,7 +15,7 @@
     ><button id="e_add">Add</button>
   </div>
   <div id="importPanel" class="panel" hidden>
-    <h2>Import Employees From Excel Or CSV</h2>
+    <h2>Import employees from Excel or CSV</h2>
     <div class="toolbar">
       <label for="i_file"
         >Employee File
@@ -25,7 +25,7 @@
           accept=".csv,.xlsx,.xls"
           data-required-indicator="true"
         /> </label
-      ><button class="ghost" id="i_tpl">Download</button>
+      ><button class="ghost" id="i_tpl">Download Template</button>
     </div>
     <p class="note">
       Import destinations follow the current master-list headers. Automatic
@@ -88,15 +88,30 @@
       <button class="ghost" id="p_print" type="button">Print</button>
       <button class="ghost" id="p_archive" type="button">Archive</button>
       <button class="ghost" id="p_restore" type="button">Restore</button>
-      <button class="ghost" id="report-employee-close" type="button">
-        Cancel
+      <button
+        class="form-close-button"
+        id="report-employee-close"
+        type="button"
+        aria-label="Close employee details"
+      >
+        ×
       </button>
     </div>
   </div>
   <div id="report-employee-details"></div>
 </dialog>
 <dialog id="restore-employment-dialog" data-outside-dismiss="never">
-  <h2>Restore employee</h2>
+  <div class="account-heading">
+    <h2>Restore employee</h2>
+    <button
+      class="form-close-button"
+      id="restore-employment-cancel"
+      type="button"
+      aria-label="Cancel employee restore"
+    >
+      ×
+    </button>
+  </div>
   <p id="restore-employment-message"></p>
   <label for="restore-employment-status"
     >Employment Status
@@ -109,13 +124,12 @@
   </label>
   <div class="actions">
     <button id="restore-employment-confirm" type="button">Restore</button>
-    <button class="ghost" id="restore-employment-cancel" type="button">
-      Cancel
-    </button>
   </div>
 </dialog>
 <section id="view-register" class="view" hidden>
-  <p class="note" id="r_mode" hidden></p>
+  <div class="account-heading employee-registration-heading">
+    <p class="note" id="r_mode" hidden></p>
+  </div>
   <!-- Section headings and field order are declared here. Field labels, types, and permissions come from the server form metadata. -->
   <div id="r_form">
     <fieldset hidden>
@@ -143,8 +157,8 @@
       <div
         class="fgrid employee-contact-grid"
         data-employee-fields="
-        address permanent_address contact_no personal_email secondary_email company_contact_no
-        corp_email
+        address permanent_address corp_email personal_email secondary_email
+        contact_no company_contact_no
       "
       ></div>
       <div data-employee-tables=""></div>
@@ -196,18 +210,44 @@
   </div>
   <section id="r_account_access" class="panel">
     <h2>Account Access Request</h2>
-    <div class="fgrid">
-      <label for="r_account_role"
+    <div class="fgrid employee-registration-account-grid">
+      <label class="registration-account-role" for="r_account_role"
         >Assigned Role
-        <select id="r_account_role" data-required-indicator="true">
+        <select id="r_account_role">
           <option value="USER">USER</option>
           <option value="OFFICER">OFFICER</option>
           <option value="HEAD">HEAD</option>
           <option value="HR">HR</option>
         </select>
       </label>
-      <label for="r_secondary_head_search"
-        >Second Officer/Head (optional)
+      <div
+        id="r_primary_head_slot"
+        class="registration-primary-head-slot"
+      ></div>
+      <label class="registration-account-password" for="r_account_password"
+        >Password
+        <input
+          id="r_account_password"
+          type="password"
+          minlength="12"
+          maxlength="128"
+          autocomplete="new-password"
+        />
+      </label>
+      <label
+        class="registration-account-password-confirm"
+        for="r_account_password_confirm"
+        >Confirm Password
+        <input
+          id="r_account_password_confirm"
+          type="password"
+          minlength="12"
+          maxlength="128"
+          autocomplete="new-password"
+        />
+      </label>
+      <label class="registration-secondary-head" for="r_secondary_head_search"
+        >Secondary Officer/Head (optional)
         <input id="r_secondary_head" type="hidden" />
         <input
           id="r_secondary_head_search"
@@ -220,34 +260,10 @@
           hidden
         ></div>
       </label>
-      <label for="r_account_password"
-        >Password
-        <input
-          id="r_account_password"
-          type="password"
-          minlength="12"
-          maxlength="128"
-          autocomplete="new-password"
-          required
-        />
-      </label>
-      <label for="r_account_password_confirm"
-        >Confirm Password
-        <input
-          id="r_account_password_confirm"
-          type="password"
-          minlength="12"
-          maxlength="128"
-          autocomplete="new-password"
-          required
-        />
-      </label>
     </div>
-    <p id="r_head_assignment_note" class="note"></p>
   </section>
   <div class="actions">
-    <button id="r_preview">Next</button
-    ><button class="ghost" id="r_cancel">Cancel</button>
+    <button id="r_preview">Next</button>
   </div>
   <dialog id="preview" data-outside-dismiss="never">
     <h2 style="margin-top: 0">Review Before Saving</h2>

@@ -196,7 +196,7 @@ test('assigned HR approval is confirmed inside View and nonowners get no approva
   );
 });
 
-test('review rows stack Take below View and keep review history with ownership details', () => {
+test('review rows keep View before Take and preserve ownership details', () => {
   const browser = createBrowser();
   browser.loadDashboard();
   browser.evaluate(
@@ -740,6 +740,120 @@ test('employee master report opens a read-only sectioned view of the displayed r
   assert.ok(details.querySelectorAll('input').every((input) => input.readOnly));
 });
 
+test('employee master list exposes sortable headers and keyboard row activation', async () => {
+  const browser = createBrowser();
+  browser.loadDashboard();
+  browser.evaluate(
+    "session = { role: 'HR', email: 'hr@example.invalid', perms: ['emp.read', 'emp.write', 'emp.export', 'emp.archive'] }"
+  );
+  browser.context.ResizeObserver = class {
+    disconnect() {}
+    observe() {}
+  };
+  const reportFields = [
+    { key: 'seq_no', label: 'No.', type: 'number' },
+    { key: 'name', label: 'Name of Employee', type: 'text' },
+    { key: 'emp_no', label: 'EmployeeID', type: 'text' },
+    { key: 'status', label: 'Employment Status', type: 'select' },
+    { key: 'age', label: 'Age', type: 'number' },
+    { key: 'tenure_years', label: 'Tenure', type: 'number' },
+    { key: 'siblings', label: 'Siblings', type: 'json' }
+  ];
+  const metadata = {
+    fields: [],
+    reportFields,
+    lists: {
+      Company_List: ['Example Co'],
+      Department_List: ['Operations'],
+      Employment_Status_List: ['Regular']
+    }
+  };
+  let rows = [
+    {
+      record_id: 'EMP-1',
+      seq_no: 1,
+      name: 'Jane Doe',
+      emp_no: 'E001',
+      status: 'Regular',
+      age: 31,
+      tenure_years: 2,
+      siblings: '[]',
+      account_active: 1
+    }
+  ];
+  const listRequests = [];
+  browser.context.fetch = async (url, options) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    const args = JSON.parse(options.body).args;
+    const result =
+      method === 'getFormMeta'
+        ? metadata
+        : method === 'listEmployees'
+          ? (listRequests.push(args[0]), { rows, total: rows.length })
+          : method === 'getEmployee'
+            ? { ...rows[0], accountAccess: null }
+            : {};
+    return { ok: true, json: async () => result };
+  };
+
+  await browser.context.VIEWS.employees();
+
+  assert.equal(
+    browser.document.getElementById('e_search').getAttribute('aria-label'),
+    'Search name or EmployeeID'
+  );
+  const headerCells = () =>
+    browser.document.getElementById('e_head').querySelectorAll('th');
+  const noHeader = headerCells().find((cell) => cell.textContent.startsWith('No.'));
+  assert.equal(noHeader.scope, 'col');
+  assert.equal(noHeader.getAttribute('aria-sort'), 'ascending');
+  assert.equal(noHeader.querySelector('button').type, 'button');
+  assert.equal(
+    noHeader.querySelectorAll('span')[1].getAttribute('aria-hidden'),
+    'true'
+  );
+  for (const label of ['Age', 'Tenure', 'Siblings']) {
+    const header = headerCells().find((cell) => cell.textContent === label);
+    assert.equal(header.querySelector('button'), null, label);
+  }
+
+  const nameButton = () =>
+    browser.document
+      .getElementById('e_head')
+      .querySelectorAll('button')
+      .find((button) => button.textContent.includes('Name of Employee'));
+  await nameButton().click();
+  assert.deepEqual(
+    [listRequests.at(-1).sortKey, listRequests.at(-1).sortDir],
+    ['name', 'asc']
+  );
+  await nameButton().click();
+  assert.deepEqual(
+    [listRequests.at(-1).sortKey, listRequests.at(-1).sortDir],
+    ['name', 'desc']
+  );
+
+  const row = browser.document.getElementById('e_body').querySelector('tr');
+  let prevented = false;
+  assert.equal(row.tabIndex, 0);
+  await row.onkeydown({
+    key: ' ',
+    preventDefault() {
+      prevented = true;
+    }
+  });
+  assert.equal(prevented, true);
+  assert.equal(browser.document.getElementById('report-employee-dialog').open, true);
+  await browser.document.getElementById('report-employee-close').click();
+
+  rows = [];
+  await browser.context.loadEmployees();
+  assert.equal(
+    browser.document.getElementById('e_body').querySelector('td').textContent,
+    'No employees match the current search and filters.'
+  );
+});
+
 test('attendance shows time logs and device serial numbers in a dropdown', async () => {
   const browser = createBrowser();
   browser.loadDashboard();
@@ -1019,6 +1133,306 @@ test('unsupported saved Salary Structure stays unchanged until a new choice is m
   salary.value = '';
   await salary.trigger('change');
   assert.equal(browser.evaluate('formData()').salary_structure, '');
+});
+
+function registrationMetadataForTest() {
+  const { EMP_FIELDS, LISTS } = require('../server/config/EmployeeSchema');
+  return {
+    fields: EMP_FIELDS.filter(
+      (field) => !field[3].includes('C') && field[0] !== 'docs'
+    ).map((field) => ({
+      key: field[0],
+      label: field[1],
+      type: field[2],
+      required: field[3].includes('R'),
+      list: field[4] || ''
+    })),
+    lists: LISTS
+  };
+}
+
+function registrationRecordForTest(overrides = {}) {
+  const { LISTS } = require('../server/config/EmployeeSchema');
+  return {
+    record_id: 'EMP-P07-1',
+    emp_no: '00123456',
+    first_name: 'Example',
+    last_name: 'Employee',
+    birthday: '1990-01-01',
+    company: LISTS.Company_List[0],
+    location: LISTS.Location_List[0],
+    position: 'Staff',
+    department: LISTS.Department_List[0],
+    rank: LISTS.Employee_Rank_List[0],
+    date_employed: '2010-01-01',
+    status: 'Regular',
+    personal_email: 'employee@example.invalid',
+    ...overrides
+  };
+}
+
+async function openRegistrationForTest({
+  record = null,
+  heads = [],
+  sessionRole = 'ADMIN',
+  saveResult = { ok: true, accountAccessApplied: true }
+} = {}) {
+  const browser = createBrowser();
+  const savePayloads = [];
+  browser.loadDashboard();
+  browser.evaluate(`session = ${JSON.stringify({
+    email: 'qa@example.invalid',
+    role: sessionRole,
+    perms: ['emp.write']
+  })}; PENDING = ${JSON.stringify(record ? { record_id: record.record_id } : null)}`);
+  browser.context.fetch = async (url, options = {}) => {
+    const method = decodeURIComponent(url.split('/').pop());
+    const args = options.body ? JSON.parse(options.body).args : null;
+    if (method === 'saveEmployee') savePayloads.push(args?.[0]);
+    const result =
+      method === 'getFormMeta'
+        ? registrationMetadataForTest()
+        : method === 'getEmployee'
+          ? record
+          : method === 'listAssignableHeads'
+            ? heads
+            : method === 'saveEmployee'
+              ? saveResult
+              : [];
+    return { ok: true, json: async () => result };
+  };
+  await browser.evaluate('VIEWS.register()');
+  return { browser, savePayloads };
+}
+
+test('registration uses confirmed contact/account layout and tracks required fields through state changes', async () => {
+  const { browser } = await openRegistrationForTest();
+  const byId = (id) => browser.document.getElementById(id);
+  const requiredKeys = [
+    'first_name',
+    'last_name',
+    'birthday',
+    'company',
+    'location',
+    'position',
+    'department',
+    'rank',
+    'date_employed',
+    'status'
+  ];
+
+  for (const key of requiredKeys) assert.equal(byId('ff_' + key).required, true, key);
+  assert.equal(byId('ff_emp_no').required, true);
+  assert.equal(byId('ff_age').type, 'text');
+  assert.equal(byId('ff_age').readOnly, true);
+  assert.equal(Boolean(byId('ff_age').required), false);
+  assert.equal(byId('r_cancel'), null);
+  assert.equal(byId('r_head_assignment_note'), null);
+  assert.deepEqual(
+    Array.from(browser.evaluate('employeeFormSections()[2].keys')),
+    [
+      'address',
+      'permanent_address',
+      'corp_email',
+      'personal_email',
+      'secondary_email',
+      'contact_no',
+      'company_contact_no'
+    ]
+  );
+  assert.ok(byId('ff_corp_email').parentElement.classList.contains('employee-contact-email'));
+  assert.ok(byId('ff_contact_no').parentElement.classList.contains('employee-contact-number'));
+  assert.deepEqual(
+    byId('r_account_access').querySelector('.employee-registration-account-grid').children.map((field) => field.className),
+    [
+      'registration-account-role',
+      'registration-primary-head-slot',
+      'registration-account-password',
+      'registration-account-password-confirm',
+      'registration-secondary-head'
+    ]
+  );
+  assert.equal(byId('r_primary_head_slot').firstChild.textContent, 'Primary Officer/Head');
+  assert.ok(
+    byId('r_secondary_head_search').parentElement.classList.contains(
+      'registration-secondary-head'
+    )
+  );
+  assert.equal(byId('r_account_role').required, false);
+  assert.equal(byId('r_account_password').required, false);
+  assert.equal(byId('r_account_password_confirm').required, false);
+  assert.equal(byId('ff_corp_email').required, false);
+  assert.equal(byId('ff_personal_email').required, false);
+  assert.equal(byId('ff_reports_to').dataset.requiredIndicator, 'false');
+
+  const birthday = byId('ff_birthday');
+  birthday.value = '2000-01-01';
+  await birthday.trigger('input');
+  assert.equal(Number(byId('ff_age').value), browser.context.DateUtils.ageOnDate('2000-01-01'));
+  assert.equal(Object.hasOwn(browser.evaluate('formData()'), 'age'), false);
+  birthday.value = '';
+  await birthday.trigger('input');
+  assert.equal(byId('ff_age').value, '');
+
+  const corporateEmail = byId('ff_corp_email');
+  corporateEmail.value = 'employee@example.invalid';
+  await corporateEmail.trigger('input');
+  assert.equal(byId('r_account_role').required, true);
+  assert.equal(byId('r_account_password').required, true);
+  assert.equal(byId('r_account_password_confirm').required, true);
+  assert.equal(byId('ff_reports_to').dataset.requiredIndicator, 'true');
+  assert.equal(corporateEmail.required, false);
+  assert.equal(byId('ff_personal_email').required, false);
+
+  byId('r_account_role').value = 'HR';
+  await byId('r_account_role').trigger('change');
+  assert.equal(byId('ff_reports_to').dataset.requiredIndicator, 'false');
+  byId('r_secondary_head').value = 'reviewer@example.invalid';
+  browser.evaluate('updateRegistrationAccountAccess()');
+  assert.equal(byId('ff_reports_to').dataset.requiredIndicator, 'true');
+
+  byId('ff_status').value = 'Resigned';
+  await byId('ff_status').trigger('change');
+  const separation = byId('ff_separation_date');
+  assert.equal(separation.required, true);
+  separation.value = browser.context.DateUtils.manilaDate();
+  await separation.trigger('change');
+  assert.equal(byId('r_account_access').hidden, true);
+  assert.equal(byId('r_account_role').required, false);
+  assert.equal(byId('r_account_password').required, false);
+  assert.equal(byId('r_account_password_confirm').required, false);
+  assert.equal(byId('ff_reports_to').dataset.requiredIndicator, 'false');
+  assert.equal(byId('r_secondary_head').value, 'reviewer@example.invalid');
+  separation.value = '2099-12-31';
+  await separation.trigger('change');
+  assert.equal(byId('r_account_access').hidden, false);
+  assert.equal(byId('r_account_role').required, true);
+  assert.equal(byId('r_account_password').required, true);
+  assert.equal(byId('r_secondary_head').value, 'reviewer@example.invalid');
+  assert.equal(byId('ff_reports_to').dataset.requiredIndicator, 'true');
+
+  await browser.evaluate('VIEWS.register()');
+  assert.equal(byId('r_primary_head_slot').children.length, 1);
+  assert.equal(byId('r_secondary_head_search').id, 'r_secondary_head_search');
+  assert.equal(byId('r_cancel'), null);
+});
+
+test('registration edit previews and saves changed primary and secondary reviewers with the confirmed labels', async () => {
+  const heads = [
+    { email: 'old-primary@example.invalid', full_name: 'Old Primary', role: 'OFFICER' },
+    { email: 'old-secondary@example.invalid', full_name: 'Old Secondary', role: 'HEAD' },
+    { email: 'new-primary@example.invalid', full_name: 'New Primary', role: 'OFFICER' },
+    { email: 'new-secondary@example.invalid', full_name: 'New Secondary', role: 'HEAD' }
+  ];
+  const record = registrationRecordForTest({
+    reports_to: 'Old Primary / Old Secondary',
+    accountAccess: {
+      email: 'employee@example.invalid',
+      role: 'USER',
+      assignedHeadEmail: 'old-primary@example.invalid',
+      secondaryHeadEmail: 'old-secondary@example.invalid'
+    }
+  });
+  const { browser, savePayloads } = await openRegistrationForTest({ record, heads });
+  const byId = (id) => browser.document.getElementById(id);
+
+  assert.equal(byId('ff_reports_to').value, 'Old Primary');
+  assert.equal(byId('ff_assigned_head_email').value, 'old-primary@example.invalid');
+  assert.equal(byId('r_secondary_head_search').value, 'Old Secondary');
+  assert.equal(byId('r_secondary_head').value, 'old-secondary@example.invalid');
+  assert.equal(browser.evaluate('formData().accountAccess'), undefined);
+
+  byId('ff_reports_to').value = 'New Primary';
+  byId('ff_assigned_head_email').value = 'new-primary@example.invalid';
+  byId('r_secondary_head_search').value = 'New Secondary';
+  byId('r_secondary_head').value = 'new-secondary@example.invalid';
+  browser.evaluate('updateRegistrationAccountAccess()');
+  assert.equal(byId('r_account_password').required, false);
+  assert.equal(byId('r_account_password_confirm').required, false);
+  assert.equal(browser.evaluate('formData().accountAccess.assignedHeadEmail'), 'new-primary@example.invalid');
+
+  await byId('r_preview').click();
+  const preview = byId('pv_body').textContent;
+  assert.match(preview, /Primary Officer\/Head/);
+  assert.match(preview, /New Primary/);
+  assert.match(preview, /Secondary Officer\/Head \(optional\)/);
+  assert.match(preview, /New Secondary/);
+  assert.doesNotMatch(preview, /Reports To|Assigned Head/);
+  await byId('pv_save').click();
+
+  assert.equal(savePayloads.length, 1);
+  assert.equal(savePayloads[0].accountAccess.assignedHeadEmail, 'new-primary@example.invalid');
+  assert.equal(savePayloads[0].accountAccess.secondaryHeadEmail, 'new-secondary@example.invalid');
+  assert.equal(savePayloads[0].reports_to, 'New Primary / New Secondary');
+});
+
+test('registration can request first account access while editing an existing employee', async () => {
+  const heads = [
+    { email: 'officer@example.invalid', full_name: 'Primary Reviewer', role: 'OFFICER' }
+  ];
+  const record = registrationRecordForTest({
+    corp_email: 'employee@example.invalid',
+    accountAccess: null
+  });
+  const { browser, savePayloads } = await openRegistrationForTest({ record, heads });
+  const byId = (id) => browser.document.getElementById(id);
+
+  assert.equal(byId('ff_emp_no').required, true);
+  assert.equal(browser.evaluate('formData().accountAccess'), undefined);
+  assert.equal(byId('r_account_role').required, false);
+  assert.equal(byId('r_account_password').required, false);
+  assert.equal(byId('r_account_password_confirm').required, false);
+  assert.equal(byId('ff_reports_to').dataset.requiredIndicator, 'false');
+  byId('ff_reports_to').value = 'Primary Reviewer';
+  byId('ff_assigned_head_email').value = 'officer@example.invalid';
+  browser.evaluate('updateRegistrationAccountAccess()');
+  assert.equal(byId('r_account_role').required, true);
+  assert.equal(byId('r_account_password').required, true);
+  byId('r_account_password').value = 'P@ssword1234';
+  await byId('r_account_password').trigger('input');
+  byId('r_account_password_confirm').value = 'P@ssword1234';
+  await byId('r_account_password_confirm').trigger('input');
+
+  await byId('r_preview').click();
+  assert.equal(byId('preview').open, true);
+  await byId('pv_save').click();
+  assert.equal(savePayloads.length, 1);
+  assert.equal(savePayloads[0].record_id, record.record_id);
+  assert.equal(savePayloads[0].accountAccess.password, 'P@ssword1234');
+  assert.equal(savePayloads[0].accountAccess.assignedHeadEmail, 'officer@example.invalid');
+
+  const legacy = await openRegistrationForTest({
+    record: registrationRecordForTest({ emp_no: '' })
+  });
+  assert.equal(legacy.browser.document.getElementById('ff_emp_no').required, false);
+});
+
+test('registration retains saved reviewer text when the account section is hidden for due separation', async () => {
+  const heads = [
+    { email: 'old-primary@example.invalid', full_name: 'Old Primary', role: 'OFFICER' },
+    { email: 'old-secondary@example.invalid', full_name: 'Old Secondary', role: 'HEAD' }
+  ];
+  const record = registrationRecordForTest({
+    reports_to: 'Old Primary / Old Secondary',
+    accountAccess: {
+      email: 'employee@example.invalid',
+      role: 'USER',
+      assignedHeadEmail: 'old-primary@example.invalid',
+      secondaryHeadEmail: 'old-secondary@example.invalid'
+    }
+  });
+  const { browser } = await openRegistrationForTest({ record, heads });
+  const byId = (id) => browser.document.getElementById(id);
+
+  byId('ff_status').value = 'Resigned';
+  await byId('ff_status').trigger('change');
+  byId('ff_separation_date').value = browser.context.DateUtils.manilaDate();
+  await byId('ff_separation_date').trigger('change');
+
+  const data = browser.evaluate('formData()');
+  assert.equal(byId('r_account_access').hidden, true);
+  assert.equal(data.accountAccess, undefined);
+  assert.equal(data.reports_to, 'Old Primary / Old Secondary');
 });
 
 test('employee dashboard shows current leave balances and held or pending assets', async () => {
@@ -3083,6 +3497,7 @@ test('separation date labels and preview explain scheduled and immediate archive
   );
   assert.equal(dateField.hidden, true);
   for (const [key, value] of Object.entries({
+    emp_no: '00123456',
     last_name: 'Example',
     first_name: 'Employee',
     company: LISTS.Company_List[0],

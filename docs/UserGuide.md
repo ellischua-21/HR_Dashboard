@@ -242,7 +242,8 @@ Leave balances are managed from **Employees → Leave Allowance**. Select
 1. Open **Employees → Master List**.
 2. Search for the employee or use the available company, department, and status
    filters.
-3. Open the employee's record to view their profile.
+3. Select an employee row to view their profile. Keyboard users can focus a row
+   and press Enter or Space to open it.
 4. Select **Edit**, make the changes, then select **Next**.
 5. Check the preview and select **Save**.
 
@@ -259,7 +260,8 @@ its use. Archived employees and past years are read-only. Offset is shown as a
 read-only balance earned through approved business/travel requests.
 
 The employee list and HR master report start in **No. ascending** order. Click a
-column heading to choose another sort. The employee list alone has a narrow,
+sortable column heading, or focus it and press Enter or Space, to choose another
+sort. The employee list alone has a narrow,
 separate account-status strip to the left of No.: **Active** means a matching
 active account exists; **Inactive** includes employees without accounts. It is
 not an employee field and is omitted from CSV exports, printed tables, and HR reports.

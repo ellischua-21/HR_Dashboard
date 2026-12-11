@@ -198,8 +198,9 @@
     title.id = 'task-history-heading';
     dialog.setAttribute('aria-labelledby', title.id);
     heading.appendChild(title);
-    const close = el('button', 'Close', 'ghost');
+    const close = el('button', '×', 'form-close-button');
     close.type = 'button';
+    close.setAttribute('aria-label', 'Close task history');
     close.onclick = () => dialog.close();
     heading.appendChild(close);
     dialog.appendChild(heading);

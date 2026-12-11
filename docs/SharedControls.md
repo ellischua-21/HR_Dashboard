@@ -26,6 +26,11 @@ retain the behavior and geometry appropriate to their purpose. Multiline fields
 keep their requested rows and resize vertically; they do not receive a fixed
 single-line height.
 
+In the Leave and generic applicant dialogs, generated date/time text fields
+inherit the same `--control-height` as other single-line inputs. Their inline
+picker buttons use that token for width, height, and minimum height so the
+field and button align; avoid independent hardcoded date-control sizes.
+
 Compact multi-choice filters can use a native `<details>` menu with labeled
 checkboxes. Keep selected values while dates or other filters change, support
 Escape and outside dismissal, and leave filtering until the existing Apply action.

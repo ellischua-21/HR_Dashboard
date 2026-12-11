@@ -769,6 +769,40 @@ button.ghost {
 .tablewrap.employee-list-with-status > table tbody tr:hover > :nth-child(-n + 3) {
   background: var(--table-hover-bg, #fbf4ed);
 }
+#view-employees #e_head th {
+  cursor: default;
+}
+#view-employees .employee-sort-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  font: inherit;
+  font-weight: 600;
+  white-space: inherit;
+}
+@media (hover: hover) {
+  #view-employees .employee-sort-button:hover {
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+#view-employees .employee-sort-indicator {
+  color: var(--brand);
+}
+#view-employees #e_body > tr:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
 .report-table-scroll > .report-table {
   min-width: 0;
   max-width: none;
@@ -1813,23 +1847,34 @@ dialog.decision-dialog textarea {
 }
 .form-review-action-section.form-review-row-section {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
+  gap: 8px;
 }
 .form-review-controls {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
-.form-review-controls:has(> button:only-child) {
-  align-self: center;
+.form-review-controls > button {
+  flex: 0 0 76px;
+  width: 76px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding-inline: 6px;
+  white-space: nowrap;
+  margin: 0;
 }
 .form-review-details {
   display: grid;
   gap: 8px;
-  align-self: center;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.form-review-details:empty {
+  display: none;
 }
 .form-review-details > .task-ownership-review {
   display: contents;
@@ -1888,30 +1933,111 @@ legend {
 .leave-available-balances[hidden] { display: none; }
 .leave-balance-summary { color: var(--muted); font-size: 13px; white-space: nowrap; }
 #r_form .employee-contact-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 #r_form .employee-address {
+  grid-column: span 3;
+}
+#r_form .employee-contact-email {
   grid-column: span 2;
+}
+#r_form .employee-contact-number {
+  grid-column: span 3;
 }
 #r_form .employee-two-column {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#r_account_access .employee-registration-account-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.registration-account-role {
+  grid-column: 1;
+  grid-row: 1;
+}
+.registration-primary-head-slot {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.registration-primary-head-field {
+  min-width: 0;
+}
+.registration-account-password {
+  grid-column: 3;
+  grid-row: 1;
+}
+.registration-account-password-confirm {
+  grid-column: 4;
+  grid-row: 1;
+}
+.registration-secondary-head {
+  grid-column: 2;
+  grid-row: 2;
 }
 #ff_age[readonly] {
   background: #f5f6f8;
   color: var(--muted);
 }
+#r_form .registration-table-editor > button {
+  box-sizing: border-box;
+  width: 56px;
+  margin-top: 8px;
+}
 @media (max-width: 1100px) {
   #r_form .employee-contact-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  #r_form .employee-address {
+    grid-column: span 2;
+  }
+  #r_form .employee-contact-email,
+  #r_form .employee-contact-number {
+    grid-column: span 1;
+  }
+  #r_account_access .employee-registration-account-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .registration-account-role {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .registration-primary-head-slot {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .registration-account-password {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .registration-account-password-confirm {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .registration-secondary-head {
+    grid-column: 2;
+    grid-row: 3;
+  }
 }
 @media (max-width: 600px) {
   #r_form .employee-contact-grid,
-  #r_form .employee-two-column {
+  #r_form .employee-two-column,
+  #r_account_access .employee-registration-account-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   #r_form .employee-address {
     grid-column: auto;
+  }
+  #r_form .employee-contact-email,
+  #r_form .employee-contact-number {
+    grid-column: auto;
+  }
+  .registration-account-role,
+  .registration-primary-head-slot,
+  .registration-account-password,
+  .registration-account-password-confirm,
+  .registration-secondary-head {
+    grid-column: auto;
+    grid-row: auto;
   }
 }
 .actions {
@@ -1960,6 +2086,19 @@ legend {
 }
 .form-filters {
   margin: 14px 0;
+}
+#view-leave-requests .form-filters .date-time-entry > input[type='text'] {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  box-sizing: border-box;
+}
+#view-leave-requests .form-filters .date-time-entry-picker {
+  flex: 0 0 var(--control-height);
+  width: var(--control-height);
+  height: var(--control-height);
+  min-height: var(--control-height);
+  box-sizing: border-box;
+  padding: 0;
 }
 .form-filters .form-search {
   flex: 1;
@@ -2178,6 +2317,32 @@ legend {
   margin: 0;
   align-items: center;
 }
+.form-close-button {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--brand);
+  box-shadow: none;
+  font-size: 28px;
+  line-height: 1;
+}
+.form-close-button:hover,
+.form-close-button:active {
+  background: transparent;
+  color: var(--brand);
+  box-shadow: none;
+}
+.employee-registration-heading > .note {
+  margin: 0;
+}
 .loading-circle {
   display: inline-block;
   width: 13px;
@@ -2229,6 +2394,31 @@ legend {
 .form-template .actions {
   margin-top: auto;
 }
+.form-template .actions > button {
+  width: 100%;
+  min-height: 44px;
+}
+#leave-form-dialog button,
+#user-template-dialog button {
+  min-height: 44px;
+}
+#leave-form-dialog .date-time-entry-picker,
+#user-template-dialog .date-time-entry-picker {
+  display: grid;
+  flex: 0 0 var(--control-height);
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  min-height: var(--control-height);
+  box-sizing: border-box;
+  padding: 0;
+}
+.form-signature-actions {
+  align-items: center;
+}
+.form-signature-actions > .signature-pad-clear {
+  margin-left: auto;
+}
 .user-form-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2252,6 +2442,26 @@ legend {
   font-size: 28px;
   line-height: 1.2;
   color: var(--brand);
+}
+.user-submission-actions {
+  width: 244px;
+  min-height: 44px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.user-submission-actions > button {
+  flex: 0 0 76px;
+  width: 76px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding-inline: 6px;
+  white-space: nowrap;
+  margin: 0;
+}
+.user-submission-actions > button:last-child {
+  margin-left: auto;
 }
 .password-panel {
   max-width: 640px;
@@ -2323,6 +2533,14 @@ legend {
 .leave-duration-footer .actions {
   align-items: center;
   margin-top: 0;
+}
+.leave-duration-footer .actions > button,
+.time-record-editor > .actions > button {
+  flex: 0 0 76px;
+  width: 76px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
 }
 .leave-total-days {
   display: flex;
@@ -3476,6 +3694,15 @@ legend {
   }
   .toolbar button {
     flex: 1 1 130px;
+  }
+  #view-leave-requests .form-filters .date-time-entry > input[type='text'] {
+    min-height: 44px;
+  }
+  #view-leave-requests .form-filters .date-time-entry-picker {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
   .attendance-day-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));

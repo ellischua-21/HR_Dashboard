@@ -213,16 +213,27 @@
       background-color: #802936;
     }
   }
-  #view-employee-dashboard button:not(:disabled):active,
-  #view-dashboard button:not(:disabled):active,
-  #view-hr-performance button:not(:disabled):active,
-  #view-user-forms button:not(:disabled):active,
-  #leave-form-dialog button:not(:disabled):active,
-  #user-template-dialog button:not(:disabled):active,
-  .app-confirm-dialog button:not(:disabled):active,
-  #leave-view-dialog button:not(:disabled):active,
-  .task-assignment-dialog button:not(:disabled):active,
-  .task-history-dialog button:not(:disabled):active {
+  button.form-close-button:not(:disabled):hover,
+  button.form-close-button:not(:disabled):active {
+    background-color: transparent;
+  }
+  #view-employee-dashboard button:not(.form-close-button):not(:disabled):active,
+  #view-register button:not(.form-close-button):not(:disabled):active,
+  #view-dashboard button:not(.form-close-button):not(:disabled):active,
+  #view-hr-performance button:not(.form-close-button):not(:disabled):active,
+  #view-user-forms button:not(.form-close-button):not(:disabled):active,
+  #view-leave-requests button:not(.form-close-button):not(:disabled):active,
+  #view-employees button:not(.form-close-button):not(:disabled):active,
+  #report-employee-dialog button:not(.form-close-button):not(:disabled):active,
+  #leave-form-dialog button:not(.form-close-button):not(:disabled):active,
+  #user-template-dialog button:not(.form-close-button):not(:disabled):active,
+  .app-confirm-dialog button:not(.form-close-button):not(:disabled):active,
+  #leave-view-dialog button:not(.form-close-button):not(:disabled):active,
+  #head-signature-dialog button:not(.form-close-button):not(:disabled):active,
+  #hr-signature-dialog button:not(.form-close-button):not(:disabled):active,
+  #form-rejection-dialog button:not(.form-close-button):not(:disabled):active,
+  .task-assignment-dialog button:not(.form-close-button):not(:disabled):active,
+  .task-history-dialog button:not(.form-close-button):not(:disabled):active {
     box-shadow: inset 0 2px 3px rgb(43 38 37 / 24%);
   }
   button:focus-visible {
@@ -307,19 +318,28 @@
   }
 
   .form-template {
-    background-color: var(--ui-surface);
+    --section-accent: var(--ui-clay);
+    background-color: var(--ui-clay-soft);
+    border-color: #e4c0a9;
   }
-  .form-template:nth-child(2n) {
+  .form-template:nth-child(3n + 2) {
     --section-accent: #768758;
+    background-color: var(--ui-sage-soft);
+    border-color: #d5ddc3;
   }
   .form-template:nth-child(3n) {
     --section-accent: #ce9440;
+    background-color: var(--ui-gold-soft);
+    border-color: #e9d8ad;
   }
   .form-template > h2 {
     color: var(--brand);
   }
-  .form-template:nth-child(2n) > h2 {
-    color: var(--ui-sage);
+  .form-template:nth-child(3n + 2) > h2 {
+    color: #42552e;
+  }
+  .form-template:nth-child(3n) > h2 {
+    color: #80571b;
   }
   .form-catalog-icon {
     display: grid;
@@ -333,9 +353,13 @@
     color: var(--ui-clay);
     font-size: 25px;
   }
-  .form-template:nth-child(2n) .form-catalog-icon {
+  .form-template:nth-child(3n + 2) .form-catalog-icon {
     background: #e9eddf;
     color: var(--ui-sage);
+  }
+  .form-template:nth-child(3n) .form-catalog-icon {
+    background: transparent;
+    color: #80571b;
   }
   #r_form > fieldset,
   .incident-form fieldset,
@@ -577,6 +601,20 @@
   .user-form-stat:hover {
     box-shadow: 0 6px 18px rgb(85 55 34 / 10%);
   }
+  #view-user-dashboard .user-form-stat:hover {
+    box-shadow: var(--ui-shadow);
+  }
+  #view-leave-requests .user-form-stat:hover {
+    box-shadow: var(--ui-shadow);
+  }
+  #view-user-dashboard > .panel:hover {
+    box-shadow: inset 0 3px 0 var(--section-accent, var(--ui-clay)),
+      var(--ui-shadow);
+  }
+  #view-leave-requests > .panel:hover {
+    box-shadow: inset 0 3px 0 var(--section-accent, var(--ui-clay)),
+      var(--ui-shadow);
+  }
   #view-hr-performance .panel {
     transition: none;
   }
@@ -584,6 +622,12 @@
     box-shadow:
       inset 0 3px 0 var(--section-accent, var(--ui-clay)),
       var(--ui-shadow);
+  }
+  #view-employees #importPanel {
+    transition: none;
+  }
+  #view-employees #importPanel:hover {
+    box-shadow: none;
   }
 }
 

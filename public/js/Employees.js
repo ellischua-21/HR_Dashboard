@@ -89,6 +89,7 @@ function tableEditor(k, json) {
     head = el('tr'),
     body = el('tbody');
   wrap.id = 'ff_' + k;
+  wrap.classList.add('registration-table-editor');
   T.cols.forEach((c) => head.appendChild(el('th', c[1])));
   head.appendChild(el('th', ''));
   const th = el('thead');
@@ -384,18 +385,35 @@ async function loadEmployees() {
   h.innerHTML = '';
   const tr = el('tr');
   columns.forEach((c) => {
-    const th = el(
-      'th',
-      c.label +
-        (EQ.sortKey === c.key ? (EQ.sortDir === 'asc' ? ' ▲' : ' ▼') : '')
-    );
-    if (c.type !== 'json' && !['age', 'tenure_years'].includes(c.key))
-      th.onclick = guard(async () => {
+    const th = el('th');
+    th.scope = 'col';
+    if (c.type !== 'json' && !['age', 'tenure_years'].includes(c.key)) {
+      const isSorted = EQ.sortKey === c.key;
+      if (isSorted)
+        th.setAttribute(
+          'aria-sort',
+          EQ.sortDir === 'asc' ? 'ascending' : 'descending'
+        );
+      const sort = el('button', undefined, 'employee-sort-button');
+      sort.type = 'button';
+      sort.appendChild(el('span', c.label));
+      if (isSorted) {
+        const indicator = el(
+          'span',
+          EQ.sortDir === 'asc' ? '▲' : '▼',
+          'employee-sort-indicator'
+        );
+        indicator.setAttribute('aria-hidden', 'true');
+        sort.appendChild(indicator);
+      }
+      sort.onclick = guard(async () => {
         EQ.sortDir =
           EQ.sortKey === c.key && EQ.sortDir === 'asc' ? 'desc' : 'asc';
         EQ.sortKey = c.key;
         await loadEmployees();
       });
+      th.appendChild(sort);
+    } else th.textContent = c.label;
     tr.appendChild(th);
   });
   h.appendChild(tr);
@@ -403,7 +421,7 @@ async function loadEmployees() {
   b.innerHTML = '';
   if (!r.rows.length) {
     const t = el('tr'),
-      d = el('td', 'No employees match. Add an employee or import a file.');
+      d = el('td', 'No employees match the current search and filters.');
     d.colSpan = columns.length;
     t.appendChild(d);
     b.appendChild(t);
@@ -426,7 +444,11 @@ async function loadEmployees() {
     t.tabIndex = 0;
     t.onclick = guard(() => showProfile(e.record_id));
     t.onkeydown = (ev) => {
-      if (ev.key === 'Enter') t.onclick();
+      if (ev.key === 'Enter') return t.onclick();
+      if (ev.key === ' ') {
+        ev.preventDefault();
+        return t.onclick();
+      }
     };
     b.appendChild(t);
   });
@@ -591,6 +613,44 @@ function registrationAccountIdentityEmail() {
     .toLowerCase();
 }
 
+function registrationAccountRequest() {
+  const hasLoginEmail = Boolean(
+    $('ff_corp_email')?.value.trim() || $('ff_personal_email')?.value.trim()
+  );
+  if (
+    !hasLoginEmail ||
+    separationDue($('ff_status')?.value, $('ff_separation_date')?.value)
+  )
+    return null;
+
+  const role = $('r_account_role').value;
+  const account = {
+    role,
+    password: $('r_account_password').value,
+    assignedHeadEmail: FormStatus.assignedReviewerRoles(role).length
+      ? $('ff_assigned_head_email')?.value || ''
+      : '',
+    secondaryHeadEmail: FormStatus.assignedReviewerRoles(role).length
+      ? $('r_secondary_head').value
+      : ''
+  };
+  const previous = CUR?.accountAccess;
+  const requestNew =
+    !CUR?.record_id ||
+    account.password ||
+    account.assignedHeadEmail ||
+    account.secondaryHeadEmail ||
+    account.role !== 'USER';
+  return (!previous && requestNew) ||
+    (previous &&
+      (account.password ||
+        account.role !== previous.role ||
+        account.assignedHeadEmail !== (previous.assignedHeadEmail || '') ||
+        account.secondaryHeadEmail !== (previous.secondaryHeadEmail || '')))
+    ? account
+    : null;
+}
+
 VIEWS.register = guard(async () => {
   registrationReviewerSearch = null;
   if (!registrationSecondarySearch) {
@@ -615,9 +675,11 @@ VIEWS.register = guard(async () => {
       details: (head) => [head.login_email || head.email],
       onClear: () => {
         $('r_secondary_head').value = '';
+        updateRegistrationAccountAccess();
       },
       onSelect: (head) => {
         $('r_secondary_head').value = head.email;
+        updateRegistrationAccountAccess();
       }
     });
   }
@@ -641,6 +703,7 @@ VIEWS.register = guard(async () => {
   $('r_account_password_confirm').disabled = false;
   $('r_account_password').value = '';
   $('r_account_password_confirm').value = '';
+  $('r_primary_head_slot').replaceChildren();
   $('r_account_role')
     .querySelectorAll('[data-existing-admin]')
     .forEach((option) => option.remove());
@@ -668,7 +731,7 @@ VIEWS.register = guard(async () => {
           i = el('input');
         i.id = 'ff_' + k;
         i.readOnly = true;
-        i.type = k === 'age' ? 'number' : 'text';
+        i.type = 'text';
         i.setAttribute('aria-readonly', 'true');
         l.appendChild(i);
         group.appendChild(l);
@@ -681,6 +744,10 @@ VIEWS.register = guard(async () => {
         return;
       }
       const lab = el('label', f.label);
+      if (['corp_email', 'personal_email', 'secondary_email'].includes(k))
+        lab.classList.add('employee-contact-email');
+      if (['contact_no', 'company_contact_no'].includes(k))
+        lab.classList.add('employee-contact-number');
       let inp;
       if (f.readOnly) {
         inp = el('input');
@@ -713,7 +780,10 @@ VIEWS.register = guard(async () => {
         if (f.type === 'number') inp.step = '0.01';
       }
       inp.id = 'ff_' + k;
-      inp.required = Boolean(f.required || (k === 'emp_no' && !rec?.record_id));
+      inp.required = Boolean(
+        f.required ||
+        (k === 'emp_no' && (!rec?.record_id || String(rec.emp_no || '').trim()))
+      );
       if (k === 'salary_structure') {
         inp.addEventListener('change', () => {
           inp.dataset.explicitlyChanged = 'true';
@@ -742,6 +812,8 @@ VIEWS.register = guard(async () => {
                 : rec[k];
       if (k === 'record_status' && !rec) inp.value = 'Active';
       if (k === 'reports_to') {
+        lab.textContent = 'Primary Officer/Head';
+        lab.classList.add('registration-primary-head-field');
         inp.type = 'search';
         inp.placeholder = 'Search name or email';
         inp.autocomplete = 'off';
@@ -779,12 +851,17 @@ VIEWS.register = guard(async () => {
           ],
           onClear: () => {
             selectedHead.value = '';
+            updateRegistrationAccountAccess();
           },
           onSelect: (head) => {
             selectedHead.value = head.email;
+            updateRegistrationAccountAccess();
           }
         });
         lab.append(inp, selectedHead, results);
+        $('r_primary_head_slot').replaceChildren(lab);
+        inp.addEventListener('input', updateRegistrationAccountAccess);
+        return;
       } else if (k === 'status') {
         lab.appendChild(inp);
         const dateField = el('label');
@@ -814,6 +891,8 @@ VIEWS.register = guard(async () => {
   });
   $('r_account_role').value = rec?.accountAccess?.role || 'USER';
   $('r_account_role').onchange = updateRegistrationRoleHelp;
+  $('r_account_password').oninput = updateRegistrationAccountAccess;
+  $('r_account_password_confirm').oninput = updateRegistrationAccountAccess;
   if ($('ff_assigned_head_email')) $('ff_assigned_head_email').value = '';
   updateRegistrationRoleHelp();
   if (rec?.accountAccess) {
@@ -886,38 +965,47 @@ function updateRegistrationAccountAccess() {
     $('ff_separation_date')?.value
   );
   const hasEmail = Boolean(
-    $('ff_corp_email')?.value.trim() || $('ff_personal_email').value.trim()
+    $('ff_corp_email')?.value.trim() || $('ff_personal_email')?.value.trim()
   );
+  const role = $('r_account_role').value;
+  const accountRequest = registrationAccountRequest();
+  const supportsReviewers = FormStatus.assignedReviewerRoles(role).length > 0;
+  const secondarySelected = Boolean(
+    !due && supportsReviewers && $('r_secondary_head').value
+  );
+  const primaryRequired =
+    !due &&
+    ((Boolean(accountRequest) &&
+      Boolean(FormStatus.assignedReviewerRole(role))) ||
+      secondarySelected);
+  const initialPasswordRequired = Boolean(
+    accountRequest && !CUR?.accountAccess
+  );
+
   $('r_account_access').hidden = due;
-  $('r_account_role').dataset.requiredIndicator = String(hasEmail && !due);
-  for (const id of ['r_account_password', 'r_account_password_confirm'])
-    $(id).required = hasEmail && !CUR?.record_id && !due;
-  for (const id of [
-    'r_account_role',
-    'r_secondary_head',
-    'r_secondary_head_search',
-    'r_account_password',
-    'r_account_password_confirm'
-  ])
-    $(id).disabled = due;
+  $('r_account_role').required = Boolean(accountRequest);
+  $('r_account_role').disabled = due;
+  $('r_account_password').required = initialPasswordRequired;
+  $('r_account_password_confirm').required = Boolean(
+    initialPasswordRequired || (accountRequest && $('r_account_password').value)
+  );
+  $('r_account_password').disabled = due;
+  $('r_account_password_confirm').disabled = due;
+  $('r_secondary_head').disabled = due || !supportsReviewers;
+  $('r_secondary_head_search').disabled = due || !supportsReviewers;
+  const primarySearch = $('ff_reports_to');
+  if (primarySearch) {
+    const primaryDisabled = due || (hasEmail && !supportsReviewers);
+    primarySearch.disabled = primaryDisabled;
+    primarySearch.dataset.requiredIndicator = String(
+      primaryRequired && !primaryDisabled
+    );
+  }
   if ($('ff_separation_date')) {
     $('ff_separation_date').required = separationRequired;
     $('ff_separation_date').dataset.requiredIndicator =
       String(separationRequired);
   }
-  const supportsReviewers =
-    FormStatus.assignedReviewerRoles($('r_account_role').value).length > 0;
-  if ($('r_secondary_head'))
-    $('r_secondary_head').disabled = due || !supportsReviewers;
-  if ($('r_secondary_head_search'))
-    $('r_secondary_head_search').disabled = due || !supportsReviewers;
-  if ($('ff_reports_to'))
-    $('ff_reports_to').disabled = due || (hasEmail && !supportsReviewers);
-  if ($('ff_reports_to'))
-    $('ff_reports_to').dataset.requiredIndicator = String(
-      hasEmail &&
-        Boolean(FormStatus.assignedReviewerRole($('r_account_role').value))
-    );
 }
 function updateRegistrationSeparation() {
   const status = $('ff_status')?.value || '';
@@ -935,33 +1023,7 @@ function updateRegistrationSeparation() {
   updateRegistrationAccountAccess();
 }
 function updateRegistrationRoleHelp() {
-  const role = $('r_account_role').value;
-  const hasEmail = Boolean(
-    $('ff_corp_email')?.value.trim() || $('ff_personal_email').value.trim()
-  );
-  const secondary = $('r_secondary_head');
-  const supportsReviewers = FormStatus.assignedReviewerRoles(role).length > 0;
-  secondary.disabled = !supportsReviewers;
-  $('r_secondary_head_search').disabled = !supportsReviewers;
-  const search = $('ff_reports_to');
-  if (search) {
-    search.disabled = hasEmail && !supportsReviewers;
-    search.dataset.requiredIndicator = String(
-      hasEmail && Boolean(FormStatus.assignedReviewerRole(role))
-    );
-  }
-  $('r_head_assignment_note').textContent =
-    role === 'OFFICER'
-      ? 'Assign one or two Officers, Heads, or Admins. Either may approve before HR review.'
-      : role === 'USER'
-        ? 'Assign one or two Officers, Heads, or Admins. Either may approve before HR review.'
-        : role === 'HEAD'
-          ? 'Assign one or two Heads or Admins. Either may approve before HR review.'
-          : role === 'ADMIN'
-            ? 'Optionally assign another Admin as Head, with a second Admin if needed.'
-            : role === 'HR'
-              ? 'Optionally assign another HR or Admin as Head, with a second reviewer if needed.'
-              : 'This role does not need an assigned reviewer.';
+  updateRegistrationAccountAccess();
 }
 const formData = () => {
   const d = {};
@@ -981,46 +1043,19 @@ const formData = () => {
     }
   });
   if (CUR && CUR.record_id) d.record_id = CUR.record_id;
-  if (
-    (d.corp_email || d.personal_email) &&
-    !separationDue(d.status, d.separation_date)
-  ) {
-    const account = {
-      role: $('r_account_role').value,
-      password: $('r_account_password').value,
-      assignedHeadEmail: FormStatus.assignedReviewerRoles(
-        $('r_account_role').value
-      ).length
-        ? $('ff_assigned_head_email').value
-        : '',
-      secondaryHeadEmail: $('r_secondary_head').disabled
-        ? ''
-        : $('r_secondary_head').value
-    };
-    const previous = CUR?.accountAccess;
-    const requestNew =
-      !CUR?.record_id ||
-      account.password ||
-      account.assignedHeadEmail ||
-      account.secondaryHeadEmail ||
-      account.role !== 'USER';
-    if (
-      (!previous && requestNew) ||
-      (previous &&
-        (account.password ||
-          account.role !== previous.role ||
-          account.assignedHeadEmail !== (previous.assignedHeadEmail || '') ||
-          account.secondaryHeadEmail !== (previous.secondaryHeadEmail || '')))
-    )
-      d.accountAccess = account;
-    if (account.secondaryHeadEmail) {
-      const second = HEAD_OPTIONS.find(
-        (head) => head.email === account.secondaryHeadEmail
-      );
-      d.reports_to = [d.reports_to, second?.full_name || second?.email]
-        .filter(Boolean)
-        .join(' / ');
-    }
+  const due = separationDue(d.status, d.separation_date);
+  if ((d.corp_email || d.personal_email) && !due) {
+    const account = registrationAccountRequest();
+    if (account) d.accountAccess = account;
+  }
+  const secondaryHeadEmail = $('r_secondary_head').value;
+  if (secondaryHeadEmail && (due || !$('r_secondary_head').disabled)) {
+    const second = HEAD_OPTIONS.find(
+      (head) => head.email === secondaryHeadEmail
+    );
+    d.reports_to = [d.reports_to, second?.full_name || second?.email]
+      .filter(Boolean)
+      .join(' / ');
   }
   return d;
 };
@@ -1029,14 +1064,27 @@ $('r_preview').onclick = () => {
     miss = META.fields
       .filter((f) => f.required && !d[f.key])
       .map((f) => f.label);
+  const separationIsDue = separationDue(d.status, d.separation_date);
+  const previewAccount =
+    d.accountAccess || (!separationIsDue && CUR?.accountAccess);
+  if ((!CUR?.record_id || String(CUR.emp_no || '').trim()) && !d.emp_no)
+    miss.push('EmployeeID');
   if (SEPARATION_LABELS[d.status] && !d.separation_date)
     miss.push(separationDateLabel(d.status));
+  if (CUR?.accountAccess && !d.corp_email && !d.personal_email)
+    miss.push('Corporate Email or Primary Email for the linked account');
+  if (
+    !separationIsDue &&
+    $('r_secondary_head').value &&
+    !$('ff_assigned_head_email').value
+  )
+    miss.push('Primary Officer/Head before Secondary Officer/Head');
   if (d.accountAccess) {
     if (
       d.accountAccess.secondaryHeadEmail &&
       !d.accountAccess.assignedHeadEmail
     )
-      miss.push('Primary Reports To reviewer before a second reviewer');
+      miss.push('Primary Officer/Head before Secondary Officer/Head');
     if (
       d.accountAccess.secondaryHeadEmail &&
       d.accountAccess.secondaryHeadEmail === d.accountAccess.assignedHeadEmail
@@ -1046,7 +1094,7 @@ $('r_preview').onclick = () => {
       FormStatus.assignedReviewerRole(d.accountAccess.role) &&
       !d.accountAccess.assignedHeadEmail
     )
-      miss.push('Assigned ' + FormStatus.reviewerLabel(d.accountAccess.role));
+      miss.push('Primary Officer/Head for this account role');
     if (
       (d.accountAccess.password || !CUR?.accountAccess) &&
       (d.accountAccess.password.length < 12 ||
@@ -1063,12 +1111,17 @@ $('r_preview').onclick = () => {
   showErr('');
   const dl = el('dl');
   META.fields.forEach((f) => {
+    if (f.key === 'reports_to' && previewAccount) return;
     const v = d[f.key];
     if (Array.isArray(v) ? v.length : v) {
       dl.appendChild(
         el(
           'dt',
-          f.key === 'separation_date' ? separationDateLabel(d.status) : f.label
+          f.key === 'separation_date'
+            ? separationDateLabel(d.status)
+            : f.key === 'reports_to'
+              ? 'Primary Officer/Head'
+              : f.label
         )
       );
       dl.appendChild(
@@ -1098,32 +1151,42 @@ $('r_preview').onclick = () => {
       )
     );
   }
-  if (d.accountAccess) {
+  if (previewAccount) {
     dl.appendChild(el('dt', 'Account role'));
-    dl.appendChild(el('dd', d.accountAccess.role));
-    dl.appendChild(el('dt', 'Assigned Head'));
+    dl.appendChild(el('dd', previewAccount.role));
+    dl.appendChild(el('dt', 'Primary Officer/Head'));
     dl.appendChild(
       el(
         'dd',
-        [d.accountAccess.assignedHeadEmail, d.accountAccess.secondaryHeadEmail]
-          .filter(Boolean)
-          .map(
-            (email) =>
-              HEAD_OPTIONS.find((head) => head.email === email)?.full_name ||
-              email
-          )
-          .join(' / ') || 'None'
+        HEAD_OPTIONS.find(
+          (head) => head.email === previewAccount.assignedHeadEmail
+        )?.full_name ||
+          previewAccount.assignedHeadEmail ||
+          'None'
       )
     );
-    dl.appendChild(el('dt', 'Account approval'));
+    dl.appendChild(el('dt', 'Secondary Officer/Head (optional)'));
     dl.appendChild(
       el(
         'dd',
-        session.role === 'ADMIN'
-          ? 'Applied immediately on save'
-          : 'Pending ADMIN approval'
+        HEAD_OPTIONS.find(
+          (head) => head.email === previewAccount.secondaryHeadEmail
+        )?.full_name ||
+          previewAccount.secondaryHeadEmail ||
+          'None'
       )
     );
+    if (d.accountAccess) {
+      dl.appendChild(el('dt', 'Account approval'));
+      dl.appendChild(
+        el(
+          'dd',
+          session.role === 'ADMIN'
+            ? 'Applied immediately on save'
+            : 'Pending ADMIN approval'
+        )
+      );
+    }
   }
   $('pv_body').innerHTML = '';
   $('pv_body').appendChild(dl);
@@ -1133,7 +1196,13 @@ $('pv_back').onclick = () => $('preview').close();
 $('pv_save').onclick = guard(async () => {
   const r = await api('saveEmployee', formData());
   if (!r.ok) {
-    AppErrors.show(r.errors.join('\n'));
+    AppErrors.show(
+      r.errors
+        .map((message) =>
+          message.replaceAll('Reports To', 'Primary Officer/Head')
+        )
+        .join('\n')
+    );
     return;
   }
   $('preview').close();
@@ -1153,7 +1222,6 @@ $('pv_save').onclick = guard(async () => {
     .refreshAccountRequestsBadge?.()
     .catch((error) => showErr(error.message || String(error)));
 });
-$('r_cancel').onclick = () => go(NAV.find((n) => n[0] === 'employees'));
 
 /* ---------- Import with column mapping ---------- */
 $('e_import').onclick = () => {

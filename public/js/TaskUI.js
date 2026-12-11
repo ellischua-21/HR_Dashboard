@@ -112,12 +112,18 @@
     );
     const dialog = el('dialog', undefined, 'task-assignment-dialog');
     const form = el('form'),
+      header = el('div', undefined, 'account-heading'),
       heading = el(
         'h2',
         `Assign Review Task: ${task.reference || task.title || 'task'}`
       );
     heading.id = 'task-assignment-heading';
     dialog.setAttribute('aria-labelledby', heading.id);
+    const close = el('button', '×', 'form-close-button');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Cancel review task assignment');
+    close.onclick = () => dialog.close();
+    header.append(heading, close);
     const label = el('label', 'Reviewer'),
       select = el('select');
     select.required = true;
@@ -133,13 +139,10 @@
     reason.rows = 3;
     reasonLabel.appendChild(reason);
     const actions = el('div', undefined, 'actions'),
-      save = el('button', 'Save'),
-      cancel = el('button', 'Cancel', 'ghost');
+      save = el('button', 'Save');
     save.type = 'submit';
-    cancel.type = 'button';
-    cancel.onclick = () => dialog.close();
-    actions.append(save, cancel);
-    form.append(heading, label, reasonLabel, actions);
+    actions.append(save);
+    form.append(header, label, reasonLabel, actions);
     dialog.appendChild(form);
     document.body.appendChild(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });

@@ -523,6 +523,13 @@ function renderMyForms() {
     notes.textContent =
       form.status === 'REJECTED' ? form.review_notes || '' : '';
     const actions = document.createElement('td');
+    const actionGroup = document.createElement('div');
+    actionGroup.className = 'actions user-submission-actions';
+    actionGroup.setAttribute('role', 'group');
+    actionGroup.setAttribute(
+      'aria-label',
+      `Actions for form ${form.control_no}`
+    );
     const view = document.createElement('button');
     view.type = 'button';
     view.className = 'ghost';
@@ -533,20 +540,23 @@ function renderMyForms() {
     print.type = 'button';
     print.className = 'ghost';
     print.textContent = 'Print';
+    print.setAttribute('aria-label', `Print form ${form.control_no}`);
     print.onclick = () => printSavedForm(form);
-    actions.append(view);
+    actionGroup.append(view);
     if (canEditSubmittedForm(form)) {
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'ghost';
       edit.textContent = 'Edit';
+      edit.setAttribute('aria-label', `Edit form ${form.control_no}`);
       edit.onclick = () =>
         form.template_key === 'leave-2026'
           ? openLeaveForm(form)
           : openTemplateForm(formTemplate(form.template_key), form);
-      actions.appendChild(edit);
+      actionGroup.appendChild(edit);
     }
-    actions.appendChild(print);
+    actionGroup.appendChild(print);
+    actions.appendChild(actionGroup);
     row.append(notes, actions);
     body.appendChild(row);
   });
@@ -827,7 +837,6 @@ function createTimeRecordEditor(field, formData) {
   deleteButton.className = 'ghost';
   deleteButton.textContent = 'Delete';
   deleteButton.setAttribute('aria-label', 'Delete the last row');
-  deleteButton.title = 'Deletes the last row';
   deleteButton.onclick = async () => {
     const row = tbody.rows[tbody.rows.length - 1];
     if (!row || tbody.rows.length <= 1) return;
@@ -864,10 +873,7 @@ function createTimeRecordEditor(field, formData) {
   const actions = document.createElement('div');
   actions.className = 'actions';
   actions.append(addButton, deleteButton);
-  const help = document.createElement('span');
-  help.className = 'note';
-  help.textContent = 'Delete removes the last row.';
-  section.append(heading, scroll, actions, help);
+  section.append(heading, scroll, actions);
   if (checksAssetTags) section.appendChild(tagStatus);
   updateRows();
   return section;

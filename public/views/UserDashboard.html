@@ -141,7 +141,17 @@
 
 <dialog id="leave-form-dialog" data-outside-dismiss-target="uf_cancel_leave">
   <form id="leave-form">
-    <h2 id="leave-form-title">Leave Application</h2>
+    <div class="account-heading">
+      <h2 id="leave-form-title">Leave Application</h2>
+      <button
+        id="uf_cancel_leave"
+        class="form-close-button"
+        type="button"
+        aria-label="Cancel leave application"
+      >
+        ×
+      </button>
+    </div>
     <div class="fgrid">
       <label
         >Name<input name="name" type="text" maxlength="191" required
@@ -239,13 +249,16 @@
         aria-label="Review or draw your electronic signature"
         tabindex="0"
       ></canvas>
-      <button id="leave-signature-clear" class="ghost" type="button">
+    </div>
+    <div class="actions form-signature-actions">
+      <button id="leave-form-submit" type="submit">Submit</button>
+      <button
+        id="leave-signature-clear"
+        class="ghost signature-pad-clear"
+        type="button"
+      >
         Clear
       </button>
-    </div>
-    <div class="actions">
-      <button id="leave-form-submit" type="submit">Submit</button>
-      <button id="uf_cancel_leave" class="ghost" type="button">Cancel</button>
     </div>
   </form>
 </dialog>
@@ -253,7 +266,14 @@
 <dialog id="leave-view-dialog">
   <div class="form-view-header">
     <div id="form-view-actions" class="actions" hidden></div>
-    <button id="uf_close_view" class="ghost" type="button">Close</button>
+    <button
+      id="uf_close_view"
+      class="form-close-button"
+      type="button"
+      aria-label="Close form details"
+    >
+      ×
+    </button>
   </div>
   <div id="uf_form_view"></div>
 </dialog>
@@ -263,7 +283,17 @@
   data-outside-dismiss-target="user-template-cancel"
 >
   <form id="user-template-form">
-    <h2 id="user-template-title"></h2>
+    <div class="account-heading">
+      <h2 id="user-template-title"></h2>
+      <button
+        id="user-template-cancel"
+        class="form-close-button"
+        type="button"
+        aria-label="Cancel form"
+      >
+        ×
+      </button>
+    </div>
     <div id="user-template-fields" class="fgrid"></div>
     <label id="user-template-confirmation" class="form-acknowledgment"
       ><input name="confirmation" type="checkbox" required /><span
@@ -278,14 +308,15 @@
         aria-label="Review or draw your electronic signature"
         tabindex="0"
       ></canvas>
-      <button id="template-signature-clear" class="ghost" type="button">
-        Clear
-      </button>
     </div>
-    <div class="actions">
+    <div class="actions form-signature-actions">
       <button id="user-template-submit" type="submit">Submit</button>
-      <button id="user-template-cancel" class="ghost" type="button">
-        Cancel
+      <button
+        id="template-signature-clear"
+        class="ghost signature-pad-clear"
+        type="button"
+      >
+        Clear
       </button>
     </div>
   </form>
@@ -296,7 +327,17 @@
   data-outside-dismiss-target="head-signature-cancel"
 >
   <form id="head-signature-form">
-    <h2>Sign And Forward Form</h2>
+    <div class="account-heading">
+      <h2>Sign And Forward Form</h2>
+      <button
+        id="head-signature-cancel"
+        class="form-close-button"
+        type="button"
+        aria-label="Cancel signing and forwarding"
+      >
+        ×
+      </button>
+    </div>
     <p id="head-signature-control" class="note"></p>
     <div class="signature-pad-field">
       <span data-required-label>Head signature</span>
@@ -306,14 +347,15 @@
         aria-label="Review or draw your electronic signature"
         tabindex="0"
       ></canvas>
-      <button id="head-signature-clear" class="ghost" type="button">
-        Clear
-      </button>
     </div>
-    <div class="actions">
+    <div class="actions form-signature-actions">
       <button type="submit">Approve</button>
-      <button id="head-signature-cancel" class="ghost" type="button">
-        Cancel
+      <button
+        id="head-signature-clear"
+        class="ghost signature-pad-clear"
+        type="button"
+      >
+        Clear
       </button>
     </div>
   </form>
@@ -324,7 +366,17 @@
   data-outside-dismiss-target="hr-signature-cancel"
 >
   <form id="hr-signature-form">
-    <h2>Sign And Approve Form</h2>
+    <div class="account-heading">
+      <h2>Sign And Approve Form</h2>
+      <button
+        id="hr-signature-cancel"
+        class="form-close-button"
+        type="button"
+        aria-label="Cancel signing and approval"
+      >
+        ×
+      </button>
+    </div>
     <p id="hr-signature-control" class="note"></p>
     <fieldset id="hr-leave-balances" class="hr-leave-balances" hidden>
       <legend>For HR Use Only</legend>
@@ -339,12 +391,15 @@
         aria-label="Review or draw your electronic signature"
         tabindex="0"
       ></canvas>
-      <button id="hr-signature-clear" class="ghost" type="button">Clear</button>
     </div>
-    <div class="actions">
+    <div class="actions form-signature-actions">
       <button type="submit">Approve</button>
-      <button id="hr-signature-cancel" class="ghost" type="button">
-        Cancel
+      <button
+        id="hr-signature-clear"
+        class="ghost signature-pad-clear"
+        type="button"
+      >
+        Clear
       </button>
     </div>
   </form>
@@ -356,7 +411,17 @@
   data-outside-dismiss-target="form-rejection-cancel"
 >
   <form id="form-rejection-form">
-    <h2>Reject Form</h2>
+    <div class="account-heading">
+      <h2>Reject Form</h2>
+      <button
+        id="form-rejection-cancel"
+        class="form-close-button"
+        type="button"
+        aria-label="Cancel form rejection"
+      >
+        ×
+      </button>
+    </div>
     <p id="form-rejection-control" class="note"></p>
     <fieldset
       id="form-rejection-leave-balances"
@@ -376,9 +441,6 @@
     ></textarea>
     <div class="actions">
       <button type="submit">Reject</button>
-      <button id="form-rejection-cancel" class="ghost" type="button">
-        Cancel
-      </button>
     </div>
   </form>
 </dialog>

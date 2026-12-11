@@ -1,8 +1,17 @@
 <section id="view-assets" class="view" hidden>
   <form id="assets-filters" class="toolbar">
-    <input id="assets-search" type="search" placeholder="Search name or EmployeeID" aria-label="Search name or EmployeeID" />
-    <select id="assets-company" aria-label="Company"><option value="">All Companies</option></select>
-    <select id="assets-department" aria-label="Department"><option value="">All Departments</option></select>
+    <input
+      id="assets-search"
+      type="search"
+      placeholder="Search name or EmployeeID"
+      aria-label="Search name or EmployeeID"
+    />
+    <select id="assets-company" aria-label="Company">
+      <option value="">All Companies</option>
+    </select>
+    <select id="assets-department" aria-label="Department">
+      <option value="">All Departments</option>
+    </select>
     <button type="submit">Apply</button>
   </form>
   <p id="assets-load-message" class="note" hidden></p>
@@ -20,11 +29,22 @@
     </table>
   </div>
 </section>
-<dialog id="assets-detail-dialog" class="asset-detail-dialog" aria-labelledby="assets-detail-title">
+<dialog
+  id="assets-detail-dialog"
+  class="asset-detail-dialog"
+  aria-labelledby="assets-detail-title"
+>
   <div class="account-heading">
     <h2 id="assets-detail-title">Employee Assets</h2>
     <div class="actions">
-      <button id="assets-detail-close" type="button" class="ghost">Close</button>
+      <button
+        id="assets-detail-close"
+        type="button"
+        class="form-close-button"
+        aria-label="Close employee assets"
+      >
+        ×
+      </button>
     </div>
   </div>
   <p id="assets-detail-identity" class="note"></p>
