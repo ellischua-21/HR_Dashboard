@@ -6,6 +6,23 @@ relying on the dated implementation context below.
 
 ## Latest handoff - December 14, 2026
 
+### Implemented correction - nullable task credit owner
+
+The user reported `getDashboard` throwing at `credit_owner.toLowerCase()`.
+Task events legitimately use a null credit owner when no reviewer earns time.
+`PerformanceService.js` now excludes null owners from the reviewer-credit map
+while retaining all recorded event time in task totals. Unknown credit is not
+assigned to a reviewer. The collation and attribution corrections are retained.
+
+A transient mocked dashboard call reproduced the reported TypeError before the
+change. Afterward, null-only, mixed, empty and named credit cases passed, checking
+recorded totals, reviewer credit and unassigned backlog. Existing authorization
+tests passed 21/21 and the ADMIN reporting regression passed 1/1. Structural,
+syntax, targeted formatting and diff checks passed. No test files changed.
+Actual database rows and rendered behavior remain unverified. No startup,
+database initialization, migration, live operation, deployment, commit or push
+was performed. P13 remains complete (13/28); P14 remains paused.
+
 ### Implemented correction - HR performance query collations
 
 After the task-seeding collation correction, the user reported the same MySQL

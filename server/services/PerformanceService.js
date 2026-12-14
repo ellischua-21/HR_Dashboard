@@ -258,10 +258,12 @@ async function getDashboard(req, input = {}) {
       )
     : [[]];
   const creditMap = new Map(
-    credits.map((row) => [
-      `${row.task_id}:${row.credit_owner.toLowerCase()}`,
-      Number(row.activeMs)
-    ])
+    credits
+      .filter((row) => row.credit_owner != null)
+      .map((row) => [
+        `${row.task_id}:${row.credit_owner.toLowerCase()}`,
+        Number(row.activeMs)
+      ])
   );
   const hrTotals = new Map();
   for (const row of credits)
