@@ -36,6 +36,7 @@ const {
   isArchivedEmployee
 } = require('../utils/EmployeeIdentity');
 const AssetService = require('./AssetService');
+const { hasFirstReviewEvidence } = require('./FormReviewEligibility');
 
 const { manilaDate } = require('../../shared/DateUtils');
 const currentSerialYear = (date = new Date()) =>
@@ -1345,6 +1346,7 @@ async function reviewUserForm(
       await lockApplicantIdentity(connection, candidate[0].user_email);
     const [rows] = await connection.execute(
       `SELECT f.id, f.control_no, f.status, f.review_stage, f.review_revision, f.head_reviewer_email, f.secondary_head_reviewer_email,
+              f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature, f.reviewed_by, f.reviewed_at,
               f.user_email, f.template_key, f.form_data, applicant.role AS submitter_role
        FROM user_forms f LEFT JOIN user_roles applicant ON applicant.email = f.user_email
        WHERE f.id = ? FOR UPDATE`,
@@ -1392,6 +1394,14 @@ async function reviewUserForm(
         );
     }
     const isHead = usesAssignedReviewStage(form, template);
+    if (
+      !isHead &&
+      !(await hasFirstReviewEvidence(connection, rows[0], template))
+    )
+      throw httpError(
+        'This form is missing required first-review evidence and must be corrected before final HR review.',
+        409
+      );
     if (isHead) {
       await requireFormView(req, reviewer);
       if (!canReviewHeadStage(reviewer, rows[0]))

@@ -1,3 +1,5 @@
+const { firstReviewEligibleSql } = require('./FormReviewEligibility');
+
 function buildReviewScope(reviewer, requestedScope = null) {
   const hasReviewAccess = Boolean(
     reviewer.perms &&
@@ -29,6 +31,8 @@ function buildReviewScope(reviewer, requestedScope = null) {
           : ['HR'];
 
   function addBranch(where, values, pendingStage) {
+    if (pendingStage === 'HR_OR_NEXUS')
+      where = `(${where}) AND (f.status <> 'PENDING' OR f.review_stage <> 'HR' OR ${firstReviewEligibleSql('f')})`;
     if (reviewer.role === 'ADMIN') {
       where = `f.user_email <> ? AND EXISTS (
         SELECT 1 FROM user_roles reporting_account

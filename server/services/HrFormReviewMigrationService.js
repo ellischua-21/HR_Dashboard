@@ -497,6 +497,7 @@ module.exports = {
   preview,
   apply,
   inspectPendingForms,
+  matchingHeadAudit,
   signatureEvidence,
   validSignature
 };

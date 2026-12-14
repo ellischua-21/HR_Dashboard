@@ -240,20 +240,44 @@
     body.replaceChildren();
     data.tasks.forEach((task) => {
       const row = el('tr');
+      const reviewer =
+        task.type === 'INCIDENT' || task.state !== 'COMPLETED'
+          ? task.ownerName || 'Unassigned'
+          : task.completedByName
+            ? task.owner &&
+              (!task.completedBy ||
+                task.owner.toLowerCase() !== task.completedBy.toLowerCase())
+              ? `Completed by ${task.completedByName}; assigned to ${task.ownerName || task.owner}`
+              : task.completedByName
+            : task.owner
+              ? `Completed reviewer unknown; assigned to ${task.ownerName || task.owner}`
+              : 'Completed reviewer unknown';
+      const phase =
+        task.type === 'INCIDENT'
+          ? `${FormStatus.titleCase(task.phase || 'HR')} / ${window.IncidentProgress.label(task.stage)}`
+          : `${FormStatus.titleCase(task.phase || task.stage)} / ${FormStatus.titleCase(task.parentReviewStage || task.stage)}`;
+      const status = [
+        FormStatus.titleCase(task.state),
+        task.state === 'WAITING'
+          ? task.waitingReason
+          : task.state === 'READY'
+            ? task.owner
+              ? 'Awaiting HR'
+              : 'Unassigned'
+            : '',
+        task.type === 'FORM' && task.parentFormStatus
+          ? `Form ${FormStatus.titleCase(task.parentFormStatus)}`
+          : ''
+      ]
+        .filter(Boolean)
+        .join(' · ');
       [
         task.reference,
         task.title,
         task.employeeName,
-        task.ownerName || 'Unassigned',
-        task.type === 'INCIDENT'
-          ? window.IncidentProgress.label(task.stage)
-          : FormStatus.titleCase(task.stage),
-        task.waitingReason ||
-          (task.state === 'COMPLETED'
-            ? 'Completed'
-            : task.owner
-              ? 'Awaiting HR'
-              : 'Unassigned')
+        reviewer,
+        phase,
+        status
       ].forEach((value) => cell(row, value));
       const timing = cell(row, '');
       if (task.takenMs != null) timing.appendChild(TaskUI.clock(task));

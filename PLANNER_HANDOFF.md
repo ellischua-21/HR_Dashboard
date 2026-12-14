@@ -6,6 +6,77 @@ relying on the dated implementation context below.
 
 ## Latest handoff - December 14, 2026
 
+### Implemented correction - completed HEAD tasks and missing HR attribution
+
+The user supplied Admin analytics rows marked Head / Completed / Unassigned
+for reportedly fully signed forms, asked whether HR can approve without Take,
+and requested that completed work identify the actual HR signer despite missing
+assignment. Implemented
+docs/CompletedFormTaskAttributionCorrectionPlan.md in the local workspace.
+
+`PerformanceService.js` now attributes final form completions through matching
+reviewer/status audit evidence, including historical HR reviewers whose current
+role changed. Completed task rows resolve HR actors from final form evidence or
+HEAD signer/task-event evidence; conflicts stay unknown. Ordinary officer HEAD
+tasks are excluded from HR task rows, while HR-applicant HEAD work remains a
+separate phase. The Admin View distinguishes task phase, current form stage and
+status, assigned owner, and actual completer. Reviewer filtering follows the
+completer on completed form tasks. No assignment or timing is synthesized.
+
+The existing ADMIN reporting regression passes (1/1) and
+`Authorization.test.js` passes (21/21). `npm.cmd run check`, targeted
+formatting, `node --check`, and `git diff --check` pass. Transient in-memory
+projection checks cover null-owner HR completion, officer HEAD exclusion,
+HR-applicant HEAD attribution, owner/completer disagreement, reviewer filtering,
+conflicting evidence, historical reviewers, and unavailable timing. A transient
+TaskService check confirms an unowned task still returns 409 before writes and
+phase settlement records its actor without creating ownership or time.
+
+Two selected `HeadHrTransfer.test.js` cases fail on superseded HEAD-to-HR routing
+expectations in unchanged task/form code; no tests changed. The rendered UI and
+generated SQL remain unverified. The reported live rows and any repair remain
+uninspected; no live operation, startup, migration, deployment, commit, or push
+was run. The unsigned-form guard below is implemented locally but not deployed.
+P13 remains complete and P14 remains paused. The attribution plan under ignored
+`docs/` is local-only unless transferred separately.
+
+### Implemented guard - older unsigned USER Leave in live Admin analytics
+
+The user reports an older USER-role Leave form appearing in live Admin analytics
+without officer approval/signature; a new local submission correctly stays out.
+The form exists only live; its control number, saved stage and audit/task evidence
+have not been inspected. Implemented
+docs/HistoricalUnsignedFormHrStageGuardImplementationPlan.md without connecting
+to a live database or changing tests.
+
+`FormReviewEligibility.js` reuses the existing signature provenance rules. The
+locked final approve/reject path now requires first-review evidence before task
+ownership or any leave/Offset/asset/status/audit write. Review scope and Inbox,
+TaskService source/take/assignment/sync/attachment, task seeding and HR
+performance aggregates filter invalid/stale active form work while preserving
+valid signed forms, HR-assigned HEAD tasks, direct-HR property exceptions,
+terminal history and ADMIN direct submissions. The ADMIN reporting restriction
+and layout changes remain preserved.
+
+Verification: the three planned `Test.js` checks passed 3/3;
+`Authorization.test.js` passed 21/21; review-scope/status checks passed 2/2;
+`npm.cmd run check` passed (140 JavaScript files); and `git diff --check` passed.
+Targeted Prettier formatting and `node --check` passed for all eight changed
+JavaScript files.
+Transient mocked checks confirmed the unsigned USER Leave hold, valid/audit-backed
+signer acceptance, HR HEAD/property exceptions, terminal history, final approve
+and reject stopping before writes, and filtering from analytics rows/backlog.
+The unchanged task restart seeding test stopped before its assertions because
+its stub returned a non-iterable DML result for the existing stale-task SELECT;
+tests were not changed. Generated SQL was not executed against MySQL.
+
+The live record and cause remain unconfirmed. The plan contains a prepared,
+unexecuted read-only diagnostic and a conditional single-form correction proposal.
+No live query/repair, startup/schema initialization, migration, deployment,
+commit, or push was performed. P01-P13 remain complete (13/28); P14 remains
+paused. Do not apply the HR-only converter to USER forms or reopen terminal
+history.
+
 ### Active layout correction and Luna guidance - December 14, 2026
 
 The user resumed the discussion paused for the urgent ADMIN fix and authorized

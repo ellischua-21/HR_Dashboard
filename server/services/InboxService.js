@@ -8,6 +8,7 @@ const { requirePerm } = require('../middleware/Auth');
 const FORM_TEMPLATES = require('../../shared/FormTemplates');
 const FormStatus = require('../../shared/FormStatus');
 const { buildReviewScope } = require('./FormReviewScope');
+const { firstReviewEligibleSql } = require('./FormReviewEligibility');
 
 function formTitle(templateKey) {
   const template = FORM_TEMPLATES.find((item) => item.key === templateKey);
@@ -99,7 +100,9 @@ async function getInbox(req) {
          AND task.phase = IF(f.review_stage = 'HEAD' AND (f.template_key NOT IN ('nexus-accountability', 'nexus-returns') OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_ASSIGNED')), 'HEAD', 'HR')
        LEFT JOIN inbox_views v
          ON v.user_email = ? AND v.item_type = IF(JSON_CONTAINS(COALESCE(JSON_EXTRACT(f.form_data, '$.hrApprovalNoticeTo'), JSON_ARRAY()), JSON_QUOTE(?)), 'HR_APPROVAL', 'FORM') AND v.item_id = f.id
-       WHERE ${reviewScope.whereSql} AND LOWER(f.user_email) <> LOWER(?)
+       WHERE ${reviewScope.whereSql}
+         AND (f.status <> 'PENDING' OR f.review_stage <> 'HR' OR ${firstReviewEligibleSql('f')})
+         AND LOWER(f.user_email) <> LOWER(?)
        ORDER BY f.submitted_at DESC, f.id DESC LIMIT 500`,
       [
         user.email,

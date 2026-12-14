@@ -6,6 +6,10 @@ const DateUtils = require('../../shared/DateUtils');
 const Tasks = require('./TaskService');
 const templates = require('../../shared/FormTemplates');
 const { incidentAccessScope } = require('./incident-management/Tracking');
+const {
+  activeFormTaskSql,
+  submitterRoleSql
+} = require('./FormReviewEligibility');
 
 async function admin(req) {
   const user = await requirePerm(req, 'admin.manage');
@@ -21,6 +25,50 @@ const median = (values) => {
     ? sorted[middle]
     : (sorted[middle - 1] + sorted[middle]) / 2;
 };
+const sameEmail = (left, right) =>
+  String(left || '')
+    .trim()
+    .toLowerCase() ===
+  String(right || '')
+    .trim()
+    .toLowerCase();
+function completedReviewer(row) {
+  if (row.resource_type !== 'FORM' || row.state !== 'COMPLETED') return null;
+  const eventActor =
+    row.completionActorEmail &&
+    row.completionActorEmail.toUpperCase() !== 'SYSTEM'
+      ? row.completionActorEmail
+      : '';
+  if (row.phase === 'HR') {
+    const reviewer = row.finalReviewerEmail;
+    if (
+      !reviewer ||
+      !row.finalReviewedAt ||
+      !['APPROVED', 'REJECTED'].includes(row.parentFormStatus) ||
+      !row.hasFinalReviewEvidence ||
+      (eventActor && !sameEmail(eventActor, reviewer))
+    )
+      return null;
+    return { email: reviewer, name: row.finalReviewerName || reviewer };
+  }
+  if (row.phase !== 'HEAD') return null;
+  const signer = row.headSignedBy;
+  const metadataSupported =
+    signer &&
+    row.headSignedAt &&
+    (row.hasHeadReviewAudit ||
+      (row.hasValidHeadSignature && row.headSignerMatchesReviewer));
+  if (eventActor && signer && !sameEmail(eventActor, signer)) return null;
+  const email = eventActor || (metadataSupported ? signer : '');
+  if (!email) return null;
+  return {
+    email,
+    name:
+      (sameEmail(email, row.completionActorEmail) && row.completionActorName) ||
+      row.headSignerName ||
+      email
+  };
+}
 async function getDashboard(req, input = {}) {
   const user = await admin(req);
   const incidentOversight =
@@ -57,12 +105,37 @@ async function getDashboard(req, input = {}) {
   const [[accounts], [formRows], [incidentReviews], [assignments], [tracked]] =
     await Promise.all([
       pool.execute(
-        "SELECT email, COALESCE(NULLIF(full_name, ''), email) AS name, role, active FROM user_roles WHERE role = 'HR' ORDER BY full_name, email"
+        `SELECT u.email, COALESCE(NULLIF(e.name, ''), NULLIF(u.full_name, ''), u.email) AS name,
+          u.role, u.active FROM user_roles u
+        LEFT JOIN employees e ON e.record_id = u.employee_record_id
+        WHERE u.role = 'HR' ORDER BY name, u.email`
       ),
       pool.execute(
-        `SELECT f.id, f.reviewed_by AS email, f.reviewed_at AS completedAt, f.status
-      FROM user_forms f JOIN user_roles u ON u.email = f.reviewed_by AND u.role = 'HR'
-      WHERE f.status IN ('APPROVED', 'REJECTED') AND f.reviewed_at >= ? AND f.reviewed_at < DATE_ADD(?, INTERVAL 1 DAY)`,
+        `SELECT f.id, f.reviewed_by AS email, f.reviewed_at AS completedAt, f.status,
+          COALESCE(NULLIF(e.name, ''), NULLIF(u.full_name, ''), f.reviewed_by) AS reviewerName
+        FROM user_forms f
+        LEFT JOIN user_roles u ON LOWER(u.email) = LOWER(f.reviewed_by)
+        LEFT JOIN employees e ON e.record_id = u.employee_record_id
+        WHERE f.status IN ('APPROVED', 'REJECTED') AND f.reviewed_by IS NOT NULL
+          AND f.reviewed_at >= ? AND f.reviewed_at < DATE_ADD(?, INTERVAL 1 DAY)
+          AND EXISTS (
+            SELECT 1 FROM audit_logs a WHERE a.record_type = 'FORM'
+              AND a.action = 'FORM_REVIEWED' AND a.record_id = CAST(f.id AS CHAR)
+              AND LOWER(TRIM(a.user_email)) = LOWER(TRIM(f.reviewed_by))
+              AND LOWER(a.detail) LIKE CONCAT('% marked ', LOWER(f.status))
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM hr_tasks completed_hr_task
+            JOIN hr_task_events completed_hr_event
+              ON completed_hr_event.task_id = completed_hr_task.id
+              AND completed_hr_event.action = 'COMPLETED'
+            WHERE completed_hr_task.resource_type = 'FORM'
+              AND completed_hr_task.resource_id = f.id
+              AND completed_hr_task.phase = 'HR'
+              AND completed_hr_task.state = 'COMPLETED'
+              AND completed_hr_event.actor_email <> 'SYSTEM'
+              AND LOWER(TRIM(completed_hr_event.actor_email)) <> LOWER(TRIM(f.reviewed_by))
+          )`,
         [from, to]
       ),
       pool.execute(
@@ -89,36 +162,95 @@ async function getDashboard(req, input = {}) {
         [...incidentScope.values, start, end]
       ),
       pool.execute(
-        `SELECT t.*, COALESCE(NULLIF(u.full_name, ''), t.owner_email) AS ownerName,
+        `SELECT t.*, COALESCE(NULLIF(owner_employee.name, ''), NULLIF(u.full_name, ''), t.owner_email) AS ownerName,
       COALESCE(f.control_no, i.case_number) AS reference,
       COALESCE(i.subject, f.template_key) AS title,
       COALESCE(i.reported_employee_name, applicant.full_name, f.user_email) AS employeeName,
+      ${submitterRoleSql('f')} AS submitterRole,
+      f.status AS parentFormStatus, f.review_stage AS parentReviewStage,
+      f.reviewed_by AS finalReviewerEmail, f.reviewed_at AS finalReviewedAt,
+      COALESCE(NULLIF(final_employee.name, ''), NULLIF(final_reviewer.full_name, ''), f.reviewed_by) AS finalReviewerName,
+      f.head_signed_by AS headSignedBy, f.head_signed_at AS headSignedAt,
+      (LOWER(TRIM(f.head_signed_by)) = LOWER(TRIM(f.head_reviewer_email))
+        OR LOWER(TRIM(f.head_signed_by)) = LOWER(TRIM(f.secondary_head_reviewer_email))) AS headSignerMatchesReviewer,
+      COALESCE(NULLIF(head_employee.name, ''), NULLIF(head_signer.full_name, ''), f.head_signed_by) AS headSignerName,
+      (f.head_signature IS NOT NULL AND CHAR_LENGTH(f.head_signature) <= 200000
+        AND f.head_signature REGEXP '^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$') AS hasValidHeadSignature,
+      EXISTS (SELECT 1 FROM audit_logs head_audit WHERE head_audit.record_type = 'FORM'
+        AND head_audit.action = 'FORM_HEAD_SIGNED' AND head_audit.record_id = CAST(f.id AS CHAR)
+        AND LOWER(TRIM(head_audit.user_email)) = LOWER(TRIM(f.head_signed_by))
+        AND LOWER(head_audit.detail) LIKE '%forwarded to hr%') AS hasHeadReviewAudit,
+      EXISTS (SELECT 1 FROM audit_logs final_audit WHERE final_audit.record_type = 'FORM'
+        AND final_audit.action = 'FORM_REVIEWED' AND final_audit.record_id = CAST(f.id AS CHAR)
+        AND LOWER(TRIM(final_audit.user_email)) = LOWER(TRIM(f.reviewed_by))
+        AND LOWER(final_audit.detail) LIKE CONCAT('% marked ', LOWER(f.status))) AS hasFinalReviewEvidence,
+      completion_event.actor_email AS completionActorEmail,
+      COALESCE(NULLIF(completion_employee.name, ''), NULLIF(completion_actor.full_name, ''), completion_event.actor_email) AS completionActorName,
       (SELECT MAX(e.event_ms) FROM hr_task_events e WHERE e.task_id = t.id AND e.action IN ('TAKEN', 'REASSIGNED', 'ACTIVITY', 'COMPLETED')) AS lastActionMs
       , i.assigned_head_email AS incidentHead, iw.management_email AS incidentManager,
       (${incidentScope.sql}) AS canViewCase
       FROM hr_tasks t LEFT JOIN user_roles u ON u.email = t.owner_email
+      LEFT JOIN employees owner_employee ON owner_employee.record_id = u.employee_record_id
       LEFT JOIN user_forms f ON t.resource_type = 'FORM' AND f.id = t.resource_id
       LEFT JOIN user_roles applicant ON applicant.email = f.user_email
+      LEFT JOIN user_roles final_reviewer ON LOWER(final_reviewer.email) = LOWER(f.reviewed_by)
+      LEFT JOIN employees final_employee ON final_employee.record_id = final_reviewer.employee_record_id
+      LEFT JOIN user_roles head_signer ON LOWER(head_signer.email) = LOWER(f.head_signed_by)
+      LEFT JOIN employees head_employee ON head_employee.record_id = head_signer.employee_record_id
+      LEFT JOIN hr_task_events completion_event ON completion_event.id = (
+        SELECT MAX(completed.id) FROM hr_task_events completed
+        WHERE completed.task_id = t.id AND completed.action = 'COMPLETED'
+      )
+      LEFT JOIN user_roles completion_actor ON LOWER(completion_actor.email) = LOWER(completion_event.actor_email)
+      LEFT JOIN employees completion_employee ON completion_employee.record_id = completion_actor.employee_record_id
       LEFT JOIN incident_reports i ON t.resource_type = 'INCIDENT' AND i.id = t.resource_id
       LEFT JOIN incident_workflows iw ON iw.incident_id = i.id
-      WHERE (t.owner_email IS NULL OR u.role = 'HR')
+      WHERE (t.owner_email IS NULL OR u.role = 'HR' OR t.state = 'COMPLETED')
         AND t.state <> 'ARCHIVED'
         AND (t.resource_type <> 'INCIDENT' OR i.workflow_version = 2 OR t.state = 'COMPLETED')
+        AND ${activeFormTaskSql('t', 'f')}
+        AND (t.resource_type <> 'FORM' OR t.phase <> 'HEAD' OR f.id IS NULL
+          OR ${submitterRoleSql('f')} = 'HR')
         AND (t.state <> 'COMPLETED' OR t.completed_ms BETWEEN ? AND ?)`,
         [...incidentScope.values, start, end]
       )
     ]);
+  const visibleTracked = tracked.filter(
+    (row) =>
+      row.resource_type !== 'FORM' ||
+      row.phase !== 'HEAD' ||
+      !row.parentFormStatus ||
+      row.submitterRole === 'HR'
+  );
+  const projectedTasks = visibleTracked.map((row) => {
+    const completedBy = completedReviewer(row);
+    return { ...row, completedBy };
+  });
+  const knownEmails = new Set(
+    accounts.map((account) => account.email.toLowerCase())
+  );
+  for (const row of [...formRows, ...projectedTasks]) {
+    const email = row.completedBy?.email || row.email;
+    if (!email || knownEmails.has(email.toLowerCase())) continue;
+    accounts.push({
+      email,
+      name: row.completedBy?.name || row.reviewerName || email,
+      role: 'Historical HR',
+      active: 0
+    });
+    knownEmails.add(email.toLowerCase());
+  }
   if (
     email &&
     !accounts.some((account) => account.email.toLowerCase() === email)
   )
     throw httpError('Choose a valid reviewer.', 400);
   const now = Date.now();
-  const taskIds = tracked.map((row) => row.id);
+  const taskIds = visibleTracked.map((row) => row.id);
   const [credits] = taskIds.length
     ? await pool.execute(
         `SELECT e.task_id, e.credit_owner, SUM(e.active_ms) AS activeMs
-    FROM hr_task_events e JOIN user_roles u ON u.email = e.credit_owner AND u.role = 'HR'
+    FROM hr_task_events e
     WHERE e.task_id IN (${taskIds.map(() => '?').join(',')})
     GROUP BY e.task_id, e.credit_owner`,
         taskIds
@@ -136,7 +268,7 @@ async function getDashboard(req, input = {}) {
       String(row.task_id),
       (hrTotals.get(String(row.task_id)) || 0) + Number(row.activeMs)
     );
-  const tasks = tracked.map((row) => {
+  const tasks = projectedTasks.map((row) => {
     const accrued = hrTotals.get(String(row.id)) || 0;
     const live = Tasks.elapsed(row, now),
       duration = accrued + live;
@@ -161,7 +293,12 @@ async function getDashboard(req, input = {}) {
       canViewCase: row.resource_type === 'FORM' || Boolean(row.canViewCase),
       owner: row.owner_email,
       ownerName: row.ownerName,
+      completedBy: row.completedBy?.email || null,
+      completedByName: row.completedBy?.name || null,
       stage: row.stage,
+      phase: row.phase,
+      parentFormStatus: row.parentFormStatus || null,
+      parentReviewStage: row.parentReviewStage || null,
       state: row.state,
       waitingReason: row.waiting_reason,
       canReassign:
@@ -206,7 +343,11 @@ async function getDashboard(req, input = {}) {
   );
   const selectedTasks = tasks.filter(
     (task) =>
-      selected(task.type) && (!email || task.owner?.toLowerCase() === email)
+      selected(task.type) &&
+      (!email ||
+        (task.type === 'FORM' && task.state === 'COMPLETED'
+          ? task.completedBy?.toLowerCase() === email
+          : task.owner?.toLowerCase() === email))
   );
   // Backlog is the current HR-wide queue, including work with no reviewer yet.
   // Reviewer and completion-date filters must not hide that unassigned work.
@@ -234,6 +375,7 @@ async function getDashboard(req, input = {}) {
       const completed = owned.filter(
         (task) =>
           task.state === 'COMPLETED' &&
+          task.takenMs != null &&
           task.completedMs >= start &&
           task.completedMs <= end
       );
@@ -281,7 +423,11 @@ async function getDashboard(req, input = {}) {
       totalBacklog: backlog.length,
       unassignedBacklog: backlog.filter((task) => !task.owner).length,
       waiting: selectedTasks.filter(waitingForEmployee).length,
-      medianMs: median(allCompleted.map((task) => task.duration))
+      medianMs: median(
+        allCompleted
+          .filter((task) => task.takenMs != null)
+          .map((task) => task.duration)
+      )
     },
     tasks: selectedTasks
       .filter(

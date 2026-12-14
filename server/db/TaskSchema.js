@@ -1,4 +1,11 @@
 const WorkTime = require('../../shared/WorkTime');
+const {
+  assignmentStateSql,
+  expectedPhaseSql,
+  firstReviewEligibleSql,
+  submitterRoleSql,
+  workflowPolicySql
+} = require('../services/FormReviewEligibility');
 // Preserve task history; remove only the retired duration-target configuration.
 async function initializeTaskSchema(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS hr_tasks (
@@ -144,15 +151,16 @@ async function initializeTaskSchema(pool) {
   await pool.execute(
     `INSERT IGNORE INTO hr_tasks
     (resource_type, resource_id, phase, stage, updated_ms)
-    SELECT 'FORM', f.id, IF(f.review_stage='HEAD','HEAD','HR'), f.review_stage, ?
+    SELECT 'FORM', f.id, ${expectedPhaseSql('f')}, f.review_stage, ?
     FROM user_forms f JOIN user_roles u ON u.email=f.user_email
     WHERE f.status='PENDING'
-      AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.assignmentState')),'') <> 'NEEDS_ASSIGNMENT'
-      AND ((u.role='HR' AND JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.policy')) IN ('HR_ASSIGNED','HR_DIRECT'))
-        OR (u.role<>'HR' AND (f.review_stage='HR'
-          OR (f.review_stage='HEAD' AND (JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.policy'))='ADMIN_ASSIGNED'
-            OR (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.policy')),'')=''
-              AND f.template_key NOT IN ('nexus-accountability','nexus-returns')))))))`,
+      AND ${assignmentStateSql('f')} <> 'NEEDS_ASSIGNMENT'
+      AND ((${submitterRoleSql('f')}='HR' AND ${workflowPolicySql('f')} IN ('HR_ASSIGNED','HR_DIRECT'))
+        OR (${submitterRoleSql('f')}<>'HR' AND (f.review_stage='HR'
+          OR (f.review_stage='HEAD' AND (${workflowPolicySql('f')}='ADMIN_ASSIGNED'
+            OR (${workflowPolicySql('f')}=''
+              AND f.template_key NOT IN ('nexus-accountability','nexus-returns')))))))
+      AND (f.review_stage <> 'HR' OR ${firstReviewEligibleSql('f')})`,
     [now]
   );
   await pool.execute(

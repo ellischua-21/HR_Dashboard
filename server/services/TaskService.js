@@ -8,6 +8,10 @@ const {
   usesAssignedReviewStage
 } = require('../../shared/FormStatus');
 const FORM_TEMPLATES = require('../../shared/FormTemplates');
+const {
+  activeFormTaskSql,
+  hasFirstReviewEvidence
+} = require('./FormReviewEligibility');
 const WorkTime = require('../../shared/WorkTime');
 const {
   acquireEmployeeIdentityLockForService
@@ -43,6 +47,12 @@ async function source(db, type, id, lock = false) {
     );
     const phase = usesAssignedReviewStage(row, template) ? 'HEAD' : 'HR';
     if (phase === 'HEAD' && workflowSubmitterRole(row) !== 'HR') return null;
+    if (
+      row.status === 'PENDING' &&
+      row.review_stage === 'HR' &&
+      !(await hasFirstReviewEvidence(db, row, template))
+    )
+      return null;
     if (
       row.status === 'PENDING' &&
       workflowSubmitterRole(row) === 'HR' &&
@@ -298,7 +308,9 @@ async function attachForms(forms, user) {
     `SELECT t.*, COALESCE(NULLIF(u.full_name, ''), t.owner_email) AS owner_name,
     (SELECT COALESCE(SUM(e.active_ms), 0) FROM hr_task_events e WHERE e.task_id = t.id AND LOWER(e.credit_owner) = LOWER(t.owner_email)) AS owner_ms
     FROM hr_tasks t LEFT JOIN user_roles u ON u.email = t.owner_email
-    WHERE t.resource_type = 'FORM' AND t.resource_id IN (${forms.map(() => '?').join(',')})`,
+    JOIN user_forms f ON f.id = t.resource_id
+    WHERE t.resource_type = 'FORM' AND t.resource_id IN (${forms.map(() => '?').join(',')})
+      AND ${activeFormTaskSql('t', 'f')}`,
     forms.map((form) => form.id)
   );
   const indexed = new Map(
