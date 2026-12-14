@@ -39,6 +39,10 @@ task; do not treat older audit notes as the current workflow specification.
   theme. Follow `docs/SharedControls.md`. Preserve table widths, frozen columns,
   scrolling, responsive behavior, and printable layouts. Display dates/times via
   shared helpers using MM/DD/YYYY and AM/PM; keep canonical input/storage values.
+- Before adding or changing frontend surfaces, including new-feature dialogs and
+  generated controls, complete the layout check in `docs/SharedControls.md`.
+  Identify the reference markup, required parent layout, matching selectors and
+  observable outcomes; a shared control class alone does not establish layout.
 - Keep employee identity centralized in `employees`, with credentials and roles
   in `user_roles`. Preserve the explicit first-setup-ADMIN exception in
   `EmployeeIdentity.js`; do not broaden it to other accounts.
@@ -74,6 +78,9 @@ task; do not treat older audit notes as the current workflow specification.
 - Identify relevant tests before editing. Add or update focused tests for behavior
   changes and use characterization tests before restructuring sensitive workflows.
   Do not change assertions merely to make incorrect behavior pass.
+  Include unchanged permission/visibility boundaries when selecting existing
+  checks for shared helpers; an old test is superseded only by an approved
+  requirement, not by the fact that the helper changed.
 - Run `npm.cmd run check` for applicable code/asset changes and relevant
   `node --test` files; use `npm.cmd test` when broader regression testing is
   warranted. Establish the current baseline: the suite has known stale tests and

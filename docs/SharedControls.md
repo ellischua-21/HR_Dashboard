@@ -4,6 +4,39 @@
 forms, including fields created by JavaScript. New ordinary inputs, selects,
 textareas, and buttons inherit these rules without a page-specific style.
 
+## Required layout check
+
+Apply this to every new or changed surface, including features added to an
+already reviewed page, generated fields and nested dialogs. Keep the result
+short: one reference and up to five observable outcomes for the current change.
+
+1. **Name the reference.** Inspect an existing matching toolbar, panel stack or
+   dialog and its CSS. Reuse the complete parent/child structure and relevant
+   variant, not just its colors, input styling or button classes.
+2. **Define the layout.** State which controls share a row, which fields form a
+   group, the gap between sections, and what wraps at narrow widths. Filters
+   and their actions use one wrapping toolbar when they belong on one row.
+   Panels need an explicit outer gap; panel padding is internal. Ordinary form
+   fields use a grid/stack with labels above controls, a full-width narrative
+   field where appropriate, and one action row. Use existing spacing values;
+   preserve table/print geometry and justified control variants.
+3. **Trace rebuilding and states.** Check replaceChildren/innerHTML, generated
+   date wrappers, repeated navigation, long/empty values, errors, busy state and
+   conditionally hidden fields. Permanent action nodes and handlers must
+   survive filter rebuilding. Hidden field groups must not leave empty rows.
+4. **Inspect the actual result in source.** Follow the selector to its real
+   element and parent, including responsive overrides and theme rules. Check
+   the final diff against each outcome, and run relevant existing checks.
+   Authorization, valid HTML, class presence and npm run check do not prove
+   alignment, spacing or a working end-to-end feature.
+5. **Report evidence accurately.** Name what changed, its matching reference,
+   checks run and anything unverified. A known screenshot defect remains open
+   until corrected. Browser Use remains prohibited and rendered checks remain
+   user-owned; finish permitted source work without inventing a new approval
+   gate or claiming unobserved visual verification.
+
+## Shared controls
+
 - `--control-height`: ordinary single-line fields and minimum button height.
 - `--control-font-size`: consistent text size for fields and action buttons.
 - `--control-padding` and `--control-radius`: field padding and corners.

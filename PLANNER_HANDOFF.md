@@ -6,6 +6,28 @@ relying on the dated implementation context below.
 
 ## Latest handoff - December 14, 2026
 
+### Active layout correction and Luna guidance - December 14, 2026
+
+The user explicitly resumed the discussion paused for the urgent ADMIN fix.
+Planner work is complete; read
+docs/LayoutConsistencyCorrectionImplementationPlan.md. It covers exactly the
+three supplied screenshot defects: P13 filter/Apply/Print row, spacing between
+the new Archive feature panels, and reviewer-correction dialog field layout.
+Application fixes are not implemented by this planning turn. P01-P13
+implementation is recorded (13/28), with the P13 toolbar correction open;
+P14 remains paused. Preserve the separate ADMIN fix below.
+
+AGENTS.md now triggers a short required layout check in SharedControls.md for
+new or changed surfaces, including generated controls and new-feature dialogs.
+Use actual reference markup, the parent/child layout, matching selectors,
+dynamic/hidden states and observable outcomes; inspect the final diff against
+those outcomes. All 180 design entries remain. The implementation plan records
+the concrete references, the buildFilters node-preservation risk and limits of
+source-only checks. No test edits or browser automation; rendered checks remain
+user-owned without another approval gate. No application/test files or live
+operations were changed/run in this planning turn. Next action: implement the
+bounded layout plan when instructed, record actual checks and stop before P14.
+
 ### Urgent active plan - ADMIN form reporting regression, December 14, 2026
 
 The user reported unrelated employee requests cluttering ADMIN Review Requests
@@ -20,18 +42,16 @@ existing reviewer role test passes (1/1); `Authorization.test.js` passes (21/21)
 `npm.cmd run check`, targeted Prettier, and `git diff --check` pass. No tests were
 changed. Live deployment/API reload and verification with two ADMIN accounts
 remain pending. No migration, live-server operation, commit, or push was done.
-The layout/Luna-guidance discussion below stays explicitly paused.
+The layout/Luna-guidance discussion was subsequently resumed as recorded above;
+its scope does not authorize changes to this ADMIN fix.
 
-### Paused planner discussion - layout consistency, December 14, 2026
+### Layout pause/resume record - December 14, 2026
 
-The user explicitly paused the P13/new-feature layout and Luna-guidance
-discussion for an urgent fix. The inspected findings, user screenshots, source
-paths and exact next step are saved in the paused planner checkpoint in
-docs/UiUxPageByPageImplementationPlan.md. No layout/guidance implementation was
-made. P13 implementation is recorded (13/28), with its reported toolbar defect
-and two Archive-feature layout corrections unresolved; P14 remains pending.
-Wait for explicit resume of that discussion. A new urgent-fix message starts
-that separate task and does not resume the paused layout work.
+The user paused the layout discussion for the ADMIN regression, then explicitly
+resumed it. The current brief above and docs/UiUxPageByPageImplementationPlan.md
+supersede that pause. The three layout corrections remain implementation work;
+P14 is still pending. Earlier P13 completion wording below records the prior
+implementation and does not establish that the reported toolbar defect is fixed.
 
 ### Latest UI/UX page implementation - P13 Executive Summary
 
