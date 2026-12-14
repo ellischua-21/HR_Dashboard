@@ -3,6 +3,7 @@ const {
   assignmentStateSql,
   expectedPhaseSql,
   firstReviewEligibleSql,
+  sameCollationEqualsSql,
   submitterRoleSql,
   workflowPolicySql
 } = require('../services/FormReviewEligibility');
@@ -152,7 +153,7 @@ async function initializeTaskSchema(pool) {
     `INSERT IGNORE INTO hr_tasks
     (resource_type, resource_id, phase, stage, updated_ms)
     SELECT 'FORM', f.id, ${expectedPhaseSql('f')}, f.review_stage, ?
-    FROM user_forms f JOIN user_roles u ON u.email=f.user_email
+    FROM user_forms f JOIN user_roles u ON ${sameCollationEqualsSql('u.email', 'f.user_email')}
     WHERE f.status='PENDING'
       AND ${assignmentStateSql('f')} <> 'NEEDS_ASSIGNMENT'
       AND ((${submitterRoleSql('f')}='HR' AND ${workflowPolicySql('f')} IN ('HR_ASSIGNED','HR_DIRECT'))

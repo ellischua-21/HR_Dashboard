@@ -9,6 +9,10 @@ const {
   validSignature
 } = require('./HrFormReviewMigrationService');
 
+function sameCollationEqualsSql(left, right) {
+  return `(${left}) COLLATE utf8mb4_unicode_ci = (${right}) COLLATE utf8mb4_unicode_ci`;
+}
+
 const text = (value) => String(value || '').trim();
 const templateFor = (form) =>
   FORM_TEMPLATES.find((item) => item.key === form.template_key);
@@ -32,9 +36,9 @@ async function matchingAudit(db, form) {
   if (!form.id || !form.head_signed_by) return null;
   const [rows] = await db.execute(
     `SELECT a.record_id, a.user_email, a.action, a.detail, u.role AS actor_role
-     FROM audit_logs a LEFT JOIN user_roles u ON LOWER(u.email)=LOWER(a.user_email)
+     FROM audit_logs a LEFT JOIN user_roles u ON ${sameCollationEqualsSql('LOWER(u.email)', 'LOWER(a.user_email)')}
      WHERE a.record_type='FORM' AND a.action='FORM_HEAD_SIGNED'
-       AND a.record_id=? AND LOWER(TRIM(a.user_email))=LOWER(TRIM(?))
+       AND a.record_id=? AND ${sameCollationEqualsSql('LOWER(TRIM(a.user_email))', 'LOWER(TRIM(?))')}
      ORDER BY a.id DESC LIMIT 20`,
     [String(form.id), form.head_signed_by]
   );
@@ -67,7 +71,7 @@ function workflowPolicySql(alias = 'f') {
 }
 
 function submitterRoleSql(alias = 'f') {
-  return `COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(${alias}.form_data, '$._workflow.submitterRole')), ''), (SELECT role FROM user_roles WHERE email = ${alias}.user_email), '')`;
+  return `COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(${alias}.form_data, '$._workflow.submitterRole')), ''), (SELECT role FROM user_roles WHERE ${sameCollationEqualsSql('email', `${alias}.user_email`)}), '')`;
 }
 
 function assignmentStateSql(alias = 'f') {
@@ -105,12 +109,12 @@ function firstReviewEligibleSql(alias = 'f') {
     SELECT 1 FROM audit_logs head_signed_audit
     WHERE head_signed_audit.record_type = 'FORM'
       AND head_signed_audit.action = 'FORM_HEAD_SIGNED'
-      AND head_signed_audit.record_id = CAST(${alias}.id AS CHAR)
-      AND LOWER(TRIM(head_signed_audit.user_email)) = LOWER(TRIM(${alias}.head_signed_by))
+      AND ${sameCollationEqualsSql('head_signed_audit.record_id', `CAST(${alias}.id AS CHAR)`)}
+      AND ${sameCollationEqualsSql('LOWER(TRIM(head_signed_audit.user_email))', `LOWER(TRIM(${alias}.head_signed_by))`)}
       AND LOWER(head_signed_audit.detail) LIKE '%forwarded to hr%'
   )`;
   const commonEvidence = `COALESCE(NULLIF(TRIM(${alias}.head_signed_by), ''), '') <> '' AND ${alias}.head_signed_at IS NOT NULL AND COALESCE(NULLIF(${alias}.hr_signature, ''), '') = '' AND COALESCE(NULLIF(TRIM(${alias}.reviewed_by), ''), '') = '' AND ${alias}.reviewed_at IS NULL AND ${policy} <> 'HR_DIRECT'`;
-  const signedSignature = `(${alias}.head_signature IS NOT NULL AND CHAR_LENGTH(${alias}.head_signature) <= 200000 AND ${alias}.head_signature REGEXP '^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$' AND (${signedAudit} OR LOWER(TRIM(${alias}.head_signed_by)) = LOWER(TRIM(${alias}.head_reviewer_email)) OR LOWER(TRIM(${alias}.head_signed_by)) = LOWER(TRIM(${alias}.secondary_head_reviewer_email))))`;
+  const signedSignature = `(${alias}.head_signature IS NOT NULL AND CHAR_LENGTH(${alias}.head_signature) <= 200000 AND ${alias}.head_signature REGEXP '^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$' AND (${signedAudit} OR ${sameCollationEqualsSql(`LOWER(TRIM(${alias}.head_signed_by))`, `LOWER(TRIM(${alias}.head_reviewer_email))`)} OR ${sameCollationEqualsSql(`LOWER(TRIM(${alias}.head_signed_by))`, `LOWER(TRIM(${alias}.secondary_head_reviewer_email))`)}))`;
   const signedWithoutRequiredImage = `(${signatureOptionalSql} AND (${alias}.head_signature IS NULL OR (${alias}.head_signature REGEXP '^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$' AND CHAR_LENGTH(${alias}.head_signature) <= 200000)) AND ${signedAudit})`;
   return `((${directTemplateSql}) OR ${directAdmin} OR (${commonEvidence} AND (${signedWithoutRequiredImage} OR (NOT (${signatureOptionalSql}) AND ${signedSignature}))))`;
 }
@@ -134,6 +138,7 @@ function activeFormTaskSql(taskAlias = 't', formAlias = 'f') {
 module.exports = {
   requiresFirstReview,
   hasFirstReviewEvidence,
+  sameCollationEqualsSql,
   workflowPolicySql,
   submitterRoleSql,
   assignmentStateSql,
