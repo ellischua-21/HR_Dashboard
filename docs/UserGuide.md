@@ -701,7 +701,7 @@ explicitly corrected.
 
 **Available to:** ADMIN, from **Admin View** beside the personal dashboard.
 
-Only HR work is included in the performance figures. Verified historical HR reviewers may appear as **Historical HR** even if their account no longer has the HR role. ADMIN can view performance and assign or reassign permitted tasks, but cannot take HR tasks, process the HR stage of forms, or edit the COC matrix. ADMIN can sign or reject the first stage of USER/OFFICER/HEAD forms explicitly assigned to them. Department HEAD duties and Management approvals performed by ADMIN are separate from HR performance.
+Only HR accounts are included in the performance figures. ADMIN can view performance and assign or reassign permitted tasks, but cannot take HR tasks, process the HR stage of forms, or edit the COC matrix. ADMIN can sign or reject the first stage of USER/OFFICER/HEAD forms explicitly assigned to them. Department HEAD duties and Management approvals performed by ADMIN are separate from HR performance.
 
 1. Choose a date range, reviewer, and request type, then select **Apply**.
 2. Use the overview cards and charts to compare completed form reviews, reviewed
@@ -716,11 +716,10 @@ Only HR work is included in the performance figures. Verified historical HR revi
    In **Current Workload** and **Reviewer Performance**, **Tasks Assigned** counts
    all unfinished tasks owned by that HR. **Tasks Waiting for Employee Response**
    counts the portion awaiting signatures, an explanation, or requested information.
-4. In **Review Tasks**, use **View** to open a form or incident. The table shows
-   the task phase and current form stage/status separately. For completed forms,
-   it shows the reviewer supported by the saved review record or task history;
-   the assigned reviewer remains visible when different. **History** shows who
-   took or handled the task, changes of reviewer, and recorded pauses.
+4. In **Review Tasks**, use **View** to open a form or incident. **Reviewer** shows
+   the assigned HR for pending work and the verified HR completer for completed
+   forms, including when task ownership is missing. **History** shows who took
+   or handled the task, changes of reviewer, and recorded pauses.
 5. Select **Assign** or **Reassign**, choose an authorized reviewer, enter a
    reason, and select **Save**. Previous reviewers keep their recorded
    time in the history. Only the current owner can process the task.

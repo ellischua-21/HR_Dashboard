@@ -6,6 +6,45 @@ relying on the dated implementation context below.
 
 ## Latest handoff - December 14, 2026
 
+### User correction - preserve HR-only analytics and original table presentation
+
+The user rejected the added Historical HR category and Task Phase / Form Stage
+presentation. This instruction supersedes the prior attribution plan's broader
+reviewer-list and presentation decisions below. A form decision audit proves
+the action, not that the actor held the HR role. Do not label HEAD or ADMIN
+reviewers as former HR based on form/task activity.
+
+`PerformanceService.js` restores current HR-account eligibility for final form
+counts and time credits; it no longer adds inferred historical accounts. Completed
+form task rows require a verified completer in the existing HR account list.
+Ordinary HEAD work and conflicting completion evidence remain excluded. Verified
+HR completion still displays its actor when task ownership is null, with no
+invented ownership, taken time or credit. Task/history records are not changed.
+The prior collation and nullable-credit corrections remain preserved.
+
+The existing Review Tasks table again uses Reviewer, Stage and the original
+status/waiting text. Only the reviewer value for completed forms uses the verified
+HR completer. Phase/form-stage strings, combined statuses and lengthy assignment
+explanations were removed from the ordinary table. SharedControls layout check:
+Incident Task Assignments supplies the existing scroll-wrapper reference; the
+same ten columns, 1,780px task table, sticky first column, wrapping cells, action
+handlers, body replacement and ten-column empty state remain. No CSS changed.
+Frontend asset version: `20261214-hr-analytics-scope-correction-1`.
+
+Verification: a transient mocked service check passed for HR-only accounts and
+counts, HR-only credit-query scope, HEAD final rejection exclusion, ordinary
+HEAD task exclusion, null-owner HR completion, HR-applicant HEAD work, conflicting
+actors, owner/completer disagreement, reviewer filtering, null credits and current
+unassigned backlog. Markup/source checks confirmed the original column labels
+and simple stage/status rendering. Existing authorization tests passed 21/21;
+ADMIN reporting regression passed 1/1; the HR Performance task-action controller
+test passed 1/1 using its existing Node.js DOM stub. No browser was launched.
+`npm.cmd run check`, syntax, targeted Prettier and diff checks passed. No tests
+were edited. Actual MySQL results and rendered fit remain unverified; no live
+operation, startup, initialization, migration, deployment, commit or push ran.
+P13 remains complete (13/28); P14 remains paused. The attribution plan is
+Git-ignored and must be transferred separately when needed; UserGuide is tracked.
+
 ### Implemented correction - nullable task credit owner
 
 The user reported `getDashboard` throwing at `credit_owner.toLowerCase()`.

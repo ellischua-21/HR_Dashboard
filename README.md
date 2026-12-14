@@ -319,10 +319,10 @@ expectations and checks still requiring an isolated MySQL database or real brows
   Status filters.
 - Current Workload and Reviewer Performance count each HR's unfinished owned tasks
   as Tasks Assigned, including the Tasks Waiting for Employee Response subset.
-- Review Tasks show the task phase and the form's current stage/status separately.
-  Completed form reviews use supported signer or task-event attribution; the
-  assigned owner remains separate when it differs. Missing historical reviewer
-  or timing evidence stays unknown rather than being inferred.
+- Review Tasks retain the Reviewer, Stage and Status / Waiting Reason columns.
+  Completed form reviews show the verified HR completer even when task ownership
+  is missing. Only HR accounts contribute to HR performance; signing a form does
+  not establish that a HEAD or ADMIN is HR. Missing timing is not inferred.
 - ADMIN's **Admin View** uses HR Performance; HR Reports stays inside Reports.
   The HR overview analytics endpoint remains unavailable to ADMIN. Executive
   Summary is ADMIN-only, and HR retains its analytics Dashboard and HR Reports.

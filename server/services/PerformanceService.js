@@ -115,7 +115,7 @@ async function getDashboard(req, input = {}) {
         `SELECT f.id, f.reviewed_by AS email, f.reviewed_at AS completedAt, f.status,
           COALESCE(NULLIF(e.name, ''), NULLIF(u.full_name, ''), f.reviewed_by) AS reviewerName
         FROM user_forms f
-        LEFT JOIN user_roles u ON ${sameCollationEqualsSql('LOWER(u.email)', 'LOWER(f.reviewed_by)')}
+        JOIN user_roles u ON ${sameCollationEqualsSql('LOWER(u.email)', 'LOWER(f.reviewed_by)')} AND u.role = 'HR'
         LEFT JOIN employees e ON ${sameCollationEqualsSql('e.record_id', 'u.employee_record_id')}
         WHERE f.status IN ('APPROVED', 'REJECTED') AND f.reviewed_by IS NOT NULL
           AND f.reviewed_at >= ? AND f.reviewed_at < DATE_ADD(?, INTERVAL 1 DAY)
@@ -206,7 +206,7 @@ async function getDashboard(req, input = {}) {
       LEFT JOIN employees completion_employee ON ${sameCollationEqualsSql('completion_employee.record_id', 'completion_actor.employee_record_id')}
       LEFT JOIN incident_reports i ON t.resource_type = 'INCIDENT' AND i.id = t.resource_id
       LEFT JOIN incident_workflows iw ON iw.incident_id = i.id
-      WHERE (t.owner_email IS NULL OR u.role = 'HR' OR t.state = 'COMPLETED')
+      WHERE (t.owner_email IS NULL OR u.role = 'HR' OR (t.resource_type = 'FORM' AND t.state = 'COMPLETED'))
         AND t.state <> 'ARCHIVED'
         AND (t.resource_type <> 'INCIDENT' OR i.workflow_version = 2 OR t.state = 'COMPLETED')
         AND ${activeFormTaskSql('t', 'f')}
@@ -223,35 +223,28 @@ async function getDashboard(req, input = {}) {
       !row.parentFormStatus ||
       row.submitterRole === 'HR'
   );
-  const projectedTasks = visibleTracked.map((row) => {
-    const completedBy = completedReviewer(row);
-    return { ...row, completedBy };
-  });
-  const knownEmails = new Set(
+  const hrEmails = new Set(
     accounts.map((account) => account.email.toLowerCase())
   );
-  for (const row of [...formRows, ...projectedTasks]) {
-    const email = row.completedBy?.email || row.email;
-    if (!email || knownEmails.has(email.toLowerCase())) continue;
-    accounts.push({
-      email,
-      name: row.completedBy?.name || row.reviewerName || email,
-      role: 'Historical HR',
-      active: 0
-    });
-    knownEmails.add(email.toLowerCase());
-  }
+  const projectedTasks = visibleTracked
+    .map((row) => ({ ...row, completedBy: completedReviewer(row) }))
+    .filter(
+      (row) =>
+        row.resource_type !== 'FORM' ||
+        row.state !== 'COMPLETED' ||
+        (row.completedBy && hrEmails.has(row.completedBy.email.toLowerCase()))
+    );
   if (
     email &&
     !accounts.some((account) => account.email.toLowerCase() === email)
   )
     throw httpError('Choose a valid reviewer.', 400);
   const now = Date.now();
-  const taskIds = visibleTracked.map((row) => row.id);
+  const taskIds = projectedTasks.map((row) => row.id);
   const [credits] = taskIds.length
     ? await pool.execute(
         `SELECT e.task_id, e.credit_owner, SUM(e.active_ms) AS activeMs
-    FROM hr_task_events e
+    FROM hr_task_events e JOIN user_roles u ON ${sameCollationEqualsSql('u.email', 'e.credit_owner')} AND u.role = 'HR'
     WHERE e.task_id IN (${taskIds.map(() => '?').join(',')})
     GROUP BY e.task_id, e.credit_owner`,
         taskIds
@@ -299,7 +292,6 @@ async function getDashboard(req, input = {}) {
       completedBy: row.completedBy?.email || null,
       completedByName: row.completedBy?.name || null,
       stage: row.stage,
-      phase: row.phase,
       parentFormStatus: row.parentFormStatus || null,
       parentReviewStage: row.parentReviewStage || null,
       state: row.state,
