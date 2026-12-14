@@ -6,6 +6,54 @@ relying on the dated implementation context below.
 
 ## Latest handoff - December 14, 2026
 
+### Urgent active plan - ADMIN form reporting regression, December 14, 2026
+
+The user reported unrelated employee requests cluttering ADMIN Review Requests
+and Inbox. Read docs/AdminReportingScopeRegressionFixPlan.md. The fix is
+implemented in the workspace; deployment and live checks are pending. Commit
+60a4185 removed the ADMIN current-primary/secondary-reporting wrapper from
+FormReviewScope.js addBranch while changing HR routing. The shared ADMIN guard is
+restored without reverting current HR policies. `reviewUserForm` also checks the
+locked applicant's current primary/secondary reporting assignment before an
+ADMIN first-stage action. The unchanged named regression test passes (1/1); the
+existing reviewer role test passes (1/1); `Authorization.test.js` passes (21/21);
+`npm.cmd run check`, targeted Prettier, and `git diff --check` pass. No tests were
+changed. Live deployment/API reload and verification with two ADMIN accounts
+remain pending. No migration, live-server operation, commit, or push was done.
+The layout/Luna-guidance discussion below stays explicitly paused.
+
+### Paused planner discussion - layout consistency, December 14, 2026
+
+The user explicitly paused the P13/new-feature layout and Luna-guidance
+discussion for an urgent fix. The inspected findings, user screenshots, source
+paths and exact next step are saved in the paused planner checkpoint in
+docs/UiUxPageByPageImplementationPlan.md. No layout/guidance implementation was
+made. P13 implementation is recorded (13/28), with its reported toolbar defect
+and two Archive-feature layout corrections unresolved; P14 remains pending.
+Wait for explicit resume of that discussion. A new urgent-fix message starts
+that separate task and does not resume the paused layout work.
+
+### Latest UI/UX page implementation - P13 Executive Summary
+
+The user explicitly resumed P13 Reports / Executive Summary. P01-P13 are now
+complete (13/28); stop before P14 HR Reports. Executive Summary keeps its
+existing ADMIN-only aggregate API and filters. Printed results now include the
+returned date period, prior-year comparison date, and company/department
+context. Apply/Print are grouped; loading marks the section busy and disables
+Apply. Every chart has a data text alternative and an explicit empty state;
+empty distribution tables now explain the result, with scoped column headers.
+KPI and chart order, business values, notes, API, and permissions are preserved.
+
+Verification: `Authorization.test.js` passed 21/21 before and after;
+`npm.cmd run check` passed (139 JavaScript files, browser assets, module paths,
+HTML IDs); targeted Prettier, `node --check public/js/Reports.js`, and
+`git diff --check` passed. Tests were not changed. The test file verifies service
+authorization, not UI behavior. No Browser Use, rendered or print check, live
+API/database behavior, startup, migration, database initialization, deployment,
+commit, or push was performed. Layout, assistive-technology output, and print
+pagination remain unverified. Frontend asset version:
+`20261214-p13-executive-summary-1`. P14 remains pending explicit resume.
+
 ### Latest implementation - immediate HR Master List edits, December 14, 2026
 
 Implemented `docs/HrMasterListImmediateEditImplementationPlan.md`. An existing
@@ -32,15 +80,16 @@ approval, two registration layout/header assertions, two Admin View assertions,
 the Overtime spinner, NTE rendering, and four archive/responsibility assertions.
 Tests were not modified. No rendered browser check or live SQL/database behavior
 was verified; no startup, migration, database initialization, deployment,
-commit or push was performed. Existing uncommitted work was preserved. P12 stays
-complete (12/28); P13 stays paused.
+commit or push was performed. Existing uncommitted work was preserved. P12 and
+P13 are complete (13/28); P14 HR Reports remains pending explicit resume.
 
 ### Active correction - existing pending HR forms, December 14, 2026
 
 The scoped corrective brief is
 docs/HrPendingFormReviewerRollbackCorrectionPlan.md. Its implementation is now
 complete in the workspace; its live conversion and the reported live form remain
-unverified and pending. P12 remains complete, 12/28; P13 remains paused.
+unverified and pending. P12 and P13 remain complete (13/28); P14 is pending
+explicit resume.
 
 The existing Employees → Archive correction list now finds unconverted ordinary
 HR requests, requests rolled back to the HR stage, and saved reviewer snapshots
@@ -119,10 +168,9 @@ tests also passed as a focused run (2/2).
 The user works with a planner/prompt writer and manually switches to Luna for
 implementation. Planning requests produce inspected, concrete instructions;
 they do not authorize application implementation. The latest saved active plan
-records **P01-P12 complete, 12 of 28**. P12 Employee Archive is the last completed
-page. **P13 Reports / Executive Summary (ADMIN)** is next only after explicit
-resume. This handoff request does not resume implementation. Complete only that
-page when resumed, save the checkpoint and stop before P14.
+records **P01-P13 complete, 13 of 28**. P13 Reports / Executive Summary (ADMIN)
+is complete. **P14 Reports / HR Reports** is next only after explicit resume.
+Complete only that page when resumed, save the checkpoint and stop before P15.
 
 Read AGENTS.md, relevant README sections, the current
 docs/UiUxPageByPageImplementationPlan.md, and docs/SharedControls.md. Read
@@ -157,17 +205,20 @@ scripts. Report what was actually checked; rendered fit/touch/accessibility
 output remain user-owned/unverified. No startup, migrations, live mutation,
 deployment, commit or push as a verification step. Preserve the current worktree.
 
-P12's recorded checks: two existing restore cases, structural check, targeted
-formatting and diff check passed; no test files changed. Those restore checks
-do not verify new list-state presentation or prove P13 behavior. Earlier broad
-BrowserWorkflow runs had four failures without a pre-change baseline; retain
-that uncertainty rather than calling them proven pre-existing failures.
+P12's recorded checks remain in its history. For P13, the existing
+`Authorization.test.js` passed 21/21 before and after; `npm.cmd run check`,
+targeted formatting, `node --check public/js/Reports.js`, and `git diff --check`
+passed. The authorization test covers the service permission path, not the UI.
+Rendered and print output remain unverified. Earlier broad BrowserWorkflow runs
+had four failures without a pre-change baseline; retain that uncertainty rather
+than calling them proven pre-existing failures.
 
-For the UI/UX sequence only: wait for the user's explicit UI/UX resume, then
-inspect and implement only P13 from that active plan. Save actual outcomes/limits
-in history, update its checkpoint and stop before P14. The separately authorized
-feature plan above does not resume P13. The dated details below are reference
-history; their earlier P11/P12 pending instructions are superseded here.
+For the UI/UX sequence only: after the user's next explicit UI/UX resume,
+inspect and implement only P14 from the active plan. Save actual outcomes/limits
+in history, update its checkpoint and stop before P15. The separately authorized
+feature plans above do not advance the UI/UX sequence. The dated details below
+are reference history; their earlier P11-P13 pending instructions are
+superseded here.
 
 ## Shortcut and model setup
 
@@ -278,23 +329,21 @@ execution brief and checkpoint. Read docs/HrisUiUxRulesForLuna.md completely:
 all 11 categories and 180 entries, retrieving truncated ranges. Both planner
 and implementer must do this in a new chat or after the guide changes.
 
-Latest checkpoint after the user's explicit resume: **P12 Employee Archive is
-complete**. P01-P12 are recorded, 12 of 28; P13 Executive Summary is pending
-until the user's next explicit resume. Archive now announces list loading/count/
-retry state, distinguishes empty search results, identifies row actions by
-employee name/EmployeeID, and labels the employee detail and restore dialogs.
-The existing restore confirmations, active-status requirement for separated
-records, disabled-account behavior, HR/ADMIN checks, audit, and service logic
-were preserved. Two focused existing BrowserWorkflow restore cases passed;
-`npm.cmd run check`, Prettier for touched JS/HTML/index files, and
-`git diff --check` passed. No test files changed. Rendered fit, touch, focus,
-and assistive-technology output remain unverified; no Browser Use or live
-API/database was used. The focused tests cover restore confirmation/status
-selection, not the new list-state presentation. Asset version:
-`20261211-p12-employee-archive-1`. See the active plan and implementation
-history. Dated checkpoint notes below record earlier states and are historical;
-the active plan is authoritative, with P12 complete and P13 paused for explicit
-resume.
+Latest checkpoint after the user's explicit resume: **P13 Reports / Executive
+Summary is complete**. P01-P13 are recorded, 13 of 28; P14 HR Reports is pending
+until explicit resume. The print-visible report context now includes the actual
+period, prior-year comparison date, and selected company/department. Chart data
+is also available as text, and empty charts/tables have explicit messages.
+Existing filters, KPI/chart hierarchy, aggregate values, API and ADMIN-only
+authorization were preserved. Existing `Authorization.test.js` passed 21/21
+before and after; `npm.cmd run check`, targeted Prettier, `node --check
+public/js/Reports.js`, and `git diff --check` passed. No test files changed.
+No Browser Use, rendered or print output, or live API/database behavior was
+verified. Layout, contrast, focus, assistive-technology output, and print
+pagination remain unverified. Asset version:
+`20261214-p13-executive-summary-1`. See the active plan and implementation
+history. Dated P12 and earlier checkpoint notes below preserve prior history;
+the active plan is authoritative and stops before P14.
 
 The previous plan/root UI notes were archived without losing their content in
 docs/UiUxPageByPageImplementationHistory.md. Read only history relevant to the

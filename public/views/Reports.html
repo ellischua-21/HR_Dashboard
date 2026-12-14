@@ -67,10 +67,18 @@
 <section id="view-executive" class="view" hidden>
   <div class="toolbar" id="ex_filters"></div>
   <div class="toolbar">
-    <button id="ex_run">Apply</button
-    ><button class="ghost" id="ex_print">Print</button
-    ><span class="note" id="ex_period"></span>
+    <div class="toolbar-action-group">
+      <button id="ex_run" type="button">Apply</button>
+      <button class="ghost" id="ex_print" type="button">Print</button>
+    </div>
   </div>
+  <p
+    class="note"
+    id="ex_period"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+  ></p>
   <div class="kpis" id="ex_kpis"></div>
   <div class="grid" id="ex_charts"></div>
   <div class="grid" id="ex_tables" style="margin-top: 16px"></div>

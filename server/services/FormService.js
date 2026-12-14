@@ -1399,6 +1399,22 @@ async function reviewUserForm(
           'Access denied: this form requires its assigned reviewer.',
           403
         );
+      if (reviewer.role === 'ADMIN') {
+        const [[reporting]] = await connection.execute(
+          `SELECT EXISTS (
+             SELECT 1 FROM user_roles reporting_account
+             WHERE reporting_account.email = ?
+               AND (LOWER(TRIM(reporting_account.assigned_head_email)) = LOWER(TRIM(?))
+                 OR LOWER(TRIM(reporting_account.secondary_head_email)) = LOWER(TRIM(?)))
+           ) AS is_current_report`,
+          [rows[0].user_email, reviewer.email, reviewer.email]
+        );
+        if (!Number(reporting?.is_current_report))
+          throw httpError(
+            'Access denied: this employee no longer reports to this Admin.',
+            403
+          );
+      }
     } else {
       await requirePerm(req, 'forms.review');
       if (reviewer.role !== 'HR') {

@@ -196,8 +196,21 @@ const XK = [
   ['avgTenureYears', 'Average Tenure (Years)']
 ];
 function drawChart(id, type, data, horizontal) {
-  if (xch[id]) xch[id].destroy();
-  if (!data.length) return;
+  const canvas = $(id);
+  const chartbox = canvas.parentElement;
+  if (xch[id]) {
+    xch[id].destroy();
+    delete xch[id];
+  }
+  chartbox.querySelector('.chart-empty')?.remove();
+  if (!data.length) {
+    canvas.hidden = true;
+    chartbox.appendChild(
+      el('p', 'No data for the selected filters.', 'note chart-empty')
+    );
+    return;
+  }
+  canvas.hidden = false;
   xch[id] = new Chart($(id), {
     type: type,
     data: {
@@ -226,32 +239,60 @@ function drawChart(id, type, data, horizontal) {
     }
   });
 }
-VIEWS.executive = guard(async () => {
-  await ensureOpts();
-  buildFilters('ex_filters', [ALLF[0], ALLF[1]]);
-  if (!$('ex_charts').childElementCount)
-    XC.forEach((c) => {
-      const p = el('div', undefined, 'panel');
-      p.appendChild(el('h2', c[1]));
-      const b = el('div', undefined, 'chartbox'),
-        cv = el('canvas');
-      cv.id = 'x_' + c[0];
-      cv.setAttribute('role', 'img');
-      cv.setAttribute('aria-label', c[1]);
-      b.appendChild(cv);
-      p.appendChild(b);
-      $('ex_charts').appendChild(p);
-    });
-  await loadExec();
-});
+async function withExecutiveBusy(action) {
+  const view = $('view-executive');
+  const runButton = $('ex_run');
+  view.setAttribute('aria-busy', 'true');
+  runButton.disabled = true;
+  try {
+    return await action();
+  } finally {
+    runButton.disabled = false;
+    view.setAttribute('aria-busy', 'false');
+  }
+}
+VIEWS.executive = guard(() =>
+  withExecutiveBusy(async () => {
+    await ensureOpts();
+    buildFilters('ex_filters', [ALLF[0], ALLF[1]]);
+    if (!$('ex_charts').childElementCount)
+      XC.forEach((c) => {
+        const p = el('div', undefined, 'panel');
+        const heading = el('h2', c[1]);
+        heading.id = 'x_' + c[0] + '-heading';
+        p.appendChild(heading);
+        const b = el('div', undefined, 'chartbox'),
+          cv = el('canvas');
+        cv.id = 'x_' + c[0];
+        cv.setAttribute('role', 'img');
+        cv.setAttribute('aria-labelledby', heading.id);
+        cv.setAttribute('aria-describedby', cv.id + '-data');
+        b.appendChild(cv);
+        p.appendChild(b);
+        const dataDescription = el('p', undefined, 'visually-hidden');
+        dataDescription.id = cv.id + '-data';
+        p.appendChild(dataDescription);
+        $('ex_charts').appendChild(p);
+      });
+    await loadExec();
+  })
+);
 async function loadExec() {
-  const d = await api('getExecutiveSummary', readF('ex_filters')),
-    c = d.current;
-  $('ex_period').textContent =
-    'Reporting date ' +
+  const filters = readF('ex_filters');
+  const d = await api('getExecutiveSummary', filters);
+  const c = d.current;
+  const periodSummary =
+    'Period ' +
+    DateUtils.formatDate(c.from) +
+    ' through ' +
     DateUtils.formatDate(c.asOf) +
-    ' · compared with ' +
-    DateUtils.formatDate(d.prior.asOf);
+    '; compared with prior year through ' +
+    DateUtils.formatDate(d.prior.asOf) +
+    '. Company: ' +
+    (filters.company || 'All companies') +
+    '; department: ' +
+    (filters.department || 'All departments') +
+    '.';
   const k = $('ex_kpis');
   k.innerHTML = '';
   XK.forEach(([key, label], i) => {
@@ -272,14 +313,27 @@ async function loadExec() {
     box.appendChild(el('div', delta.slice(3), 'note'));
     k.appendChild(box);
   });
-  XC.forEach((x) =>
+  XC.forEach((x) => {
+    const data = c.charts[x[0]];
+    const description = data.length
+      ? data
+          .map((item) => {
+            const label =
+              x[0] === 'hiringTrend'
+                ? DateUtils.formatMonth(item.label)
+                : item.label;
+            return `${label}: ${item.value}`;
+          })
+          .join('; ') + '.'
+      : 'No data for the selected filters.';
+    $('x_' + x[0] + '-data').textContent = description;
     drawChart(
       'x_' + x[0],
       x[2],
-      c.charts[x[0]],
+      data,
       x[2] === 'bar' && ['company', 'department', 'location'].includes(x[0])
-    )
-  );
+    );
+  });
   const t = $('ex_tables');
   t.innerHTML = '';
   [
@@ -288,18 +342,32 @@ async function loadExec() {
     ['location', 'By Work Location']
   ].forEach(([key, title]) => {
     const p = el('div', undefined, 'panel');
-    p.appendChild(el('h2', title));
+    const heading = el('h2', title);
+    heading.id = 'ex-table-' + key + '-heading';
+    p.appendChild(heading);
     const tb = el('table');
+    tb.setAttribute('aria-labelledby', heading.id);
     const thead = el('thead');
     const headings = el('tr');
     [
       key === 'location' ? 'Work Location' : FormStatus.titleCase(key),
       'Headcount',
       'Percentage'
-    ].forEach((label) => headings.appendChild(el('th', label)));
+    ].forEach((label) => {
+      const th = el('th', label);
+      th.scope = 'col';
+      headings.appendChild(th);
+    });
     thead.appendChild(headings);
     const tbody = el('tbody');
     tb.append(thead, tbody);
+    if (!c.charts[key].length) {
+      const row = el('tr');
+      const cell = el('td', 'No data for the selected filters.');
+      cell.colSpan = 3;
+      row.appendChild(cell);
+      tbody.appendChild(row);
+    }
     c.charts[key].forEach((x) => {
       const r = el('tr');
       r.appendChild(el('td', x.label));
@@ -330,8 +398,9 @@ async function loadExec() {
   ].forEach(([a, b]) =>
     n.appendChild(el('li', a + ': available in ' + b + '.'))
   );
+  $('ex_period').textContent = periodSummary;
 }
-$('ex_run').onclick = guard(loadExec);
+$('ex_run').onclick = guard(() => withExecutiveBusy(loadExec));
 $('ex_print').onclick = () => window.print();
 
 /* ---------- Audit logs ---------- */

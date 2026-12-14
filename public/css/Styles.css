@@ -418,6 +418,17 @@ input:focus-visible {
   position: relative;
   height: 250px;
 }
+#ex_period {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+#ex_charts .chart-empty {
+  display: grid;
+  height: 100%;
+  margin: 0;
+  place-items: center;
+  text-align: center;
+}
 .note {
   color: var(--muted);
   font-size: 13px;

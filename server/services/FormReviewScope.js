@@ -29,6 +29,15 @@ function buildReviewScope(reviewer, requestedScope = null) {
           : ['HR'];
 
   function addBranch(where, values, pendingStage) {
+    if (reviewer.role === 'ADMIN') {
+      where = `f.user_email <> ? AND EXISTS (
+        SELECT 1 FROM user_roles reporting_account
+        WHERE reporting_account.email = f.user_email
+          AND (LOWER(TRIM(reporting_account.assigned_head_email)) = LOWER(TRIM(?))
+            OR LOWER(TRIM(reporting_account.secondary_head_email)) = LOWER(TRIM(?)))
+      ) AND (${where})`;
+      values = [reviewer.email, reviewer.email, reviewer.email, ...values];
+    }
     branches.push({ where, values, pendingStage });
   }
 
