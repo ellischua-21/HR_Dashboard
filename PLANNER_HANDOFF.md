@@ -6,6 +6,25 @@ relying on the dated implementation context below.
 
 ## Latest handoff - December 14, 2026
 
+### Implemented correction - HR performance query collations
+
+After the task-seeding collation correction, the user reported the same MySQL
+error in `PerformanceService.getDashboard`. The dashboard still had independent
+cross-table email, employee-key and audit-record comparisons. Those comparisons
+now reuse `sameCollationEqualsSql`; audit status-pattern comparisons explicitly
+use `utf8mb4_unicode_ci` on both operands. Task-history actor lookup uses the same
+helper. Completion evidence, conflicting-actor exclusion, permission scopes and
+attribution rules are retained. No schema or stored data was changed.
+
+Verification: `npm.cmd run check` passed for 140 JavaScript files;
+`Authorization.test.js` passed 21/21; the existing ADMIN reporting regression in
+`Test.js` passed 1/1. Targeted Prettier, syntax and diff checks passed. A transient
+mock captured dashboard/history SQL and checked normalized comparisons and the
+conflicting-actor exclusion. This checks generated SQL structure only; MySQL
+execution and the rendered dashboard remain unverified. No test files changed.
+No startup, database initialization, migration, live query, deployment, commit or
+push was performed. P13 remains complete (13/28); P14 remains paused.
+
 ### Implemented correction - completed HEAD tasks and missing HR attribution
 
 The user supplied Admin analytics rows marked Head / Completed / Unassigned

@@ -8,6 +8,7 @@ const templates = require('../../shared/FormTemplates');
 const { incidentAccessScope } = require('./incident-management/Tracking');
 const {
   activeFormTaskSql,
+  sameCollationEqualsSql,
   submitterRoleSql
 } = require('./FormReviewEligibility');
 
@@ -107,22 +108,22 @@ async function getDashboard(req, input = {}) {
       pool.execute(
         `SELECT u.email, COALESCE(NULLIF(e.name, ''), NULLIF(u.full_name, ''), u.email) AS name,
           u.role, u.active FROM user_roles u
-        LEFT JOIN employees e ON e.record_id = u.employee_record_id
+        LEFT JOIN employees e ON ${sameCollationEqualsSql('e.record_id', 'u.employee_record_id')}
         WHERE u.role = 'HR' ORDER BY name, u.email`
       ),
       pool.execute(
         `SELECT f.id, f.reviewed_by AS email, f.reviewed_at AS completedAt, f.status,
           COALESCE(NULLIF(e.name, ''), NULLIF(u.full_name, ''), f.reviewed_by) AS reviewerName
         FROM user_forms f
-        LEFT JOIN user_roles u ON LOWER(u.email) = LOWER(f.reviewed_by)
-        LEFT JOIN employees e ON e.record_id = u.employee_record_id
+        LEFT JOIN user_roles u ON ${sameCollationEqualsSql('LOWER(u.email)', 'LOWER(f.reviewed_by)')}
+        LEFT JOIN employees e ON ${sameCollationEqualsSql('e.record_id', 'u.employee_record_id')}
         WHERE f.status IN ('APPROVED', 'REJECTED') AND f.reviewed_by IS NOT NULL
           AND f.reviewed_at >= ? AND f.reviewed_at < DATE_ADD(?, INTERVAL 1 DAY)
           AND EXISTS (
             SELECT 1 FROM audit_logs a WHERE a.record_type = 'FORM'
-              AND a.action = 'FORM_REVIEWED' AND a.record_id = CAST(f.id AS CHAR)
-              AND LOWER(TRIM(a.user_email)) = LOWER(TRIM(f.reviewed_by))
-              AND LOWER(a.detail) LIKE CONCAT('% marked ', LOWER(f.status))
+              AND a.action = 'FORM_REVIEWED' AND ${sameCollationEqualsSql('a.record_id', 'CAST(f.id AS CHAR)')}
+              AND ${sameCollationEqualsSql('LOWER(TRIM(a.user_email))', 'LOWER(TRIM(f.reviewed_by))')}
+              AND LOWER(a.detail) COLLATE utf8mb4_unicode_ci LIKE CONCAT('% marked ', LOWER(f.status)) COLLATE utf8mb4_unicode_ci
           )
           AND NOT EXISTS (
             SELECT 1 FROM hr_tasks completed_hr_task
@@ -134,13 +135,13 @@ async function getDashboard(req, input = {}) {
               AND completed_hr_task.phase = 'HR'
               AND completed_hr_task.state = 'COMPLETED'
               AND completed_hr_event.actor_email <> 'SYSTEM'
-              AND LOWER(TRIM(completed_hr_event.actor_email)) <> LOWER(TRIM(f.reviewed_by))
+              AND NOT (${sameCollationEqualsSql('LOWER(TRIM(completed_hr_event.actor_email))', 'LOWER(TRIM(f.reviewed_by))')})
           )`,
         [from, to]
       ),
       pool.execute(
         `SELECT a.incident_id AS incidentId, i.case_number AS caseNumber, a.actor_email AS email, MIN(a.created_at) AS reviewedAt
-      FROM incident_activity a JOIN user_roles u ON u.email = a.actor_email AND u.role = 'HR'
+      FROM incident_activity a JOIN user_roles u ON ${sameCollationEqualsSql('u.email', 'a.actor_email')} AND u.role = 'HR'
       JOIN incident_reports i ON i.id = a.incident_id
       WHERE a.action IN ('HR_REVIEW_STARTED', 'INVESTIGATION_STARTED', 'INVESTIGATION_NOTE',
         'INFORMATION_REQUESTED', 'NTE_DRAFT_SAVED', 'NTE_ISSUED', 'EVALUATION_STARTED', 'EVALUATION_SAVED',
@@ -155,7 +156,7 @@ async function getDashboard(req, input = {}) {
           MAX(CASE WHEN ${incidentScope.sql} THEN 1 ELSE 0 END) AS canViewCase
         FROM hr_task_events e JOIN hr_tasks t ON t.id = e.task_id AND t.resource_type = 'INCIDENT'
         JOIN incident_reports i ON i.id = t.resource_id
-        JOIN user_roles u ON u.email = e.owner_email AND u.role = 'HR'
+        JOIN user_roles u ON ${sameCollationEqualsSql('u.email', 'e.owner_email')} AND u.role = 'HR'
         WHERE e.action IN ('TAKEN', 'REASSIGNED') AND e.event_ms BETWEEN ? AND ?
         GROUP BY t.id, t.resource_id, i.case_number, i.subject, e.owner_email, u.full_name, t.owner_email, t.state
         ORDER BY takenMs DESC, t.id DESC`,
@@ -171,38 +172,38 @@ async function getDashboard(req, input = {}) {
       f.reviewed_by AS finalReviewerEmail, f.reviewed_at AS finalReviewedAt,
       COALESCE(NULLIF(final_employee.name, ''), NULLIF(final_reviewer.full_name, ''), f.reviewed_by) AS finalReviewerName,
       f.head_signed_by AS headSignedBy, f.head_signed_at AS headSignedAt,
-      (LOWER(TRIM(f.head_signed_by)) = LOWER(TRIM(f.head_reviewer_email))
-        OR LOWER(TRIM(f.head_signed_by)) = LOWER(TRIM(f.secondary_head_reviewer_email))) AS headSignerMatchesReviewer,
+      (${sameCollationEqualsSql('LOWER(TRIM(f.head_signed_by))', 'LOWER(TRIM(f.head_reviewer_email))')}
+        OR ${sameCollationEqualsSql('LOWER(TRIM(f.head_signed_by))', 'LOWER(TRIM(f.secondary_head_reviewer_email))')}) AS headSignerMatchesReviewer,
       COALESCE(NULLIF(head_employee.name, ''), NULLIF(head_signer.full_name, ''), f.head_signed_by) AS headSignerName,
       (f.head_signature IS NOT NULL AND CHAR_LENGTH(f.head_signature) <= 200000
         AND f.head_signature REGEXP '^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$') AS hasValidHeadSignature,
       EXISTS (SELECT 1 FROM audit_logs head_audit WHERE head_audit.record_type = 'FORM'
-        AND head_audit.action = 'FORM_HEAD_SIGNED' AND head_audit.record_id = CAST(f.id AS CHAR)
-        AND LOWER(TRIM(head_audit.user_email)) = LOWER(TRIM(f.head_signed_by))
+        AND head_audit.action = 'FORM_HEAD_SIGNED' AND ${sameCollationEqualsSql('head_audit.record_id', 'CAST(f.id AS CHAR)')}
+        AND ${sameCollationEqualsSql('LOWER(TRIM(head_audit.user_email))', 'LOWER(TRIM(f.head_signed_by))')}
         AND LOWER(head_audit.detail) LIKE '%forwarded to hr%') AS hasHeadReviewAudit,
       EXISTS (SELECT 1 FROM audit_logs final_audit WHERE final_audit.record_type = 'FORM'
-        AND final_audit.action = 'FORM_REVIEWED' AND final_audit.record_id = CAST(f.id AS CHAR)
-        AND LOWER(TRIM(final_audit.user_email)) = LOWER(TRIM(f.reviewed_by))
-        AND LOWER(final_audit.detail) LIKE CONCAT('% marked ', LOWER(f.status))) AS hasFinalReviewEvidence,
+        AND final_audit.action = 'FORM_REVIEWED' AND ${sameCollationEqualsSql('final_audit.record_id', 'CAST(f.id AS CHAR)')}
+        AND ${sameCollationEqualsSql('LOWER(TRIM(final_audit.user_email))', 'LOWER(TRIM(f.reviewed_by))')}
+        AND LOWER(final_audit.detail) COLLATE utf8mb4_unicode_ci LIKE CONCAT('% marked ', LOWER(f.status)) COLLATE utf8mb4_unicode_ci) AS hasFinalReviewEvidence,
       completion_event.actor_email AS completionActorEmail,
       COALESCE(NULLIF(completion_employee.name, ''), NULLIF(completion_actor.full_name, ''), completion_event.actor_email) AS completionActorName,
       (SELECT MAX(e.event_ms) FROM hr_task_events e WHERE e.task_id = t.id AND e.action IN ('TAKEN', 'REASSIGNED', 'ACTIVITY', 'COMPLETED')) AS lastActionMs
       , i.assigned_head_email AS incidentHead, iw.management_email AS incidentManager,
       (${incidentScope.sql}) AS canViewCase
-      FROM hr_tasks t LEFT JOIN user_roles u ON u.email = t.owner_email
-      LEFT JOIN employees owner_employee ON owner_employee.record_id = u.employee_record_id
+      FROM hr_tasks t LEFT JOIN user_roles u ON ${sameCollationEqualsSql('u.email', 't.owner_email')}
+      LEFT JOIN employees owner_employee ON ${sameCollationEqualsSql('owner_employee.record_id', 'u.employee_record_id')}
       LEFT JOIN user_forms f ON t.resource_type = 'FORM' AND f.id = t.resource_id
-      LEFT JOIN user_roles applicant ON applicant.email = f.user_email
-      LEFT JOIN user_roles final_reviewer ON LOWER(final_reviewer.email) = LOWER(f.reviewed_by)
-      LEFT JOIN employees final_employee ON final_employee.record_id = final_reviewer.employee_record_id
-      LEFT JOIN user_roles head_signer ON LOWER(head_signer.email) = LOWER(f.head_signed_by)
-      LEFT JOIN employees head_employee ON head_employee.record_id = head_signer.employee_record_id
+      LEFT JOIN user_roles applicant ON ${sameCollationEqualsSql('applicant.email', 'f.user_email')}
+      LEFT JOIN user_roles final_reviewer ON ${sameCollationEqualsSql('LOWER(final_reviewer.email)', 'LOWER(f.reviewed_by)')}
+      LEFT JOIN employees final_employee ON ${sameCollationEqualsSql('final_employee.record_id', 'final_reviewer.employee_record_id')}
+      LEFT JOIN user_roles head_signer ON ${sameCollationEqualsSql('LOWER(head_signer.email)', 'LOWER(f.head_signed_by)')}
+      LEFT JOIN employees head_employee ON ${sameCollationEqualsSql('head_employee.record_id', 'head_signer.employee_record_id')}
       LEFT JOIN hr_task_events completion_event ON completion_event.id = (
         SELECT MAX(completed.id) FROM hr_task_events completed
         WHERE completed.task_id = t.id AND completed.action = 'COMPLETED'
       )
-      LEFT JOIN user_roles completion_actor ON LOWER(completion_actor.email) = LOWER(completion_event.actor_email)
-      LEFT JOIN employees completion_employee ON completion_employee.record_id = completion_actor.employee_record_id
+      LEFT JOIN user_roles completion_actor ON ${sameCollationEqualsSql('LOWER(completion_actor.email)', 'LOWER(completion_event.actor_email)')}
+      LEFT JOIN employees completion_employee ON ${sameCollationEqualsSql('completion_employee.record_id', 'completion_actor.employee_record_id')}
       LEFT JOIN incident_reports i ON t.resource_type = 'INCIDENT' AND i.id = t.resource_id
       LEFT JOIN incident_workflows iw ON iw.incident_id = i.id
       WHERE (t.owner_email IS NULL OR u.role = 'HR' OR t.state = 'COMPLETED')
@@ -477,7 +478,7 @@ async function history(req, taskId) {
   }
   const [rows] = await pool.execute(
     `SELECT e.*, COALESCE(NULLIF(u.full_name, ''), e.actor_email) AS actorName
-    FROM hr_task_events e LEFT JOIN user_roles u ON u.email = e.actor_email WHERE e.task_id = ? ORDER BY e.id`,
+    FROM hr_task_events e LEFT JOIN user_roles u ON ${sameCollationEqualsSql('u.email', 'e.actor_email')} WHERE e.task_id = ? ORDER BY e.id`,
     [id]
   );
   return rows;
