@@ -4397,6 +4397,32 @@ legend {
   border-bottom: 1px solid var(--rule);
   overflow-wrap: anywhere;
 }
+.employee-responsibility-panel {
+  margin-top: 16px;
+}
+.hr-correction-dialog #hr-correction-dialog-message {
+  overflow-wrap: anywhere;
+}
+.hr-correction-dialog .hr-correction-field:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.hr-correction-dialog .hr-correction-field > label {
+  margin: 0;
+}
+.hr-correction-dialog .hr-correction-reason-field {
+  grid-column: 1 / -1;
+}
+.hr-correction-dialog .hr-correction-fields select,
+.hr-correction-dialog .hr-correction-fields textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
+.hr-correction-dialog #hr-correction-reason {
+  min-height: 96px;
+}
 .task-history p {
   margin-block: 6px;
 }

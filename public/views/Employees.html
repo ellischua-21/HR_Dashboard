@@ -222,6 +222,7 @@
 </dialog>
 <dialog
   id="hr-correction-dialog"
+  class="task-assignment-dialog hr-correction-dialog"
   aria-labelledby="hr-correction-dialog-title"
   aria-describedby="hr-correction-dialog-message"
 >
@@ -237,16 +238,29 @@
     </button>
   </div>
   <p id="hr-correction-dialog-message" class="note"></p>
-  <label id="hr-correction-reviewer-label" for="hr-correction-reviewer">
-    Assigned primary reviewer
-  </label>
-  <select id="hr-correction-reviewer" required></select>
-  <label id="hr-correction-secondary-label" for="hr-correction-secondary">
-    Secondary reviewer (optional)
-  </label>
-  <select id="hr-correction-secondary"></select>
-  <label for="hr-correction-reason">Correction reason</label>
-  <textarea id="hr-correction-reason" maxlength="500" required></textarea>
+  <div class="fgrid hr-correction-fields">
+    <div id="hr-correction-primary-field" class="hr-correction-field">
+      <label id="hr-correction-reviewer-label" for="hr-correction-reviewer">
+        Assigned primary reviewer
+      </label>
+      <select id="hr-correction-reviewer" required></select>
+    </div>
+    <div id="hr-correction-secondary-field" class="hr-correction-field">
+      <label id="hr-correction-secondary-label" for="hr-correction-secondary">
+        Secondary reviewer (optional)
+      </label>
+      <select id="hr-correction-secondary"></select>
+    </div>
+    <div class="hr-correction-field hr-correction-reason-field">
+      <label for="hr-correction-reason">Correction reason</label>
+      <textarea
+        id="hr-correction-reason"
+        rows="4"
+        maxlength="500"
+        required
+      ></textarea>
+    </div>
+  </div>
   <div id="hr-correction-error" class="error" role="alert" hidden></div>
   <div class="actions">
     <button class="ghost" id="hr-correction-cancel" type="button">

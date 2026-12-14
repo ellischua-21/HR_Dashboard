@@ -18,6 +18,7 @@ window.addEventListener('employee-options-changed', () => {
 function buildFilters(id, keys) {
   const box = $(id);
   const selected = readF(id);
+  const actions = box.querySelector('.toolbar-action-group');
   box.replaceChildren();
   keys.forEach(([k, all]) => {
     const s = el('select');
@@ -44,6 +45,7 @@ function buildFilters(id, keys) {
     l.append(label, i);
     box.appendChild(l);
   });
+  if (actions) box.appendChild(actions);
   box.querySelectorAll('[data-k]').forEach((input) => {
     if (selected[input.dataset.k]) input.value = selected[input.dataset.k];
   });

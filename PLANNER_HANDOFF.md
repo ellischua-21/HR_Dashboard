@@ -8,25 +8,26 @@ relying on the dated implementation context below.
 
 ### Active layout correction and Luna guidance - December 14, 2026
 
-The user explicitly resumed the discussion paused for the urgent ADMIN fix.
-Planner work is complete; read
-docs/LayoutConsistencyCorrectionImplementationPlan.md. It covers exactly the
-three supplied screenshot defects: P13 filter/Apply/Print row, spacing between
-the new Archive feature panels, and reviewer-correction dialog field layout.
-Application fixes are not implemented by this planning turn. P01-P13
-implementation is recorded (13/28), with the P13 toolbar correction open;
-P14 remains paused. Preserve the separate ADMIN fix below.
+The user resumed the discussion paused for the urgent ADMIN fix and authorized
+only the three corrections in docs/LayoutConsistencyCorrectionImplementationPlan.md.
+They are implemented in the workspace: Executive Summary filters and Apply/Print
+share one rebuild-safe toolbar, Archive responsibility panels have a scoped
+16px gap, and reviewer-correction fields use a responsive grouped dialog.
+P01-P13 remain complete (13/28); P14 HR Reports remains paused. Preserve the
+separate ADMIN reporting fix below.
 
 AGENTS.md now triggers a short required layout check in SharedControls.md for
 new or changed surfaces, including generated controls and new-feature dialogs.
 Use actual reference markup, the parent/child layout, matching selectors,
 dynamic/hidden states and observable outcomes; inspect the final diff against
-those outcomes. All 180 design entries remain. The implementation plan records
-the concrete references, the buildFilters node-preservation risk and limits of
-source-only checks. No test edits or browser automation; rendered checks remain
-user-owned without another approval gate. No application/test files or live
-operations were changed/run in this planning turn. Next action: implement the
-bounded layout plan when instructed, record actual checks and stop before P14.
+those outcomes. All 180 design entries remain. The plan records the concrete
+references, the buildFilters node-preservation risk and limits of source-only
+checks. Final source assertions passed, as did three existing BrowserWorkflow
+checks, the unchanged ADMIN reporting regression, `npm.cmd run check`, targeted
+Prettier, and `git diff --check`. No tests or browser automation were used.
+Rendered appearance and print remain unverified; no live operation, startup,
+migration, deployment, commit or push was performed. The implementation
+checkpoint is saved in the active plan and history. Stop before P14.
 
 ### Urgent active plan - ADMIN form reporting regression, December 14, 2026
 
@@ -49,9 +50,9 @@ its scope does not authorize changes to this ADMIN fix.
 
 The user paused the layout discussion for the ADMIN regression, then explicitly
 resumed it. The current brief above and docs/UiUxPageByPageImplementationPlan.md
-supersede that pause. The three layout corrections remain implementation work;
-P14 is still pending. Earlier P13 completion wording below records the prior
-implementation and does not establish that the reported toolbar defect is fixed.
+supersede that pause. The three layout corrections are implemented; P14 is
+still pending. The P13 record below preserves the earlier page implementation
+and links the toolbar correction to the scoped record above.
 
 ### Latest UI/UX page implementation - P13 Executive Summary
 

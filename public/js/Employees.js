@@ -934,10 +934,8 @@ async function openReviewerCorrection(item) {
     item.suggestedSecondary,
     true
   );
-  $('hr-correction-reviewer-label').hidden = item.hasValidSignature;
-  select.hidden = item.hasValidSignature;
-  $('hr-correction-secondary-label').hidden = item.hasValidSignature;
-  secondary.hidden = item.hasValidSignature;
+  $('hr-correction-primary-field').hidden = item.hasValidSignature;
+  $('hr-correction-secondary-field').hidden = item.hasValidSignature;
   $('hr-correction-save').textContent = item.hasValidSignature
     ? item.stage === 'HR'
       ? 'Restore HR workflow'
@@ -946,7 +944,7 @@ async function openReviewerCorrection(item) {
   $('hr-correction-reason').value = '';
   $('hr-correction-error').hidden = true;
   $('hr-correction-dialog').showModal();
-  select.focus();
+  (item.hasValidSignature ? $('hr-correction-reason') : select).focus();
 }
 
 async function saveReviewerCorrection() {
