@@ -130,12 +130,15 @@
       <button id="ir-track-refresh" class="ghost" type="button">Refresh</button>
     </div>
     <div class="incident-search-field incident-track-selector">
-      <label for="ir-track-selector">Select A Case</label>
+      <label class="visually-hidden" for="ir-track-selector"
+        >Search cases to track</label
+      >
       <input
         id="ir-track-selector"
         type="search"
         autocomplete="off"
         placeholder="Search case number, employee, or subject"
+        aria-label="Search cases to track by case number, employee, or subject"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded="false"
@@ -173,19 +176,47 @@
       </button>
     </div>
     <form id="ir-history-filters" class="incident-archive-filters">
-      <label
-        >Search Cases<input
+      <label>
+        <span class="visually-hidden">Search incident history</span>
+        <input
           id="ir-history-search"
           type="search"
           maxlength="191"
-          placeholder="Title or IR number"
-      /></label>
-      <label>IR Number<input id="ir-history-number" maxlength="100" /></label>
-      <label>Closed From<input id="ir-history-from" type="date" /></label>
-      <label>Closed Through<input id="ir-history-to" type="date" /></label>
-      <label
-        >Outcome<select id="ir-history-outcome">
-          <option value="ALL">All outcomes</option>
+          placeholder="Search title or IR number"
+          aria-label="Search incident history by title or IR number"
+        />
+      </label>
+      <label>
+        <span class="visually-hidden">IR number</span>
+        <input
+          id="ir-history-number"
+          maxlength="100"
+          placeholder="IR number"
+          aria-label="IR number"
+        />
+      </label>
+      <label>
+        <span class="visually-hidden">Closed from</span>
+        <input
+          id="ir-history-from"
+          type="date"
+          aria-label="Closed from date"
+          data-display-prefix="From"
+        />
+      </label>
+      <label>
+        <span class="visually-hidden">Closed through</span>
+        <input
+          id="ir-history-to"
+          type="date"
+          aria-label="Closed through date"
+          data-display-prefix="To"
+        />
+      </label>
+      <label>
+        <span class="visually-hidden">Incident outcome</span>
+        <select id="ir-history-outcome" aria-label="Incident outcome">
+          <option value="ALL">All Outcomes</option>
           <option value="NO_VIOLATION">No Violation Established</option>
           <option value="WRITTEN_WARNING">Written Warning</option>
           <option value="SUSPENSION">Suspension</option>
@@ -242,13 +273,16 @@
     <div id="ir-review-summary" class="incident-review-counters"></div>
     <div class="incident-review-toolbar">
       <div id="ir-review-categories" class="actions incident-review-tabs"></div>
-      <label class="incident-review-search"
-        >Search:<input
+      <label class="incident-review-search">
+        <span class="visually-hidden">Search incident review cases</span>
+        <input
           id="ir-review-search"
           type="search"
-          placeholder="IR Number or Employee"
+          placeholder="Search IR number or employee"
+          aria-label="Search incident review cases by IR number or employee"
           maxlength="191"
-      /></label>
+        />
+      </label>
     </div>
     <div id="ir-review-list" class="incident-review-list"></div>
     <p id="ir-review-empty" class="note" hidden>No Matching Cases.</p>
@@ -281,11 +315,15 @@
       <h3 id="ir-coc-history-heading">Violation History</h3>
       <form id="ir-violation-employee-form" class="actions" hidden>
         <div class="incident-search-field">
-          <label for="ir-violation-employee">Find Employee</label>
+          <label class="visually-hidden" for="ir-violation-employee"
+            >Search employee violation history</label
+          >
           <input
             id="ir-violation-employee"
             type="search"
             autocomplete="off"
+            placeholder="Search employee name"
+            aria-label="Search employee violation history by name"
             data-required-indicator="true"
           />
           <div

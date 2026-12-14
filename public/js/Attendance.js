@@ -15,7 +15,7 @@
       .map((input) => input.value);
     statusSummary.textContent =
       selected.length === 0
-        ? 'Status: All'
+        ? 'Status: All Statuses'
         : selected.length === 1
           ? `Status: ${selected[0]}`
           : `Status: ${selected.length} selected`;
@@ -24,6 +24,7 @@
   statusOptions.forEach((input) =>
     input.addEventListener('change', updateStatusSummary)
   );
+  updateStatusSummary();
   $('attendance-status-clear').onclick = () => {
     statusOptions.forEach((input) => (input.checked = false));
     updateStatusSummary();
@@ -69,7 +70,7 @@
 
   function updateOptions(select, values) {
     const selected = select.value;
-    select.replaceChildren(new Option('All', ''));
+    select.replaceChildren(new Option('All Departments', ''));
     values.forEach((value) => select.add(new Option(value, value)));
     if (values.includes(selected)) select.value = selected;
   }
@@ -113,7 +114,7 @@
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'attendance-time-logs-toggle';
-          button.textContent = '▾';
+          button.textContent = 'View logs';
           button.setAttribute('aria-controls', 'attendance-time-logs');
           button.setAttribute('aria-expanded', 'false');
           const employee = [

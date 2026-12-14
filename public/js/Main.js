@@ -60,6 +60,14 @@ const FILTER_KEYS = [
   'rank',
   'function_type'
 ];
+const FILTER_ALL_LABELS = {
+  company: 'All Companies',
+  department: 'All Departments',
+  location: 'All Locations',
+  status: 'All Statuses',
+  rank: 'All Ranks',
+  function_type: 'All Function Types'
+};
 
 // [id, title, chart type, data key]
 const CHARTS = [
@@ -826,7 +834,7 @@ async function loadOptions() {
     const s = $('f_' + k);
     const selected = s.value;
     s.innerHTML = '';
-    ['All'].concat(o[k]).forEach((v, i) => {
+    [FILTER_ALL_LABELS[k]].concat(o[k]).forEach((v, i) => {
       const op = document.createElement('option');
       op.value = i ? v : '';
       op.textContent = v;

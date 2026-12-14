@@ -9,10 +9,12 @@
     <select id="e_company" aria-label="Company"></select
     ><select id="e_department" aria-label="Department"></select
     ><select id="e_status" aria-label="Status"></select>
-    <button id="e_go">Search</button><span class="sp"></span>
-    <button class="ghost" id="e_import">Import</button
-    ><button class="ghost" id="e_export">Export</button
-    ><button id="e_add">Add</button>
+    <button id="e_go">Search</button>
+    <div class="toolbar-action-group employee-list-actions">
+      <button class="ghost" id="e_import">Import</button>
+      <button class="ghost" id="e_export">Export</button>
+      <button id="e_add">Add</button>
+    </div>
   </div>
   <div id="importPanel" class="panel" hidden>
     <h2>Import employees from Excel or CSV</h2>
@@ -58,29 +60,40 @@
 </section>
 <section id="view-employee-archive" class="view" hidden>
   <div class="toolbar">
-    <label for="ea_search"
-      >Search archived employees
-      <input id="ea_search" type="search" placeholder="Name or EmployeeID" />
+    <label for="ea_search">
+      <span class="visually-hidden">Search archived employees</span>
+      <input
+        id="ea_search"
+        type="search"
+        placeholder="Search archived employees by name or EmployeeID"
+        aria-label="Search archived employees by name or EmployeeID"
+      />
     </label>
     <button id="ea_go">Search</button>
   </div>
   <div class="tablewrap">
-    <table>
+    <table id="ea_table" aria-label="Archived employees" aria-busy="false">
       <thead>
         <tr>
-          <th>EmployeeID</th>
-          <th>Name</th>
-          <th>Company</th>
-          <th>Department</th>
-          <th>Actions</th>
+          <th scope="col">EmployeeID</th>
+          <th scope="col">Name</th>
+          <th scope="col">Company</th>
+          <th scope="col">Department</th>
+          <th scope="col">Actions</th>
         </tr>
       </thead>
       <tbody id="ea_body"></tbody>
     </table>
   </div>
-  <div class="pager"><span class="note" id="ea_info"></span></div>
+  <div class="pager">
+    <span id="ea_info" class="note" role="status" aria-live="polite"></span>
+  </div>
 </section>
-<dialog id="report-employee-dialog" class="report-employee-dialog">
+<dialog
+  id="report-employee-dialog"
+  class="report-employee-dialog"
+  aria-labelledby="report-employee-title"
+>
   <div class="account-heading">
     <h2 id="report-employee-title">Employee Details</h2>
     <div class="actions">
@@ -100,9 +113,14 @@
   </div>
   <div id="report-employee-details"></div>
 </dialog>
-<dialog id="restore-employment-dialog" data-outside-dismiss="never">
+<dialog
+  id="restore-employment-dialog"
+  data-outside-dismiss="never"
+  aria-labelledby="restore-employment-title"
+  aria-describedby="restore-employment-message"
+>
   <div class="account-heading">
-    <h2>Restore employee</h2>
+    <h2 id="restore-employment-title">Restore employee</h2>
     <button
       class="form-close-button"
       id="restore-employment-cancel"

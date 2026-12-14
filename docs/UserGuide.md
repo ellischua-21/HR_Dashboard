@@ -276,6 +276,11 @@ select **Save** to record changes. Unchecking a type keeps its balance but block
 its use. Archived employees and past years are read-only. Offset is shown as a
 read-only balance earned through approved business/travel requests.
 
+The **Miscellaneous (Other)** balance is funded manually by HR/ADMIN and shared
+by paid requests that select **Others**, regardless of the entered description.
+Requests marked **Without Pay** do not use or reduce that balance. It has no
+automatic grant, carryover, or retroactive deduction for older approved forms.
+
 The employee list and HR master report start in **No. ascending** order. Click a
 sortable column heading, or focus it and press Enter or Space, to choose another
 sort. The employee list alone has a narrow,

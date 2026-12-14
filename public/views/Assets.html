@@ -14,8 +14,19 @@
     </select>
     <button type="submit">Apply</button>
   </form>
-  <p id="assets-load-message" class="note" hidden></p>
-  <div class="tablewrap asset-summary-scroll">
+  <p
+    id="assets-load-message"
+    class="note"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    hidden
+  ></p>
+  <div
+    id="assets-summary-scroll"
+    class="tablewrap asset-summary-scroll"
+    aria-busy="false"
+  >
     <table class="asset-summary-table">
       <thead>
         <tr>
@@ -33,6 +44,7 @@
   id="assets-detail-dialog"
   class="asset-detail-dialog"
   aria-labelledby="assets-detail-title"
+  aria-busy="false"
 >
   <div class="account-heading">
     <h2 id="assets-detail-title">Employee Assets</h2>
@@ -49,7 +61,15 @@
   </div>
   <p id="assets-detail-identity" class="note"></p>
   <p id="assets-detail-count" class="note"></p>
-  <section class="asset-detail-section">
+  <p
+    id="assets-detail-state"
+    class="note"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    hidden
+  ></p>
+  <section id="assets-current-section" class="asset-detail-section" hidden>
     <h3>Current Assets</h3>
     <div class="tablewrap asset-detail-scroll">
       <table>
@@ -68,7 +88,7 @@
       </table>
     </div>
   </section>
-  <section class="asset-detail-section">
+  <section id="assets-returned-section" class="asset-detail-section" hidden>
     <h3>Returned Assets</h3>
     <div class="tablewrap asset-detail-scroll">
       <table>

@@ -3,27 +3,35 @@
     <form id="attendance-filters" class="toolbar attendance-filters">
       <div class="attendance-day-controls">
         <button id="attendance-previous-day" class="ghost" type="button">
-          Previous
+          Previous day
         </button>
         <label class="attendance-date-label"
-          >Date
+          ><span class="visually-hidden">Attendance date</span>
           <span class="attendance-date-control">
-            <input id="attendance-date" type="date" required />
+            <input
+              id="attendance-date"
+              type="date"
+              required
+              aria-label="Attendance date"
+            />
             <span id="attendance-weekday" aria-live="polite"></span>
           </span>
         </label>
         <button id="attendance-next-day" class="ghost" type="button">
-          Next
+          Next day
         </button>
       </div>
-      <label
-        >Employee Name
-        <input id="attendance-employee" type="search" maxlength="100"
-      /></label>
+      <input
+        id="attendance-employee"
+        type="search"
+        maxlength="100"
+        placeholder="Search employee name"
+        aria-label="Search attendance by employee name"
+      />
       <label class="attendance-department"
-        >Department
-        <select id="attendance-department">
-          <option value="">All</option>
+        ><span class="visually-hidden">Department</span>
+        <select id="attendance-department" aria-label="Department">
+          <option value="">All Departments</option>
         </select></label
       >
       <div class="attendance-status attendance-status-filter">
@@ -32,8 +40,9 @@
             id="attendance-status-summary"
             aria-controls="attendance-status-options"
             aria-expanded="false"
+            aria-label="Status: All Statuses"
           >
-            Status: All
+            Status: All Statuses
           </summary>
           <div
             id="attendance-status-options"
@@ -42,14 +51,14 @@
             aria-label="Attendance statuses"
           >
             <label
-              ><input type="checkbox" value="Late" data-attendance-status />
+              ><input type="checkbox" value="Late" data-attendance-status="" />
               Late</label
             >
             <label
               ><input
                 type="checkbox"
                 value="Early departure"
-                data-attendance-status
+                data-attendance-status=""
               />
               Early departure</label
             >
@@ -57,20 +66,32 @@
               ><input
                 type="checkbox"
                 value="Late and early departure"
-                data-attendance-status
+                data-attendance-status=""
               />
               Late and early departure</label
             >
             <label
-              ><input type="checkbox" value="On-time" data-attendance-status />
+              ><input
+                type="checkbox"
+                value="On-time"
+                data-attendance-status=""
+              />
               On-time</label
             >
             <label
-              ><input type="checkbox" value="Absent" data-attendance-status />
+              ><input
+                type="checkbox"
+                value="Absent"
+                data-attendance-status=""
+              />
               Absent</label
             >
             <label
-              ><input type="checkbox" value="Overtime" data-attendance-status />
+              ><input
+                type="checkbox"
+                value="Overtime"
+                data-attendance-status=""
+              />
               Overtime</label
             >
             <button id="attendance-status-clear" class="ghost" type="button">
@@ -79,7 +100,7 @@
           </div>
         </details>
       </div>
-      <div class="attendance-filter-actions">
+      <div class="toolbar-action-group attendance-filter-actions">
         <button id="attendance-load" type="submit">Apply</button>
         <button id="attendance-refresh" class="ghost" type="button">
           Refresh

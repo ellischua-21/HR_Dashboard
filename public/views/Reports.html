@@ -26,10 +26,10 @@
       <button id="inbox-refresh" class="ghost" type="button">Refresh</button>
     </div>
     <div class="toolbar form-filters">
-      <label for="inbox-type-filter"
-        >Type
-        <select id="inbox-type-filter">
-          <option value="">All types</option>
+      <label for="inbox-type-filter">
+        <span class="visually-hidden">Inbox type</span>
+        <select id="inbox-type-filter" aria-label="Inbox type">
+          <option value="">All Types</option>
           <option value="ANNOUNCEMENT">Announcements</option>
           <option value="FORM">Forms</option>
           <option
@@ -42,10 +42,10 @@
           <option value="INCIDENT">Incident Reports</option>
         </select>
       </label>
-      <label for="inbox-status-filter"
-        >Status
-        <select id="inbox-status-filter">
-          <option value="">All statuses</option>
+      <label for="inbox-status-filter">
+        <span class="visually-hidden">Inbox status</span>
+        <select id="inbox-status-filter" aria-label="Inbox status">
+          <option value="">All Statuses</option>
           <option value="NEW">New</option>
           <option value="PREVIOUS">Previous</option>
           <option value="ACTION_REQUIRED">Action required</option>
@@ -81,21 +81,32 @@
 </section>
 <section id="view-audit" class="view" hidden>
   <div class="toolbar form-filters">
-    <label for="au_from"
-      >From
-      <input id="au_from" type="datetime-local" />
+    <label class="audit-date-filter" for="au_from">
+      <span class="visually-hidden">From date and time</span>
+      <input
+        id="au_from"
+        type="datetime-local"
+        aria-label="From date and time"
+        data-display-prefix="From"
+      />
     </label>
-    <label for="au_to"
-      >To
-      <input id="au_to" type="datetime-local" />
+    <label class="audit-date-filter" for="au_to">
+      <span class="visually-hidden">To date and time</span>
+      <input
+        id="au_to"
+        type="datetime-local"
+        aria-label="To date and time"
+        data-display-prefix="To"
+      />
     </label>
-    <label for="au_user"
-      >User Email
+    <label for="au_user">
+      <span class="visually-hidden">User email</span>
       <input
         id="au_user"
         type="email"
         maxlength="191"
         placeholder="Exact user email"
+        aria-label="User email"
       />
     </label>
     <button id="au_apply" type="button">Apply</button>

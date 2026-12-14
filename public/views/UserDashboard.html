@@ -16,27 +16,28 @@
       </article>
     </div>
     <div class="toolbar form-filters">
-      <label for="uf_history_status"
-        >Status
-        <select id="uf_history_status">
-          <option value="">All statuses</option>
+      <label for="uf_history_status">
+        <span class="visually-hidden">Submission status</span>
+        <select id="uf_history_status" aria-label="Submission status">
+          <option value="">All Statuses</option>
           <option value="PENDING">Pending</option>
           <option value="APPROVED">Approved</option>
           <option value="REJECTED">Rejected</option>
         </select>
       </label>
-      <label for="uf_history_type"
-        >Form type
-        <select id="uf_history_type">
-          <option value="">All form types</option>
+      <label for="uf_history_type">
+        <span class="visually-hidden">Form type</span>
+        <select id="uf_history_type" aria-label="Form type">
+          <option value="">All Form Types</option>
         </select>
       </label>
-      <label class="form-search" for="uf_history_search"
-        >Search
+      <label class="form-search" for="uf_history_search">
+        <span class="visually-hidden">Search submissions</span>
         <input
           id="uf_history_search"
           type="search"
           placeholder="Serial number, form, or details"
+          aria-label="Search submissions by serial number, form, or details"
         />
       </label>
     </div>
@@ -85,36 +86,47 @@
       </article>
     </div>
     <div class="toolbar form-filters">
-      <label for="uf_review_status"
-        >Status
-        <select id="uf_review_status">
-          <option value="">All statuses</option>
+      <label for="uf_review_status">
+        <span class="visually-hidden">Review status</span>
+        <select id="uf_review_status" aria-label="Review status">
+          <option value="">All Statuses</option>
           <option value="PENDING">Pending</option>
           <option value="APPROVED">Approved</option>
           <option value="REJECTED">Rejected</option>
         </select>
       </label>
-      <label for="uf_review_type"
-        >Form type
-        <select id="uf_review_type">
-          <option value="">All form types</option>
+      <label for="uf_review_type">
+        <span class="visually-hidden">Form type</span>
+        <select id="uf_review_type" aria-label="Form type">
+          <option value="">All Form Types</option>
         </select>
       </label>
-      <label class="form-search" for="uf_review_search"
-        >Search
+      <label class="form-search" for="uf_review_search">
+        <span class="visually-hidden">Search review requests</span>
         <input
           id="uf_review_search"
           type="search"
           placeholder="Serial number, form, applicant, or details"
+          aria-label="Search review requests by serial number, form, applicant, or details"
         />
       </label>
-      <label for="uf_review_date_from"
-        >Submitted from
-        <input id="uf_review_date_from" type="date" />
+      <label for="uf_review_date_from">
+        <span class="visually-hidden">Submitted from</span>
+        <input
+          id="uf_review_date_from"
+          type="date"
+          aria-label="Submitted from date"
+          data-display-prefix="From"
+        />
       </label>
-      <label for="uf_review_date_to"
-        >Submitted through
-        <input id="uf_review_date_to" type="date" />
+      <label for="uf_review_date_to">
+        <span class="visually-hidden">Submitted through</span>
+        <input
+          id="uf_review_date_to"
+          type="date"
+          aria-label="Submitted through date"
+          data-display-prefix="To"
+        />
       </label>
       <button id="uf_review_clear_dates" class="ghost" type="button">
         Clear dates
@@ -382,6 +394,9 @@
       <legend>For HR Use Only</legend>
       <label>VL Balance<input name="vlBalance" readonly /></label>
       <label>SL Balance<input name="slBalance" readonly /></label>
+      <label
+        >Miscellaneous (Other) Balance<input name="otherBalance" readonly
+      /></label>
     </fieldset>
     <div class="signature-pad-field">
       <span data-required-label>HR/Admin signature</span>
@@ -431,6 +446,9 @@
       <legend>For HR Use Only</legend>
       <label>VL Balance<input name="vlBalance" readonly /></label>
       <label>SL Balance<input name="slBalance" readonly /></label>
+      <label
+        >Miscellaneous (Other) Balance<input name="otherBalance" readonly
+      /></label>
     </fieldset>
     <label for="form-rejection-reason">Reason For Rejection</label>
     <textarea

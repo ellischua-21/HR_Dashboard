@@ -4,23 +4,44 @@
     class="panel performance-toolbar"
     aria-label="HR performance filters"
   >
-    <label>From<input id="performance-from" type="date" required /></label>
-    <label>To<input id="performance-to" type="date" required /></label>
+    <label class="performance-date-filter">
+      <span class="visually-hidden">From date</span>
+      <input
+        id="performance-from"
+        type="date"
+        required
+        aria-label="From date"
+        data-display-prefix="From"
+      />
+    </label>
+    <label class="performance-date-filter">
+      <span class="visually-hidden">To date</span>
+      <input
+        id="performance-to"
+        type="date"
+        required
+        aria-label="To date"
+        data-display-prefix="To"
+      />
+    </label>
     <label
-      >Reviewer<select id="performance-reviewer">
+      ><span class="visually-hidden">Reviewer</span
+      ><select id="performance-reviewer" aria-label="Reviewer">
         <option value="">All Reviewers</option>
       </select></label
     >
     <label
-      >Request Type<select id="performance-type">
-        <option value="ALL">All</option>
+      ><span class="visually-hidden">Request type</span
+      ><select id="performance-type" aria-label="Request type">
+        <option value="ALL">All Request Types</option>
         <option value="FORM">Forms</option>
         <option value="INCIDENT">Incident Cases</option>
       </select></label
     >
     <label
-      >Task List Status<select id="performance-state">
-        <option value="ALL">All</option>
+      ><span class="visually-hidden">Task list status</span
+      ><select id="performance-state" aria-label="Task list status">
+        <option value="ALL">All Task Statuses</option>
         <option value="UNASSIGNED">Unassigned</option>
         <option value="READY">Awaiting HR</option>
         <option value="WAITING">Waiting on Others</option>
@@ -28,10 +49,11 @@
       </select></label
     >
     <label
-      >Chart Interval<select id="performance-interval">
-        <option value="WEEK">Weekly</option>
-        <option value="MONTH">Monthly</option>
-        <option value="DAY">Daily</option>
+      ><span class="visually-hidden">Chart interval</span
+      ><select id="performance-interval" aria-label="Chart interval">
+        <option value="WEEK">Weekly intervals</option>
+        <option value="MONTH">Monthly intervals</option>
+        <option value="DAY">Daily intervals</option>
       </select></label
     >
     <div class="actions">

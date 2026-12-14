@@ -11,7 +11,7 @@
   const allowed = () => ['HEAD', 'HR', 'ADMIN'].includes(session?.role);
   const title = (key) =>
     ({
-      ALL: 'All',
+      ALL: 'All Cases',
       FOR_REVIEW: 'For Review',
       NTE_ISSUED: 'NTE Issued',
       IR_FILED: 'IR Filed',

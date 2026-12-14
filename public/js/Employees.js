@@ -207,6 +207,25 @@ function formatReportValue(value, type, key) {
   return DateUtils.formatField(value, type);
 }
 
+function formatEmployeeListValue(value, type, key) {
+  const nameColumn = { siblings: 'name', orgs: 'org' }[key];
+  if (type === 'json' && nameColumn) {
+    try {
+      const rows =
+        typeof value === 'string' ? JSON.parse(value || '[]') : value;
+      return Array.isArray(rows)
+        ? rows
+            .map((row) => row?.[nameColumn])
+            .filter(Boolean)
+            .join('\n')
+        : '';
+    } catch {
+      return String(value || '');
+    }
+  }
+  return formatReportValue(value, type, key);
+}
+
 function renderEmployeeDetails(details, report, row) {
   const values = Object.fromEntries(
     report.columnKeys.map((key, index) => [key, row[index]])
@@ -387,6 +406,7 @@ async function loadEmployees() {
   columns.forEach((c) => {
     const th = el('th');
     th.scope = 'col';
+    th.dataset.fieldKey = c.key;
     if (c.type !== 'json' && !['age', 'tenure_years'].includes(c.key)) {
       const isSorted = EQ.sortKey === c.key;
       if (isSorted)
@@ -430,6 +450,7 @@ async function loadEmployees() {
     const t = el('tr');
     columns.forEach((c) => {
       const d = el('td');
+      d.dataset.fieldKey = c.key;
       if (c.key === 'status')
         d.appendChild(
           el(
@@ -438,7 +459,8 @@ async function loadEmployees() {
             'badge employee-status-' + String(e.status || '').toLowerCase()
           )
         );
-      else d.textContent = formatReportValue(e[c.key], c.type, c.key) ?? '';
+      else
+        d.textContent = formatEmployeeListValue(e[c.key], c.type, c.key) ?? '';
       t.appendChild(d);
     });
     t.tabIndex = 0;
@@ -456,45 +478,81 @@ async function loadEmployees() {
   $('e_info').textContent = r.total + ' employee(s)';
 }
 async function loadArchivedEmployees() {
-  const result = await api('listEmployees', {
-    archive: true,
-    search: $('ea_search').value,
-    allRows: true,
-    sortKey: EQ.sortKey,
-    sortDir: EQ.sortDir
-  });
+  const table = $('ea_table');
   const body = $('ea_body');
-  body.replaceChildren();
-  if (!result.rows.length) {
+  const search = $('ea_search');
+  const searchButton = $('ea_go');
+  const info = $('ea_info');
+  const setMessageRow = (message) => {
     const row = el('tr');
-    const cell = el('td', 'No archived employees match.');
+    const cell = el('td', message);
     cell.colSpan = 5;
     row.appendChild(cell);
-    body.appendChild(row);
-  }
-  result.rows.forEach((employee) => {
-    const row = el('tr');
-    [
-      AppUI.employeeId(employee.emp_no),
-      employee.name,
-      employee.company,
-      employee.department
-    ].forEach((value) => row.appendChild(el('td', value || '')));
-    const actions = el('td');
-    const view = el('button', 'View', 'ghost');
-    view.type = 'button';
-    view.onclick = guard(async () => showArchivedProfile(employee.record_id));
-    actions.appendChild(view);
-    if (can('emp.archive')) {
-      const restore = el('button', 'Restore', 'ghost');
-      restore.type = 'button';
-      restore.onclick = guard(async () => restoreArchivedEmployee(employee));
-      actions.appendChild(restore);
+    body.replaceChildren(row);
+  };
+
+  table.setAttribute('aria-busy', 'true');
+  search.disabled = true;
+  searchButton.disabled = true;
+  body.replaceChildren();
+  info.textContent = 'Loading archived employees…';
+  try {
+    const result = await api('listEmployees', {
+      archive: true,
+      search: search.value,
+      allRows: true,
+      sortKey: EQ.sortKey,
+      sortDir: EQ.sortDir
+    });
+    if (!result.rows.length) {
+      setMessageRow(
+        search.value.trim()
+          ? 'No archived employees match this search.'
+          : 'No archived employees found.'
+      );
     }
-    row.appendChild(actions);
-    body.appendChild(row);
-  });
-  $('ea_info').textContent = `${result.total} archived employee(s)`;
+    result.rows.forEach((employee) => {
+      const row = el('tr');
+      [
+        AppUI.employeeId(employee.emp_no),
+        employee.name,
+        employee.company,
+        employee.department
+      ].forEach((value) => row.appendChild(el('td', value || '')));
+      const actions = el('td');
+      const actionGroup = el('div', undefined, 'employee-archive-actions');
+      const employeeId = employee.emp_no
+        ? AppUI.employeeId(employee.emp_no)
+        : '';
+      const target = employee.name
+        ? `${employee.name}${employeeId ? ` (${employeeId})` : ''}`
+        : employeeId || 'employee record';
+      const view = el('button', 'View', 'ghost');
+      view.type = 'button';
+      view.setAttribute('aria-label', `View ${target}`);
+      view.onclick = guard(async () => showArchivedProfile(employee.record_id));
+      actionGroup.appendChild(view);
+      if (can('emp.archive')) {
+        const restore = el('button', 'Restore');
+        restore.type = 'button';
+        restore.setAttribute('aria-label', `Restore ${target}`);
+        restore.onclick = guard(async () => restoreArchivedEmployee(employee));
+        actionGroup.appendChild(restore);
+      }
+      actions.appendChild(actionGroup);
+      row.appendChild(actions);
+      body.appendChild(row);
+    });
+    info.textContent = `${result.total} archived employee${result.total === 1 ? '' : 's'}`;
+  } catch (error) {
+    setMessageRow('Could not load archived employees.');
+    info.textContent = 'Search again to retry.';
+    throw error;
+  } finally {
+    table.setAttribute('aria-busy', 'false');
+    search.disabled = false;
+    searchButton.disabled = false;
+  }
 }
 $('e_go').onclick = guard(async () => {
   await loadEmployees();

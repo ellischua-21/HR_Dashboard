@@ -219,6 +219,7 @@
         SIL: 'Service Incentive Leave',
         EMERGENCY: 'Emergency Leave',
         MATERNITY_PATERNITY: 'Maternity/Paternity Leave',
+        OTHER: 'Miscellaneous (Other) Leave',
         OFFSET: 'Offset'
       };
       renderFields(

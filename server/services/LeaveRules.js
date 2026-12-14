@@ -6,9 +6,17 @@ const LABELS = {
   'SIL (Service Incentive Leave)': 'SIL',
   'Emergency Leave': 'EMERGENCY',
   'Maternity/Paternity Leave': 'MATERNITY_PATERNITY',
+  Others: 'OTHER',
   Offset: 'OFFSET'
 };
-const ANNUAL_TYPES = ['VL', 'SL', 'SIL', 'EMERGENCY', 'MATERNITY_PATERNITY'];
+const ANNUAL_TYPES = [
+  'VL',
+  'SL',
+  'SIL',
+  'EMERGENCY',
+  'MATERNITY_PATERNITY',
+  'OTHER'
+];
 
 function rankKey(rank) {
   return String(rank || '')

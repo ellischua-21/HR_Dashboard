@@ -4,11 +4,14 @@
     ['SL', 'Sick'],
     ['SIL', 'Service Incentive'],
     ['EMERGENCY', 'Emergency'],
-    ['MATERNITY_PATERNITY', 'Maternity/Paternity']
+    ['MATERNITY_PATERNITY', 'Maternity/Paternity'],
+    ['OTHER', 'Miscellaneous (Other)']
   ];
   let request = 0;
   let currentYear = new Date().getFullYear();
   let discardConfirmed = false;
+  let loading = false;
+  let saving = false;
 
   function selectOptions(select, values, firstLabel) {
     const selected = select.value;
@@ -24,11 +27,11 @@
     if (!data.employees.length) {
       const row = document.createElement('tr');
       const cell = document.createElement('td');
-      cell.colSpan = 9;
+      cell.colSpan = 4 + types.length;
       cell.textContent = 'No employees found.';
       row.appendChild(cell);
       body.replaceChildren(row);
-      $('la-save').disabled = true;
+      updateSaveState();
       return;
     }
     body.replaceChildren(
@@ -42,7 +45,7 @@
         cell(index + 1);
         cell(employee.name);
         cell(AppUI.employeeId(employee.emp_no));
-        for (const [type] of types) {
+        for (const [type, label] of types) {
           const td = document.createElement('td');
           const wrap = document.createElement('div');
           wrap.className = 'leave-allowance-cell';
@@ -51,7 +54,7 @@
           check.checked = Boolean(employee.eligibility[type]);
           check.setAttribute(
             'aria-label',
-            `${type} eligible for ${employee.name}`
+            `${label} eligibility for ${employee.name}`
           );
           check.dataset.originalEligible = String(check.checked);
           check.disabled = readOnly;
@@ -63,10 +66,10 @@
           quantity.value = employee.balances[type] || 0;
           quantity.setAttribute(
             'aria-label',
-            `${type} balance for ${employee.name}`
+            `${label} balance in days for ${employee.name}`
           );
           quantity.dataset.originalBalance = quantity.value;
-          quantity.disabled = readOnly;
+          quantity.disabled = readOnly || !check.checked;
           check.addEventListener('change', () => {
             updateSaveState();
           });
@@ -82,7 +85,6 @@
         return row;
       })
     );
-    $('la-save').disabled = readOnly;
     updateSaveState();
   }
 
@@ -90,8 +92,24 @@
     const readOnly =
       $('la-status').value === 'ARCHIVED' ||
       Number($('la-year').value) !== currentYear;
+    const busy = loading || saving;
+    $('leave-allowance-filters')
+      .querySelectorAll('input, select, button')
+      .forEach((control) => {
+        control.disabled = busy;
+      });
+    [...$('la-body').rows].forEach((row) => {
+      [...row.querySelectorAll('.leave-allowance-cell')].forEach((cell) => {
+        const [check, quantity] = cell.querySelectorAll('input');
+        check.disabled = readOnly || busy;
+        quantity.disabled = readOnly || busy || !check.checked;
+      });
+    });
     const dirty = hasChanges();
-    $('la-save').disabled = readOnly || !dirty;
+    const saveButton = $('la-save');
+    saveButton.disabled = readOnly || busy || !dirty;
+    saveButton.textContent = saving ? 'Saving...' : 'Save';
+    $('view-leave-allowance').setAttribute('aria-busy', String(busy));
   }
 
   function hasChanges() {
@@ -122,7 +140,11 @@
   async function load() {
     const ticket = ++request;
     const message = $('la-message');
-    message.hidden = true;
+    loading = true;
+    message.textContent = 'Loading leave balances...';
+    message.hidden = false;
+    $('la-body').replaceChildren();
+    updateSaveState();
     try {
       const result = await api('listLeaveAllowance', filterValues());
       if (ticket !== request || $('view-leave-allowance').hidden) return;
@@ -139,23 +161,51 @@
       const selectedYear = Number(year.value) || currentYear;
       year.replaceChildren(
         ...result.filters.years.map(
-          (value) => new Option(String(value), String(value))
+          (value) => new Option(`Year: ${value}`, String(value))
         )
       );
       year.value = String(
         result.filters.years.includes(selectedYear) ? selectedYear : result.year
       );
       render(result);
+      message.hidden = true;
     } catch (error) {
       if (ticket === request) {
         message.textContent =
           error.message || 'Could not load leave allowances.';
         message.hidden = false;
       }
+    } finally {
+      if (ticket === request) {
+        loading = false;
+        updateSaveState();
+      }
     }
   }
 
+  function markSaved() {
+    [...$('la-body').rows].forEach((row) => {
+      [...row.querySelectorAll('.leave-allowance-cell')].forEach((cell) => {
+        const [check, quantity] = cell.querySelectorAll('input');
+        check.dataset.originalEligible = String(check.checked);
+        quantity.dataset.originalBalance = quantity.value;
+      });
+    });
+  }
+
+  function validateBalances() {
+    const invalid = [...$('la-body').querySelectorAll('input')].find(
+      (input) =>
+        input.type === 'number' && !input.disabled && !input.validity.valid
+    );
+    if (!invalid) return true;
+    invalid.reportValidity();
+    invalid.focus();
+    return false;
+  }
+
   async function save() {
+    if (loading || saving) return;
     const rows = [];
     for (const row of $('la-body').rows) {
       if (!row.dataset.employeeId) continue;
@@ -182,16 +232,26 @@
       );
     }
     if (!rows.length) return;
-    $('la-save').disabled = true;
+    if (!validateBalances()) return;
+    saving = true;
+    $('la-message').textContent = 'Saving leave balances...';
+    $('la-message').hidden = false;
+    updateSaveState();
     try {
       await api('saveLeaveAllowances', {
         year: Number($('la-year').value),
         rows
       });
+      markSaved();
       AppFeedback.success('Saved successfully.');
-      await load();
+      $('la-message').hidden = true;
+      if (!$('view-leave-allowance').hidden) await load();
     } catch (error) {
       AppErrors.show(error.message || 'Could not save leave allowances.');
+      $('la-message').textContent = '';
+      $('la-message').hidden = true;
+    } finally {
+      saving = false;
       updateSaveState();
     }
   }

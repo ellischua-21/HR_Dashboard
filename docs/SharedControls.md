@@ -13,10 +13,27 @@ textareas, and buttons inherit these rules without a page-specific style.
 
 Use `.toolbar` for wrapping filter/action rows, `.filters` for a grid of dashboard
 filters, `.fgrid` for form fields, and `.actions` for form action buttons. Existing
-label selectors share one declaration block. Toolbar labels sit above their
-fields, and buttons align with field bottoms. A `.form-search` field can expand
-to use remaining toolbar space. `.loading-slot` reserves spinner space even when
-empty so loading does not move neighboring controls.
+label selectors share one declaration block. Ordinary data-entry labels sit
+above their fields; page-header filters follow the exception below. Buttons
+align with field bottoms. A `.form-search` field can expand to use remaining
+toolbar space. `.loading-slot` reserves spinner space even when empty so loading
+does not move neighboring controls.
+
+Page-header search/filter controls follow the user-approved Master List pattern:
+no visible above-field labels or duplicate descriptions. Use concise search
+placeholders and descriptive default/selection text such as All Companies,
+All Departments and All Statuses. Keep an explicit accessible name using the
+existing visually-hidden label text or aria-label; a placeholder is not the sole
+accessible name. Preserve selected values and filter semantics. Apply this to
+static and generated filters, including reload/reset paths. Distinguish date
+ranges and Year/Status controls without adding above-field labels or putting
+display wording into canonical values. This scoped filter-header direction
+supersedes earlier visible-label requirements; ordinary form-entry labels remain.
+
+Wrap related toolbar actions in `.toolbar-action-group` when they need to stay
+together and align at the row edge. Its buttons keep intrinsic widths and wrap
+as a group. Target direct toolbar actions or this group explicitly; broad
+`.toolbar button` sizing also reaches generated date/time picker buttons.
 
 Keep page-specific CSS for meaningful layout constraints, such as attendance day
 navigation, time-record table columns, and document previews. Override shared
@@ -25,6 +42,18 @@ Checkboxes, radio buttons, hidden inputs, file controls, switches, and icon butt
 retain the behavior and geometry appropriate to their purpose. Multiline fields
 keep their requested rows and resize vertically; they do not receive a fixed
 single-line height.
+
+Consistency is contextual and responsive: equivalent controls share typography,
+padding, height and states, while widths adapt to labels and available space.
+Keep related peer actions balanced within their group; text actions, icon/picker
+buttons, table actions and full-width card actions are distinct variants. Do not
+force all buttons to equal widths or stretch a lone toolbar action across a row.
+Wrap groups deliberately on narrow layouts while preserving readable labels,
+comfortable targets and visible focus. Scope responsive flex sizing to the
+intended action-group members; nested date pickers and other icon controls must
+not inherit growing text-action widths or shrink the adjacent input to clipping.
+This direction supersedes earlier literal pixel/equal-width instructions when
+they cause a responsive defect; preserve useful existing sizing in context.
 
 In the Leave and generic applicant dialogs, generated date/time text fields
 inherit the same `--control-height` as other single-line inputs. Their inline

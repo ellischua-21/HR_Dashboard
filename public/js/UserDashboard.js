@@ -333,6 +333,7 @@ function buildLeaveSheet(data, metadata = {}) {
     SIL: 'SERVICE INCENTIVE LEAVE BALANCE',
     EMERGENCY: 'EMERGENCY LEAVE BALANCE',
     MATERNITY_PATERNITY: 'MATERNITY/PATERNITY LEAVE BALANCE',
+    OTHER: 'MISCELLANEOUS (OTHER) LEAVE BALANCE',
     OFFSET: 'OFFSET BALANCE'
   };
   if (data.leaveBalances) {
@@ -1311,7 +1312,8 @@ function updateLeaveAllocation() {
       'Sick Leave (SL)',
       'SIL (Service Incentive Leave)',
       'Emergency Leave',
-      'Maternity/Paternity Leave'
+      'Maternity/Paternity Leave',
+      'Others'
     ].includes(form.elements.leaveType.value);
   [...$('leave-duration-rows').children].forEach((row) => {
     const oldAllocation = Object.fromEntries(
@@ -1445,6 +1447,7 @@ async function refreshLeaveBalances(selectPay = false) {
       'SIL (Service Incentive Leave)': 'SIL',
       'Emergency Leave': 'EMERGENCY',
       'Maternity/Paternity Leave': 'MATERNITY_PATERNITY',
+      Others: 'OTHER',
       Offset: 'OFFSET'
     };
     const selectedBalance =
@@ -2000,11 +2003,13 @@ async function setHrLeaveBalances(containerId, form) {
   const data = form.form_data || {};
   container.querySelector('[name="vlBalance"]').value = '';
   container.querySelector('[name="slBalance"]').value = '';
+  container.querySelector('[name="otherBalance"]').value = '';
   if (!visible) return;
   try {
     const balances = await api('getReviewLeaveBalances', form.id);
     container.querySelector('[name="vlBalance"]').value = balances.VL;
     container.querySelector('[name="slBalance"]').value = balances.SL;
+    container.querySelector('[name="otherBalance"]').value = balances.OTHER;
   } catch (error) {
     showErr(error.message || String(error));
   }

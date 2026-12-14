@@ -138,7 +138,7 @@
         <label
           class="employee-attendance-date-label"
           for="employee-attendance-date"
-          >Date</label
+          ><span class="visually-hidden">Attendance date</span></label
         >
         <div class="employee-attendance-date-controls">
           <button
@@ -152,7 +152,13 @@
               <path d="m14 6-6 6 6 6" />
             </svg>
           </button>
-          <input id="employee-attendance-date" type="date" required />
+          <input
+            id="employee-attendance-date"
+            type="date"
+            required
+            aria-label="Attendance date"
+            data-display-prefix="Date"
+          />
           <button
             id="employee-next-day"
             class="ghost"

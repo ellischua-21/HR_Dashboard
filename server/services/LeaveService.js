@@ -147,6 +147,7 @@ async function getBalances(connection, employee, email, year) {
     SIL: types.SIL.balance,
     EMERGENCY: types.EMERGENCY.balance,
     MATERNITY_PATERNITY: types.MATERNITY_PATERNITY.balance,
+    OTHER: types.OTHER.balance,
     OFFSET: offset
   };
 }

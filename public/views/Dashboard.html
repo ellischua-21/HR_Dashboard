@@ -1,12 +1,46 @@
 <form class="filters" id="filters" aria-label="HR overview filters">
-  <label>From<input type="date" id="f_dateFrom" /></label>
-  <label>To (Reporting Date)<input type="date" id="f_dateTo" /></label>
-  <label>Company<select id="f_company"></select></label>
-  <label>Department<select id="f_department"></select></label>
-  <label>Work Location<select id="f_location"></select></label>
-  <label>Employment Status<select id="f_status"></select></label>
-  <label>Employee Rank<select id="f_rank"></select></label>
-  <label>Function Type<select id="f_function_type"></select></label>
+  <label>
+    <span class="visually-hidden">From date</span>
+    <input
+      type="date"
+      id="f_dateFrom"
+      aria-label="From date"
+      data-display-prefix="From"
+    />
+  </label>
+  <label>
+    <span class="visually-hidden">Reporting date</span>
+    <input
+      type="date"
+      id="f_dateTo"
+      aria-label="Reporting date"
+      data-display-prefix="To"
+    />
+  </label>
+  <label>
+    <span class="visually-hidden">Company</span>
+    <select id="f_company" aria-label="Company"></select>
+  </label>
+  <label>
+    <span class="visually-hidden">Department</span>
+    <select id="f_department" aria-label="Department"></select>
+  </label>
+  <label>
+    <span class="visually-hidden">Work location</span>
+    <select id="f_location" aria-label="Work location"></select>
+  </label>
+  <label>
+    <span class="visually-hidden">Employment status</span>
+    <select id="f_status" aria-label="Employment status"></select>
+  </label>
+  <label>
+    <span class="visually-hidden">Employee rank</span>
+    <select id="f_rank" aria-label="Employee rank"></select>
+  </label>
+  <label>
+    <span class="visually-hidden">Function type</span>
+    <select id="f_function_type" aria-label="Function type"></select>
+  </label>
   <div class="dashboard-filter-actions">
     <button type="submit" id="applyBtn">Apply</button>
     <button type="button" class="ghost" id="resetBtn">Reset</button>

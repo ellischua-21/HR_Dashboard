@@ -35,6 +35,15 @@ user's selected model itself.
 
 ## Working preferences to preserve
 
+December 11 testing instruction: stop creating `.test.js` files and stop adding
+to or modifying existing test files unless the user explicitly requests test
+work. Preserve existing tests and uncommitted test changes; this does not
+authorize deleting, splitting or rewriting them. Use relevant existing tests,
+`npm.cmd run check`, formatting/diff checks and focused source inspection.
+Report coverage gaps honestly; do not create permanent substitute test scripts.
+No Browser Use; rendered checks remain user-owned. This user instruction
+supersedes older requirements to add/extend tests in AGENTS.md, skills or plans.
+
 - Employee identity: the user explicitly requires the current Hik-Connect person
   code as the sole EmployeeID **including internal employee keys**, replacing
   EMP-prefixed keys as well as former employee numbers. Preserve leading zeros.
@@ -94,236 +103,148 @@ end-to-end deployment were not thereby verified.
 
 ## Persistence and next-chat instruction
 
-### Active UI/UX cleanup handoff — December 10, 2026
+### Active UI/UX cleanup handoff — December 11, 2026
 
-The user authorized a top-to-bottom cleanup preserving the existing layout,
-palette, feature organization, and working behavior. Read
-`docs/UiUxPageByPageImplementationPlan.md` for all role-specific pages, forms,
-popups, and the saved checkpoint. Read `docs/HrisUiUxRulesForLuna.md` in full:
-all 11 tables and 180 assessed entries, with no skipped/truncated ranges.
-Follow the plan's mandatory design-rule application section: map named rules
-to controls/states, record actual selected animation scale/timing/easing and
-justified non-use, and account for all 11 categories before page completion.
-The P01/P02 first-pass records do not establish exhaustive 180-entry per-page
-coverage. P01 through P08 visible-improvement rework now each record all 180
-entries across 11 categories, named outcomes, motion values/non-use, and
-acceptance checks. P08 Employees / Master List is complete; pause at P09
-Employees / Attendance until the user's next explicit resume.
-The user may switch to Luna manually. The P01 through P08 visible-improvement
-reworks are implemented in the workspace under the explicit request. P01–P05
-have first-pass changes and checks recorded, but the user reported no meaningful
-visible/interactive improvement and requested reworking everything from the top.
-The current rework checkpoint is 8 of 28 pages: P01 My Dashboard, P02 HR
-Overview, P03 Admin View, P04 Forms / Fill Out, P05 My Submissions, P06 Review
-Requests, P07 Employees / Registration, and P08 Employees / Master List. Resume
-at P09 Employees / Attendance only after the user's explicit resume command.
-The user confirmed a P07-specific planning addendum in the page-by-page plan:
-use its server-backed required-field map; group Corporate/Primary/Secondary
-emails above phone fields; move Reports To into the former secondary-reviewer
-cell as Primary Officer/Head, with Secondary Officer/Head directly below in the
-same column and other role/password cells unchanged; remove assignment guidance
-and the top-left `r_cancel` X plus its handler; remove Age's spinner while keeping
-it read-only and calculated. Preserve reviewer IDs, account rules, saved values,
-and shared detail-renderer grouping. P07 was implemented at the 7 of 28
-checkpoint; P08 is complete below. Do not begin P09 before the user's next
-explicit resume.
-No extra interview or repeated layout approval is needed.
-P01/P02/P03/P04/P05/P06/P07/P08 results,
-source/check evidence, rule coverage, and unverified rendered checks are
-recorded in the plan. P01 now has equal-width Refresh/View Time Logs
-actions, matched 44px icon targets, flatter summary/attendance surfaces, a
-familiar profile disclosure, a regular note, and a recognizable shared calendar
-icon. P02 has equal larger filter actions, clearer metric figures, consistent
-analytics-card accents, stronger doughnut colors, and no false hover lift on
-static cards. P03 has equal 44px filters and task actions, the restored
-clay/sage/gold KPI color cycle with tabular figures, compact View task actions
-with task-specific accessible names, and a fixed-width shared dashboard mode
-switch. Report headings are aligned, panels remain static, and dialog titles
-identify their task. P01's icon change affects other generated date controls without
-completing those pages. Seven focused P01, two focused P02, four initial P03,
-and five P03 user-review follow-up BrowserWorkflow tests passed; `npm.cmd run check`, targeted formatting, and
-`git diff --check` passed. No Browser Use or live data was used; rendered checks
-remain user-owned and unverified. The P03 shared assignment-dialog styling also
-reaches UserDashboard, Incident Review, and Incident Workflow; that dialog was
-outside the P03 page acceptance. At the P05 checkpoint, My Submissions was
-complete; Review Requests, Incident Review, and the related workflow surfaces
-remained pending their own checkpoints. P04 now uses existing clay/sage/gold soft surfaces for
-its eight catalog cards, removes the gold icon's white tile, uses full-width 44px
-Open actions, and sets both applicant dialogs to 44px buttons; its loader asset
-version is `20261210-p04-visible-rework-2`.
-`npm.cmd run check` and `git diff --check` passed for this P04 presentation-only
-rework; no tests were run. Rendered form/dialog checks remain user-owned and
-unverified. P05 now gives View/Edit/Print in My Submissions fixed-width 76px by
-44px targets with 8px gaps in a stable 244px group; Print stays in its final slot
-when Edit is hidden. Actions have serial-specific accessible names. Static P05
-summary cards and its page panel no longer show a hover shadow;
-the existing status palette stays intact. Its `npm.cmd run check` (135 JavaScript
-files, browser assets, module paths, and HTML IDs) and `git diff --check` passed;
-no tests or Browser Use were run. P05 rendered checks remain user-owned and
-unverified. After P05 completion, the user requested a form-control follow-up:
-Leave and all seven generic applicant templates now use equal 76px by 44px
-Add/Delete controls, aligned 44px date fields and square calendar buttons, and
-right-aligned Clear buttons in the Submit/Cancel row. The Head/HR signature
-dialogs use the same Clear placement beside Approve/Cancel. The visible “Delete
-removes the last row” helper and its hover title were removed; populated-row
-delete confirmation remains. Loader cache version: `20261210-form-dialog-controls-1`.
-`npm.cmd run check`, `git diff --check`, and
-Prettier for `UserDashboard.js` and `UserDashboard.html` passed; no tests or
-Browser Use were run. This follow-up does not complete P06 Review Requests.
+Use docs/UiUxPageByPageImplementationPlan.md as the compact, authoritative
+execution brief and checkpoint. Read docs/HrisUiUxRulesForLuna.md completely:
+all 11 categories and 180 entries, retrieving truncated ranges. Both planner
+and implementer must do this in a new chat or after the guide changes.
 
-The next user-requested cross-cutting follow-up replaced form/dialog Cancel and
-Close controls with plain top-right × buttons across applicant, signing,
-rejection, restore, employee registration, employee/asset/incident details, and
-generated task-assignment/history dialogs. Existing control IDs and dismissal
-handlers remain; primary form actions are unchanged. The × has a transparent
-44px target, no border or hover fill, an accessible name, and keyboard focus
-outline. Choice-based confirmation buttons and the employee preview's Back
-action remain. Loader/cache version: `20261210-form-date-entry-width-1`.
-`npm.cmd run check`, `git diff --check`, and formatting for touched HTML/JS
-passed. No tests or Browser Use were run. Rendered dialog positions and narrow
-screen behavior remain user-owned and unverified. At that checkpoint P06 Review
-Requests remained next; this follow-up did not mark it complete.
+Latest checkpoint after the user's explicit resume: **P12 Employee Archive is
+complete**. P01-P12 are recorded, 12 of 28; P13 Executive Summary is pending
+until the user's next explicit resume. Archive now announces list loading/count/
+retry state, distinguishes empty search results, identifies row actions by
+employee name/EmployeeID, and labels the employee detail and restore dialogs.
+The existing restore confirmations, active-status requirement for separated
+records, disabled-account behavior, HR/ADMIN checks, audit, and service logic
+were preserved. Two focused existing BrowserWorkflow restore cases passed;
+`npm.cmd run check`, Prettier for touched JS/HTML/index files, and
+`git diff --check` passed. No test files changed. Rendered fit, touch, focus,
+and assistive-technology output remain unverified; no Browser Use or live
+API/database was used. The focused tests cover restore confirmation/status
+selection, not the new list-state presentation. Asset version:
+`20261211-p12-employee-archive-1`. See the active plan and implementation
+history. Dated checkpoint notes below record earlier states and are historical;
+the active plan is authoritative, with P12 complete and P13 paused for explicit
+resume.
 
-The date-control sizing was corrected after the user reported that the 44px
-date field and 32px calendar button did not match adjacent ordinary fields.
-Leave and generic applicant date/time text fields now inherit the ordinary
-`--control-height` (currently 38px); inline picker width, height, and minimum
-height use the same token. This supersedes the earlier applicant-form 44px/32px
-size instructions, not the scoped P01 attendance layout. Keep the inline layout
-and `DateTimeInputs.js` behavior. Cache version:
-`20261210-form-date-shared-height-1`. Rendered alignment remains user-owned and
-unverified. Structural, index formatting, and diff checks passed; no tests or
-Browser Use were run for this CSS-only correction. P06 was pending at that
-dated checkpoint.
+The previous plan/root UI notes were archived without losing their content in
+docs/UiUxPageByPageImplementationHistory.md. Read only history relevant to the
+current page, earlier user decisions, shared behavior or known failures. Old
+checkpoint and instruction wording there is superseded by the active plan.
 
-P06 Review Requests is now complete. The review-row View and role-allowed task
-buttons use a wrapping row of 76px by 44px targets with 8px gaps; ownership and
-reviewer details sit below at full cell width. P06's generated submitted-date
-calendar buttons match the text field height (`--control-height` desktop, 44px
-at the existing mobile breakpoint). Static metric cards and the panel keep
-their warm palette and no longer lift on hover. Page and review-dialog buttons
-use the existing immediate inset pressed treatment; no workflow, permission,
-server, or API behavior changed. Cache version:
-`20261210-p06-review-requests-rework-1`.
+P09 Attendance and the P10 follow-ups are recorded (P01-P10, 10 of 28). The
+table-width regression is corrected: the scoped allowance selector overrides the
+shared minimum-width rule, keeps heading words intact, and restores horizontal
+scrolling inside the existing wrapper. Preserve Miscellaneous accounting and
+prior fixes. The user confirmed one manually enabled/funded yearly Others pool,
+paid deductions, and no unpaid deductions. P11 remains pending until explicit
+resume.
+After the user's screenshot showed the balance number should be centered and the
+native spinner at the field's right edge, the six editable fields remain 86px
+wide, the number is centered, and the added trailing padding was removed so the
+browser can place the spinner at the right edge. Preserve that approved field
+treatment during the table-width correction; do not advance to P11.
 
-`npm.cmd run check`, 5 focused P06 `BrowserWorkflow.test.js` cases,
-`git diff --check`, and Prettier for `public/index.html` and
-`tests/BrowserWorkflow.test.js` passed. A pre-edit run of the full
-`BrowserWorkflow.test.js` had 58/62 passing; the four existing failures were
-unrelated employee registration, Admin View chart interaction, stale
-registration header expectations, and NTE recipient wording. The full file was
-not rerun after this CSS and test-title-only change. Rendered checks remain
-user-owned and unverified; Browser Use was not used. Historical checkpoint: 6 of
-28 pages; this P06 checkpoint is superseded by the P07 implementation record
-below.
+Latest authorized correction: standardize page-header filters across existing
+pages and role variants using Master List as the reference. Completed December
+11, 2026. Visible above-field filter labels were removed while accessible names,
+filter values/defaults, date formatting, responsive behavior and actions were
+preserved. Attendance now shows All Departments after dynamic option rebuilding
+and Status: All Statuses initially. Leave Allowance has descriptive active,
+archive and year choices. The same pattern covers HR Overview/Performance,
+Employee Dashboard/Archive, submission/review, Reports/Inbox/Executive/Audit,
+and Incident Track/History/Review/violation lookup. Master List and Assets
+already matched the reference and remain intact. Ordinary data-entry labels,
+business rules, and the latest responsive/table fixes are preserved.
 
-P07 Employees / Registration is complete. Contact Information now keeps the
-two addresses first, then Corporate/Primary/Secondary Email on one wide row,
-with Mobile and Company Contact Number together below. Account Access now uses
-the confirmed four-column layout: Assigned Role, Primary Officer/Head, Password,
-and Confirm Password; optional Secondary Officer/Head sits directly under the
-primary reviewer. At narrower widths the grids retain logical DOM and keyboard
-order. The existing generated `reports_to` control, selected email, search
-component, and handlers move into the primary slot; its employment metadata
-remains for shared detail rendering. The assignment paragraph and registration
-`r_cancel` X/handler are removed. Age uses a read-only text input and the same
-`DateUtils.ageOnDate` calculation.
+The shared DateTimeInputs wrapper now supports noneditable in-control From/To
+prefixes for filter dates. Audit and HR Performance date controls have scoped
+width allowances to keep filled values readable. Asset version:
+`20261211-filter-header-standardization-1`.
 
-Required markers and preview validation now reflect the existing server rules,
-including create/edit EmployeeID state, account request changes, role-specific
-reviewers, optional secondary selection, password confirmation, church
-selection, and future/due separation. Corporate and Primary Email remain
-alternatives. Existing profile-only edits do not start an account request;
-editing an employee without account access can create the first request by
-entering account details. A due separation hides account controls and keeps
-reviewer text in the legacy `reports_to` field. Existing account outcomes and
-server/API behavior remain unchanged. Reused `RequiredFields.js`,
-`EmployeeSearch.js`, `FormStatus`, `DateUtils`, and existing employee/account
-services; no server, schema, migration, API, or dependency changes were made.
-The Siblings, Children, and Organizations Add buttons also have a consistent
-56px width and 8px separation from their tables, scoped to Registration; their
-theme, height, and table behavior remain unchanged.
+Verification: focused BrowserWorkflow source/controller checks passed 8/8. The
+full BrowserWorkflow file passed 85/89; its four failures are the same four
+listed in the previous responsive-sizing checkpoint. No pre-change baseline is
+available, so they are not claimed as pre-existing. `npm.cmd run check` passed
+for 135 JavaScript files, browser assets, module paths and HTML IDs. Targeted
+Prettier and `git diff --check` passed. Rendered visibility, assistive
+technology output and responsive/zoom fit remain unverified; no Browser Use or
+substitute automation was used. Progress stays P01-P10, 10/28. Stop before P11;
+it remains pending until explicit resume.
 
-P07 files: `public/views/Employees.html`, `public/js/Employees.js`,
-`public/css/Styles.css`, `public/css/Theme.css`, `public/index.html`, and focused
-`tests/BrowserWorkflow.test.js` coverage. Cache version:
-`20261211-p07-registration-rework-2`.
+Attendance filter reuse follow-up, also completed December 11: the employee
+search now uses the same direct toolbar input pattern as Master List. The visible
+Date prefix was removed while preserving the date control's accessible name, so
+the editable display field fills the freed prefix width. The status summary has
+a 160-180px width and stays on one line when available space permits. Keep its
+existing multi-select behavior; Master List's status control is single-select.
+Focused BrowserWorkflow source/mock-DOM checks passed 4/4; `npm.cmd run check`
+passed for 135 JavaScript files, browser assets, module paths and HTML IDs.
+Targeted Prettier and `git diff --check` passed. Asset version:
+`20261211-attendance-filter-reuse-1`. Rendered sizing remains user-owned and
+unverified; no Browser Use was used. P11 Assigned Assets remains pending until
+the user's explicit resume.
 
-Latest verification passed: `npm.cmd run check` (135 JavaScript files, browser
-assets, module paths, and HTML IDs); 5 focused P07 BrowserWorkflow cases;
-45 EmployeeEmailIntegrity cases; 2 focused CleanupRegression HR/ADMIN parity
-cases; Prettier for `Employees.js`, `Employees.html`, and `public/index.html`;
-and `git diff --check`. Whole-file Prettier checks for
-`Styles.css` and `Theme.css` remain non-clean in both the current workspace and
-`HEAD`; their existing CSS formatting was retained. The pre-edit baseline
-already had stale registration assertions for nonexistent `landline_no` and
-obsolete workbook headers/layout; those tests were not changed. A full
-`CleanupRegression.test.js` run has one unrelated stale `seq_no` vs `record_id`
-assertion failure (12 passed, 1 failed). A combined BrowserWorkflow selection
-also hit the stale `landline_no` assertion before the table-editor assertions;
-the focused P07 state cases pass. The full suite and full BrowserWorkflow file
-were not run. Rendered desktop/mobile, keyboard,
-required-star, and Age spinner checks remain user-owned and unverified; Browser
-Use and live data were not used.
+Prior completed correction: Attendance only. Leave Allowance and
+Master List remain preserved. Styles.css now gives Attendance a width budget
+that keeps Previous/Date/weekday/Next, filters, Apply, and Refresh on one row
+when available space permits. Apply/Refresh use equal grid tracks, with an
+independent loading slot. Forced row breaks were removed from the 800px and
+600px Attendance rules; the date group reflows at narrow widths while retaining
+the generated input, visible date, picker, and source-order navigation.
 
-Historical P07 checkpoint: 7 of 28 pages, P01 through P07 complete. P08's
-current implementation checkpoint follows.
+Verification: focused BrowserWorkflow source/markup and controller tests passed
+2/2; Attendance date/filter validation passed 1/1; `npm.cmd run check`, targeted
+Prettier, and `git diff --check` passed. Asset version:
+`20261211-p10-attendance-toolbar-1`. No Browser Use. Rendered fit, touch,
+sidebar/zoom behavior, loader states, and unchanged neighboring pages remain
+user-owned/unverified. Progress stays 10/28; P11 remains pending.
 
-## Current UI/UX checkpoint — P08 Employees / Master List
+Prior completed correction: review responsive button/control sizing across all
+previously implemented pages P01–P10, starting with the supplied Leave Allowance,
+Attendance and Master List screenshots. The active plan's current working brief
+supersedes literal equal-size/fixed-width instructions where they break layout.
+Use contextual shared variants and responsive action groups; protect nested date
+pickers from broad toolbar-button flex rules. Avoid oversized isolated Save
+bars, label-height Apply buttons, crushed date text and spacer-created gaps.
+Preserve prior table/accounting fixes. This correction is complete; stop before
+P11; it does not advance the page sequence. See SharedControls.md for the updated
+sizing principle. No Browser Use; rendered fit remains user-owned/unverified.
+Verification: four focused responsive source/markup checks passed. The full
+`BrowserWorkflow.test.js` run passed 82/86. Four failures remain:
 
-P08 is complete for HR and ADMIN. Sortable column headings now use native
-buttons with `aria-sort` and a decorative direction arrow; nonsortable headings
-are plain text. Employee rows retain click and Enter behavior, add Space
-activation without page scrolling, and show a visible focus outline. The search
-accessible name identifies name/EmployeeID, the empty state refers to the active
-search and filters, and the import heading/template action use clearer labels.
-The static import panel has no false hover lift. Existing table columns, widths,
-frozen No./Name/EmployeeID offsets, account-status strip, palette, details group,
-archive/restore confirmations, import/export flows, and server checks are
-preserved. The shared immediate press shadow is reused; no animation was added.
+- `employee registration renders personal details, address fields, and repeatable family sections`
+- `Admin View exposes chart data and contextual task actions without restricted incident details`
+- `registration exposes the supplied workbook headers without moving existing controls or submitting generated fields`
+- `current issued NTE identifies the recipient and excludes internal HR actions for its employee`
 
-P08 source review covered the HR/ADMIN list, filters, account status, details,
-edit/print/archive/restore visibility, import mapping/validation/commit, export,
-and direct server authorization. All 180 guide entries across 11 categories,
-named decisions, motion values/non-use, and acceptance checks are recorded in
-`docs/UiUxPageByPageImplementationPlan.md`.
+No pre-change baseline was run, so these failures are recorded without claiming
+they are pre-existing.
+`LeaveAccounting.test.js` passed 33/33. `npm.cmd run check`, targeted Prettier,
+and `git diff --check` passed. The Overtime spinner source check passes. These
+source/controller checks do not verify rendered responsiveness. Asset version:
+`20261211-p10-responsive-control-sizing-1`. Preserve all uncommitted work;
+P11 remains pending until explicit resume.
 
-P08 files: `public/views/Employees.html`, `public/js/Employees.js`,
-`public/css/Styles.css`, `public/css/Theme.css`, `public/index.html`,
-`tests/BrowserWorkflow.test.js`, `docs/UserGuide.md`, and the plan/handoff.
-Asset version: `20261211-p08-employee-master-rework-1`.
+Start each authorized page with its user's task, complete surface/workflow
+inventory, and a fresh whole-page design diagnosis. Modernize hierarchy,
+density, spacing, typography, surfaces and familiar interactions within the
+existing layout, palette and business rules; prioritize Jakob's law across
+all surfaces. Repeated button/label/hover fixes cannot stand in for that review.
+Assess every rule, but record findings and meaningful decisions concisely
+instead of repeating all 180 names and eleven tables. Show exact before/after
+outcomes and distinguish source/test evidence from rendered verification.
+Do not manufacture new defects or superficial edits to make pages look different.
 
-Verification passed: `npm.cmd run check` (135 JavaScript files, browser assets,
-module paths, and HTML IDs); two focused BrowserWorkflow tests (sort/keyboard
-interaction and read-only details); two focused CleanupRegression tests
-(report field grouping and all-row list query); Prettier for `Employees.js`,
-`Employees.html`, `BrowserWorkflow.test.js`, and `public/index.html`; and
-`git diff --check`. Whole-file CSS Prettier was not run because these files
-already had baseline formatting differences. No full test suite, live data,
-actual import/export file, API server, or Browser Use was used. Rendered table
-overflow/frozen columns/status alignment, sort and focus appearance, import,
-export, print, screen reader, mobile/touch, zoom, and motion checks remain
-user-owned and unverified.
+Follow AGENTS.md, current code, shared controls and relevant checks. Do not use
+Browser Use, resume page work from a status/documentation request, or run
+background continuation. After one page, save its compact result in the history,
+update the active checkpoint, and stop until explicit resume. The user's
+rendered-check waiver remains; do not add another approval gate.
 
-Current checkpoint: 8 of 28 pages, P01 through P08 complete. Pause here and
-resume P09 Employees / Attendance only after the user's explicit resume.
-
-Preserve prior working changes. The user explicitly
-requires modernizing the look and prioritizing Jakob's law across every surface
-and role/state variant; follow the complete guide's modernization and familiarity
-priority while preserving layout, palette, organization, and workflows. This
-priority does not replace the other rules.
-After each page, save its checkpoint, STOP, and wait for the
-user's explicit resume before the next page. Rendered checks stay user-owned;
-the existing waiver remains in force.
-The user instructs us not to use the Browser Use integration for this or
-upcoming tasks. Record rendered checks the agent does not perform as
-user-owned/unverified, not passed; continue source review and applicable code
-checks for every page.
-`docs/UiUxPageByPageImplementationPlan.md` is Git-ignored locally and must be
-transferred separately if changing machines; `PLANNER_HANDOFF.md` is tracked.
-This subsection updates the current task; older checkpoints below
-remain historical context rather than authorization for unrelated work.
+The docs files are Git-ignored locally and need separate transfer across
+machines. The remaining dated project notes below are historical context.
 
 Latest implementation checkpoint (December 7, 2026):
 `docs/LeaveAllowanceAndOffsetImplementationPlan.md`. The leave allowance,

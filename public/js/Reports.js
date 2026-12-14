@@ -34,11 +34,14 @@ function buildFilters(id, keys) {
     ['dateFrom', 'From'],
     ['dateTo', 'To']
   ].forEach(([k, t]) => {
-    const l = el('label', t),
+    const l = el('label'),
+      label = el('span', `${t} date`, 'visually-hidden'),
       i = el('input');
     i.type = 'date';
     i.dataset.k = k;
-    l.appendChild(i);
+    i.setAttribute('aria-label', `${t} date`);
+    i.dataset.displayPrefix = t;
+    l.append(label, i);
     box.appendChild(l);
   });
   box.querySelectorAll('[data-k]').forEach((input) => {

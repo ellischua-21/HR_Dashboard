@@ -31,6 +31,13 @@
     const labels = [...(source.labels || [])];
     const wrapper = document.createElement('span');
     wrapper.className = 'date-time-entry';
+    const prefixText = source.dataset.displayPrefix || '';
+    const prefix = prefixText ? document.createElement('span') : null;
+    if (prefix) {
+      prefix.className = 'date-time-entry-prefix';
+      prefix.textContent = prefixText;
+      prefix.setAttribute('aria-hidden', 'true');
+    }
     const display = document.createElement('input');
     display.type = 'text';
     display.id = source.id
@@ -97,7 +104,7 @@
     states.set(source, { sync });
     controls.add(source);
     source.parentNode.insertBefore(wrapper, source);
-    wrapper.append(source, display, picker);
+    wrapper.append(...(prefix ? [prefix] : []), source, display, picker);
     for (const label of labels)
       if (source.id && label.htmlFor === source.id) label.htmlFor = display.id;
     source.classList.add('date-time-entry-source');
