@@ -3,7 +3,8 @@ const { httpError } = require('../utils/HttpError');
 const { ACCOUNT_ROLE_MAP } = require('../config/Permissions');
 const { requirePerm } = require('../middleware/Auth');
 const {
-  acquireEmployeeIdentityLock
+  acquireEmployeeIdentityLock,
+  acquireEmployeeIdentityLockForService
 } = require('../utils/EmployeeIdentityLock');
 const {
   hasDuplicateEmployeeEmail,
@@ -22,49 +23,6 @@ const {
 } = require('../../shared/FormStatus');
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-async function reassignOrRejectPendingHrForms(
-  connection,
-  oldHeadEmail,
-  newHeadEmail,
-  errorMessage
-) {
-  if (newHeadEmail) {
-    await connection.execute(
-      `UPDATE user_forms f
-       INNER JOIN user_roles submitter ON submitter.email = f.user_email
-       SET f.head_reviewer_email = ?
-       WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
-         AND f.template_key <> 'nexus-accountability' AND f.template_key <> 'nexus-returns'
-         AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
-         AND f.head_reviewer_email = ? AND submitter.role = 'HR'
-         AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,
-      [newHeadEmail, oldHeadEmail]
-    );
-    // The replacement's own submission must be reviewed by another HR.
-    await connection.execute(
-      `UPDATE user_forms SET review_stage = 'HR', head_reviewer_email = NULL
-       WHERE status = 'PENDING' AND review_stage = 'HEAD'
-         AND template_key <> 'nexus-accountability' AND template_key <> 'nexus-returns'
-         AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(form_data, '$._workflow.policy')), '') = ''
-         AND user_email = ? AND head_reviewer_email = ?`,
-      [newHeadEmail, newHeadEmail]
-    );
-    return;
-  }
-
-  const [[pending]] = await connection.execute(
-    `SELECT COUNT(*) AS total FROM user_forms f
-     INNER JOIN user_roles submitter ON submitter.email = f.user_email
-     WHERE f.status = 'PENDING' AND f.review_stage = 'HEAD'
-       AND f.template_key <> 'nexus-accountability' AND f.template_key <> 'nexus-returns'
-       AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
-       AND f.head_reviewer_email = ? AND submitter.role = 'HR'
-         AND NULLIF(TRIM(submitter.assigned_head_email), '') IS NULL`,
-    [oldHeadEmail]
-  );
-  if (Number(pending.total)) throw httpError(errorMessage, 409);
-}
 
 function validateHeadAssignment(
   accountEmail,
@@ -342,7 +300,9 @@ async function addEmployeeLookupValue(req, listName, value) {
       400
     );
   const connection = await pool.getConnection();
+  let unlock;
   try {
+    unlock = await acquireEmployeeIdentityLockForService(connection);
     await connection.beginTransaction();
     await connection.execute(
       'INSERT INTO lookup_values (list_name, `value`, active) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE active = 1',
@@ -362,9 +322,10 @@ async function addEmployeeLookupValue(req, listName, value) {
     await connection.commit();
     return { ok: true, value: stored.value };
   } catch (error) {
-    await connection.rollback();
+    if (unlock) await connection.rollback();
     throw error;
   } finally {
+    await unlock?.();
     connection.release();
   }
 }
@@ -482,7 +443,9 @@ async function saveAccountChanges(req, changes) {
   }
 
   const connection = await pool.getConnection();
+  let unlock;
   try {
+    unlock = await acquireEmployeeIdentityLockForService(connection);
     await connection.beginTransaction();
     const [accounts] = await connection.query(
       'SELECT email, role, active, assigned_head_email, secondary_head_email, is_hr_head FROM user_roles FOR UPDATE'
@@ -574,29 +537,6 @@ async function saveAccountChanges(req, changes) {
     }
 
     if (hrHeadChanged) {
-      const oldHeads = accounts.filter(
-        (account) => account.role === 'HR' && account.is_hr_head
-      );
-      if (targetHrHead) {
-        for (const oldHead of oldHeads) {
-          if (oldHead.email.toLowerCase() === targetHrHead) continue;
-          await reassignOrRejectPendingHrForms(
-            connection,
-            oldHead.email,
-            targetHrHead,
-            'Pending HR forms are assigned to the current Head HR. Choose another active HR account to reassign them first.'
-          );
-        }
-      } else {
-        for (const oldHead of oldHeads) {
-          await reassignOrRejectPendingHrForms(
-            connection,
-            oldHead.email,
-            null,
-            'Pending HR forms are assigned to the current Head HR. Choose another active HR account to reassign them first.'
-          );
-        }
-      }
       await connection.execute(
         "UPDATE user_roles SET is_hr_head = 0 WHERE role = 'HR'"
       );
@@ -632,9 +572,10 @@ async function saveAccountChanges(req, changes) {
       hrHeadEmail: hrHeadChanged ? targetHrHead : undefined
     };
   } catch (error) {
-    await connection.rollback();
+    if (unlock) await connection.rollback();
     throw error;
   } finally {
+    await unlock?.();
     connection.release();
   }
 }
@@ -683,10 +624,12 @@ async function applyAccountRequest(admin, requestId, connection) {
     'SELECT email, login_email, employee_record_id, role, active, is_hr_head FROM user_roles FOR UPDATE'
   );
   const existingAccount = accounts.find(
-    (account) => account.employee_record_id === accountRequest.employee_record_id
+    (account) =>
+      account.employee_record_id === accountRequest.employee_record_id
   );
   const principalEmail = existingAccount?.email || accountRequest.email;
-  const loginEmail = existingAccount?.login_email || preferredLoginEmail(employee);
+  const loginEmail =
+    existingAccount?.login_email || preferredLoginEmail(employee);
   const loginError = existingAccount
     ? null
     : await validatePreferredLoginEmail(connection, employee);
@@ -873,7 +816,9 @@ async function approveAccountRequest(req, requestId) {
 async function rejectAccountRequest(req, requestId) {
   const admin = await requirePerm(req, 'admin.manage');
   const connection = await pool.getConnection();
+  let unlock;
   try {
+    unlock = await acquireEmployeeIdentityLockForService(connection);
     await connection.beginTransaction();
     const [requests] = await connection.execute(
       'SELECT id, email FROM account_requests WHERE id = ? FOR UPDATE',
@@ -895,9 +840,10 @@ async function rejectAccountRequest(req, requestId) {
     await connection.commit();
     return { ok: true };
   } catch (error) {
-    await connection.rollback();
+    if (unlock) await connection.rollback();
     throw error;
   } finally {
+    await unlock?.();
     connection.release();
   }
 }
@@ -962,6 +908,5 @@ module.exports = {
   assignAccountHead,
   saveAccountChanges,
   validateHeadAssignment,
-  changeMyPassword,
-  reassignOrRejectPendingHrForms
+  changeMyPassword
 };

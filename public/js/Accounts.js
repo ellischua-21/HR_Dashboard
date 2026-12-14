@@ -77,6 +77,7 @@ function stagedHrHeadEmail(accounts) {
 
 async function saveAccountChanges() {
   if (accountSaveBusy || lookupSaveBusy || !hasAccountChanges()) return;
+  const assignedApplicantEmails = Array.from(pendingHeadAssignments.keys());
   accountSaveBusy = true;
   const button = $('am_save_changes');
   button.textContent = 'Save';
@@ -100,7 +101,45 @@ async function saveAccountChanges() {
     hrHeadChanged = false;
     await loadAccountManagement();
     await window.IncidentAssignments?.load();
-    AppFeedback.success('Saved successfully.');
+    let count = 0;
+    let correctionListUnavailable = false;
+    if (assignedApplicantEmails.length) {
+      try {
+        const correctionRows = await api(
+          'listHrFormReviewerCorrections',
+          assignedApplicantEmails
+        );
+        count = correctionRows.filter(
+          (item) =>
+            !item.hasValidSignature &&
+            assignedApplicantEmails.some(
+              (email) =>
+                email.toLowerCase() === item.applicantEmail.toLowerCase()
+            )
+        ).length;
+      } catch {
+        correctionListUnavailable = true;
+      }
+    }
+    if (count || correctionListUnavailable) {
+      AppFeedback.success(
+        correctionListUnavailable
+          ? 'Saved. Pending HR form corrections could not be counted.'
+          : `Saved. ${count} unsigned pending HR form${count === 1 ? '' : 's'} need reviewer confirmation.`
+      );
+      if (
+        await window.appConfirm(
+          correctionListUnavailable
+            ? 'The account assignment was saved, but the affected pending HR forms could not be counted. Open the correction list to inspect them.'
+            : `${count} unsigned pending HR form${count === 1 ? '' : 's'} still use an older reviewer snapshot or review stage. Open the correction list to confirm the actual reviewer for each submitted form.`,
+          {
+            title: 'Review pending HR forms',
+            confirmText: 'Review forms'
+          }
+        )
+      )
+        go(NAV.find((item) => item[0] === 'employee-archive'));
+    } else AppFeedback.success('Saved successfully.');
   } catch (error) {
     showErr(error.message || String(error));
   } finally {

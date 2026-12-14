@@ -102,6 +102,7 @@ async function getDashboard(req, input = {}) {
       LEFT JOIN incident_reports i ON t.resource_type = 'INCIDENT' AND i.id = t.resource_id
       LEFT JOIN incident_workflows iw ON iw.incident_id = i.id
       WHERE (t.owner_email IS NULL OR u.role = 'HR')
+        AND t.state <> 'ARCHIVED'
         AND (t.resource_type <> 'INCIDENT' OR i.workflow_version = 2 OR t.state = 'COMPLETED')
         AND (t.state <> 'COMPLETED' OR t.completed_ms BETWEEN ? AND ?)`,
         [...incidentScope.values, start, end]

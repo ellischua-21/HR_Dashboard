@@ -3,6 +3,9 @@ const { normalizeDate, normalizeTime } = require('./Validation');
 const { incidentAccessScope } = require('./Tracking');
 const { manilaDate } = require('../../../shared/DateUtils');
 const crypto = require('crypto');
+const {
+  acquireEmployeeIdentityLockForService
+} = require('../../utils/EmployeeIdentityLock');
 async function reporterDetails(db, email) {
   const [[employee]] = await db.execute(
     `SELECT e.record_id, e.record_id AS employeeId, e.name,
@@ -100,7 +103,9 @@ async function submit(req, input = {}) {
     'File between 1 and 10 reports in a session.'
   );
   const db = await A.pool.getConnection();
+  let unlock;
   try {
+    unlock = await acquireEmployeeIdentityLockForService(db);
     await db.beginTransaction();
     const [reporterRows] = await db.execute(
       `SELECT e.record_id FROM employees e JOIN user_roles u
@@ -361,9 +366,10 @@ async function submit(req, input = {}) {
     await db.commit();
     return { ok: true, groupId: group.insertId, reports: result };
   } catch (error) {
-    await db.rollback();
+    if (unlock) await db.rollback();
     throw error;
   } finally {
+    await unlock?.();
     db.release();
   }
 }

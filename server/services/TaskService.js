@@ -9,6 +9,9 @@ const {
 } = require('../../shared/FormStatus');
 const FORM_TEMPLATES = require('../../shared/FormTemplates');
 const WorkTime = require('../../shared/WorkTime');
+const {
+  acquireEmployeeIdentityLockForService
+} = require('../utils/EmployeeIdentityLock');
 
 const reviewers = new Set(['HR']);
 const viewers = new Set(['HR', 'ADMIN']);
@@ -40,18 +43,21 @@ async function source(db, type, id, lock = false) {
     );
     const phase = usesAssignedReviewStage(row, template) ? 'HEAD' : 'HR';
     if (phase === 'HEAD' && workflowSubmitterRole(row) !== 'HR') return null;
-    if (phase === 'HEAD' && policy === 'HR_HEAD_EXECUTIVE') {
-      const [[eligible]] = await db.execute(
-        `SELECT COUNT(*) AS total FROM user_roles reviewer
-         WHERE reviewer.role = 'HR' AND reviewer.active = 1
-           AND reviewer.email IN (?, ?)
-           AND NOT EXISTS (SELECT 1 FROM employees e
-             WHERE e.record_id = reviewer.employee_record_id
-               AND COALESCE(e.record_status, 'Active') = 'Archived')`,
-        [row.head_reviewer_email, row.secondary_head_reviewer_email]
-      );
-      if (!Number(eligible.total)) return null;
-    }
+    if (
+      row.status === 'PENDING' &&
+      workflowSubmitterRole(row) === 'HR' &&
+      !['HR_ASSIGNED', 'HR_DIRECT'].includes(policy)
+    )
+      return null;
+    const data =
+      typeof row.form_data === 'string'
+        ? JSON.parse(row.form_data || '{}')
+        : row.form_data || {};
+    if (
+      row.status === 'PENDING' &&
+      data?._workflow?.assignmentState === 'NEEDS_ASSIGNMENT'
+    )
+      return null;
     const canTake = (user) =>
       reviewers.has(user.role) &&
       row.user_email.toLowerCase() !== user.email.toLowerCase() &&
@@ -66,7 +72,8 @@ async function source(db, type, id, lock = false) {
       canTake,
       canAssign: (user) =>
         canTake(user) ||
-        (phase === 'HEAD' &&
+        (workflowSubmitterRole(row) !== 'HR' &&
+          phase === 'HEAD' &&
           !row.head_signature &&
           user.role === 'HR' &&
           canReviewHeadStage(user, {
@@ -359,7 +366,9 @@ async function changeOwner(
       400
     );
   const db = await pool.getConnection();
+  let unlock;
   try {
+    unlock = await acquireEmployeeIdentityLockForService(db);
     await db.beginTransaction();
     const current = await source(db, type, id, true);
     if (!current || current.done)
@@ -394,9 +403,14 @@ async function changeOwner(
     if (!reassign && current.waiting) throw httpError(current.waiting, 409);
     if (task.owner_email?.toLowerCase() === owner.email.toLowerCase())
       throw httpError('This reviewer already owns the task.', 409);
-    if (reassign && type === 'FORM' && !current.canTake(owner)) {
+    if (
+      reassign &&
+      type === 'FORM' &&
+      !current.canTake(owner) &&
+      workflowSubmitterRole(await source(db, 'FORM', id)) !== 'HR'
+    ) {
       await db.execute(
-        'UPDATE user_forms SET head_reviewer_email = ?, secondary_head_reviewer_email = ? WHERE id = ?',
+        'UPDATE user_forms SET head_reviewer_email = ?, secondary_head_reviewer_email = ?, review_revision = review_revision + 1 WHERE id = ?',
         [
           current.currentHeadEmail || null,
           current.currentSecondaryHeadEmail || null,
@@ -464,6 +478,7 @@ async function changeOwner(
     await db.rollback();
     throw error;
   } finally {
+    await unlock?.();
     db.release();
   }
 }
@@ -508,43 +523,96 @@ async function assertIncidentAssignmentScope(db, id, user) {
     );
 }
 // Release only ineligible owners after reporting/designation changes; retain earned time.
-async function releaseChangedHeadTasks(db, actor) {
-  const [rows] =
-    await db.execute(`SELECT t.*, f.review_stage FROM hr_tasks t JOIN user_forms f ON f.id = t.resource_id
-    LEFT JOIN user_roles owner ON owner.email = t.owner_email
-    LEFT JOIN user_roles applicant ON applicant.email = f.user_email
-    WHERE t.resource_type = 'FORM' AND t.phase = 'HEAD' AND t.state <> 'COMPLETED'
-      AND (f.review_stage = 'HR' OR (t.owner_email IS NOT NULL AND NOT COALESCE((
-        owner.active = 1 AND owner.role = 'HR' AND applicant.role = 'HR'
-        AND LOWER(owner.email) <> LOWER(f.user_email)
-        AND (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') <> 'HR_HEAD_EXECUTIVE'
-          OR LOWER(owner.email) = LOWER(COALESCE(f.head_reviewer_email, ''))
-          OR LOWER(owner.email) = LOWER(COALESCE(f.secondary_head_reviewer_email, '')))
-        AND (owner.is_hr_head = 1 OR LOWER(owner.email) = LOWER(COALESCE(f.head_reviewer_email, ''))
-          OR LOWER(owner.email) = LOWER(COALESCE(f.secondary_head_reviewer_email, '')))), 0))) FOR UPDATE`);
+async function releaseChangedHeadTasks(db, actor, formIds = []) {
+  const formFilter = formIds.length
+    ? ` AND f.id IN (${formIds.map(() => '?').join(',')})`
+    : '';
+  const [rows] = await db.execute(
+    `SELECT t.*, f.review_stage, task_owner.role AS owner_role,
+       task_owner.active AS owner_active
+     FROM hr_tasks t JOIN user_forms f ON f.id = t.resource_id
+     LEFT JOIN user_roles task_owner ON task_owner.email = t.owner_email
+     WHERE t.resource_type = 'FORM' AND t.phase = 'HEAD'
+       AND t.state NOT IN ('COMPLETED', 'ARCHIVED')${formFilter} ORDER BY f.id FOR UPDATE`,
+    formIds
+  );
   for (const task of rows) {
-    if (task.owner_email)
+    const current = await source(db, 'FORM', Number(task.resource_id));
+    if (!current) {
+      await archiveTask(
+        db,
+        task,
+        actor,
+        'The saved review stage is no longer actionable.'
+      );
+      continue;
+    }
+    if (current.phase !== 'HEAD') {
+      await archiveTask(
+        db,
+        task,
+        actor,
+        'The form has advanced beyond its assigned reviewer stage.'
+      );
+      await sync(db, 'FORM', Number(task.resource_id), actor);
+      continue;
+    }
+    if (
+      task.owner_email &&
+      (task.owner_role === 'ADMIN' ||
+        !current.canTake({
+          email: task.owner_email,
+          role: task.owner_role || 'HR',
+          active: task.owner_active ? 1 : 0
+        }))
+    )
       await releaseOwner(
         db,
         task,
         actor,
         'HR reviewer eligibility changed. Awaiting an authorized reviewer to take the task.'
       );
-    if (task.review_stage === 'HR') {
-      // Keep the task identity and earned time instead of creating a second task.
-      await db.execute(
-        `UPDATE hr_tasks SET phase = 'HR', stage = 'HR', state = 'READY',
-          waiting_reason = '', run_started_ms = NULL, updated_ms = ? WHERE id = ?`,
-        [Math.max(Date.now(), Number(task.updated_ms) + 1), task.id]
-      );
-      await event(
-        db,
-        task,
-        'REROUTED',
-        actor,
-        'Head HR own form moved to HR review. Another HR must take the task.'
-      );
-    }
+  }
+}
+async function archiveTask(db, task, actor, reason) {
+  const now = Date.now();
+  const credit = elapsed(task, now);
+  await db.execute(
+    `UPDATE hr_tasks SET state = 'ARCHIVED', owner_email = NULL,
+     active_ms = active_ms + ?, run_started_ms = NULL, completed_ms = NULL,
+     waiting_reason = ?, updated_ms = ? WHERE id = ?`,
+    [credit, reason, Math.max(now, Number(task.updated_ms) + 1), task.id]
+  );
+  task.owner_email = null;
+  await event(db, task, 'ARCHIVED', actor, reason, credit);
+}
+async function settleFormPhase(db, formId, phase, state, actor, reason = '') {
+  const [[task]] = await db.execute(
+    `SELECT * FROM hr_tasks WHERE resource_type = 'FORM' AND resource_id = ?
+     AND phase = ? FOR UPDATE`,
+    [formId, phase]
+  );
+  if (!task || ['COMPLETED', 'ARCHIVED'].includes(task.state)) return;
+  if (state === 'COMPLETED') {
+    const now = Date.now();
+    const credit = elapsed(task, now);
+    await db.execute(
+      `UPDATE hr_tasks SET state = 'COMPLETED', active_ms = active_ms + ?,
+       run_started_ms = NULL, completed_ms = ?, waiting_reason = '', updated_ms = ?
+       WHERE id = ?`,
+      [credit, now, Math.max(now, Number(task.updated_ms) + 1), task.id]
+    );
+    task.state = 'COMPLETED';
+    await event(
+      db,
+      task,
+      'COMPLETED',
+      actor,
+      reason || 'Assigned reviewer signature recorded.',
+      credit
+    );
+  } else {
+    await archiveTask(db, task, actor, reason || 'Review phase superseded.');
   }
 }
 async function releaseOwner(db, task, actor, reason) {
@@ -557,6 +625,69 @@ async function releaseOwner(db, task, actor, reason) {
   );
   task.owner_email = null;
   await event(db, task, 'RELEASED', actor, reason, credit, previous);
+}
+async function transferOwnerInTransaction(
+  db,
+  type,
+  id,
+  owner,
+  actor,
+  reason,
+  expectedOwner = null
+) {
+  const current = await source(db, type, Number(id), true);
+  if (!current || current.done || !current.canTake(owner))
+    throw httpError('The selected reviewer cannot take this task.', 409);
+  const [[task]] = await db.execute(
+    `SELECT * FROM hr_tasks WHERE resource_type=? AND resource_id=? AND phase=? FOR UPDATE`,
+    [type, id, current.phase]
+  );
+  if (!task || ['COMPLETED', 'ARCHIVED'].includes(task.state))
+    throw httpError('The review task is no longer available.', 409);
+  if (
+    task.owner_email &&
+    (!expectedOwner || !sameEmail(task.owner_email, expectedOwner))
+  )
+    throw httpError(
+      'The review task has a different owner; refresh and retry.',
+      409
+    );
+  const now = Date.now();
+  const credit = elapsed(task, now);
+  const previous = task.owner_email;
+  await db.execute(
+    `UPDATE hr_tasks SET owner_email=?,taken_ms=COALESCE(taken_ms,?),
+      active_ms=active_ms+?,run_started_ms=?,updated_ms=? WHERE id=?`,
+    [
+      owner.email,
+      now,
+      credit,
+      current.waiting ? null : now,
+      Math.max(now, Number(task.updated_ms) + 1),
+      task.id
+    ]
+  );
+  task.owner_email = owner.email;
+  await event(db, task, 'REASSIGNED', actor, reason, credit, previous);
+  if (type === 'FORM')
+    await db.execute(
+      "DELETE FROM inbox_views WHERE user_email=? AND item_type='FORM' AND item_id=?",
+      [owner.email, id]
+    );
+  else
+    await require('./incident-management/Notifications').notifyAccount(
+      db,
+      Number(id),
+      owner.email,
+      `TASK_${now}`,
+      actor
+    );
+  return task.id;
+}
+function sameEmail(first, second) {
+  return (
+    String(first || '').toLowerCase() === String(second || '').toLowerCase()
+  );
 }
 async function releaseAdminOwnedTasks() {
   const [candidates] =
@@ -595,6 +726,7 @@ async function releaseAdminOwnedTasks() {
   }
 }
 module.exports = {
+  source,
   sync,
   assertOwner,
   taskInfo,
@@ -605,6 +737,9 @@ module.exports = {
     changeOwner(req, type, id, email, reason, true),
   getRevision,
   assignees,
+  settleFormPhase,
+  releaseOwnerInTransaction: releaseOwner,
+  transferOwnerInTransaction,
   releaseChangedHeadTasks,
   releaseAdminOwnedTasks
 };

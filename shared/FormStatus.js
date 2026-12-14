@@ -59,7 +59,9 @@
   function usesAssignedReviewStage(form, template) {
     return Boolean(
       form.review_stage === 'HEAD' &&
-      (['ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE'].includes(workflowPolicy(form)) ||
+      (['ADMIN_ASSIGNED', 'HR_ASSIGNED', 'HR_HEAD_EXECUTIVE'].includes(
+        workflowPolicy(form)
+      ) ||
         template?.headReviewRequired !== false)
     );
   }
@@ -69,7 +71,13 @@
       .trim()
       .toUpperCase();
     if (normalized === 'PENDING') {
-      if (policy === 'HR_HEAD_EXECUTIVE') return 'Pending Executive Approval';
+      if (policy === 'HR_HEAD_EXECUTIVE')
+        return 'Pending HR workflow conversion';
+      if (policy === 'HR_ASSIGNED')
+        return reviewStage === 'HEAD'
+          ? 'Pending Assigned Reviewer Signature'
+          : 'Pending HR Approval';
+      if (policy === 'HR_DIRECT') return 'Pending HR Approval';
       if (policy === 'ADMIN_ASSIGNED' && reviewStage === 'HEAD')
         return 'Pending Reports To Signature';
       if (['ADMIN_ASSIGNED', 'ADMIN_DIRECT'].includes(policy))
@@ -119,22 +127,21 @@
         String(reviewer.email || '').toLowerCase()
     )
       return false;
+    if (policy === 'HR_ASSIGNED')
+      return (
+        workflowSubmitterRole(form) === 'HR' &&
+        isAssignedReviewer(form, reviewer.email) &&
+        ['HR', 'ADMIN'].includes(reviewer.role)
+      );
+    if (policy === 'HR_HEAD_EXECUTIVE') return false;
     if (policy === 'ADMIN_ASSIGNED')
       return (
         isAssignedReviewer(form, reviewer.email) && reviewer.role === 'ADMIN'
       );
-    if (policy === 'HR_HEAD_EXECUTIVE')
-      return (
-        isAssignedReviewer(form, reviewer.email) &&
-        ['HR', 'ADMIN'].includes(reviewer.role)
-      );
     const submitterRole = workflowSubmitterRole(form);
     return (
-      (submitterRole === 'HR' &&
-        reviewer.role === 'HR' &&
-        Boolean(reviewer.is_hr_head)) ||
-      (isAssignedReviewer(form, reviewer.email) &&
-        assignedReviewerRoles(submitterRole).includes(reviewer.role))
+      isAssignedReviewer(form, reviewer.email) &&
+      assignedReviewerRoles(submitterRole).includes(reviewer.role)
     );
   }
 
@@ -149,6 +156,12 @@
       ['ADMIN_ASSIGNED', 'ADMIN_DIRECT', 'HR_HEAD_EXECUTIVE'].includes(policy)
     )
       return true;
+    if (policy === 'HR_ASSIGNED')
+      return isHead
+        ? template?.headSignatureRequired !== false
+        : template?.hrSignatureRequired !== false;
+    if (policy === 'HR_DIRECT')
+      return !isHead && template?.hrSignatureRequired !== false;
     if (submitterRole === 'HR') return reviewerRole === 'HR';
     return (
       !template ||
@@ -163,6 +176,14 @@
     const policy = metadata.workflowPolicy || workflowPolicy(data);
     if (policy === 'HR_HEAD_EXECUTIVE') {
       fields.push(['Executive Approval', metadata.headSignature]);
+      return fields;
+    }
+    if (policy === 'HR_DIRECT') return fields;
+    if (policy === 'HR_ASSIGNED') {
+      if (template?.headSignatureRequired !== false)
+        fields.push(['Assigned Reviewer Signature', metadata.headSignature]);
+      if (template?.hrSignatureRequired !== false)
+        fields.push(['HR Approval', metadata.hrSignature]);
       return fields;
     }
     if (policy === 'ADMIN_DIRECT') {

@@ -10,9 +10,15 @@ const {
 let processing = false;
 let reportedAdminBlock = false;
 
-async function archiveEmployeeRecord(connection, recordId, actor, detail) {
+async function archiveEmployeeRecord(
+  connection,
+  recordId,
+  actor,
+  detail,
+  options = {}
+) {
   const [rows] = await connection.execute(
-    'SELECT record_id, record_status, status, separation_date FROM employees WHERE record_id = ? FOR UPDATE',
+    'SELECT record_id, record_status, status, separation_date, name FROM employees WHERE record_id = ? FOR UPDATE',
     [recordId]
   );
   if (!rows.length) {
@@ -42,6 +48,18 @@ async function archiveEmployeeRecord(connection, recordId, actor, detail) {
       error.status = 409;
       throw error;
     }
+  }
+
+  if (!options.responsibilitiesCaptured) {
+    const responsibilities = require('./EmployeeResponsibilityService');
+    if (options.handover)
+      await responsibilities.prepareArchiveInTransaction(
+        connection,
+        employee,
+        actor,
+        options.handover
+      );
+    else await responsibilities.captureAndClear(connection, employee, actor);
   }
 
   await connection.execute(

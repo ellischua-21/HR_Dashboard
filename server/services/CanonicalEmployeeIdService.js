@@ -12,11 +12,13 @@ const REFERENCE_COLUMNS = [
   ['incident_participants', 'employee_record_id'],
   ['incident_case_subjects', 'employee_record_id'],
   ['user_roles', 'employee_record_id'],
-  ['account_requests', 'employee_record_id']
+  ['account_requests', 'employee_record_id'],
+  ['employee_responsibility_queue', 'source_employee_id']
 ];
 const OPTIONAL_REFERENCE_COLUMNS = new Set([
   'user_roles.employee_record_id',
-  'account_requests.employee_record_id'
+  'account_requests.employee_record_id',
+  'employee_responsibility_queue.source_employee_id'
 ]);
 
 const EMPLOYEE_AUDIT_ACTIONS = [

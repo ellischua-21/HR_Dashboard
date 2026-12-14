@@ -88,6 +88,67 @@
   <div class="pager">
     <span id="ea_info" class="note" role="status" aria-live="polite"></span>
   </div>
+  <section
+    class="panel employee-responsibility-panel"
+    aria-labelledby="er-queue-title"
+  >
+    <h2 id="er-queue-title">Unresolved employee responsibilities</h2>
+    <p class="note">
+      Work remains listed here until HR or ADMIN assigns an eligible
+      replacement. Personal forms and responses stay with the employee.
+    </p>
+    <p id="er-queue-info" class="note" role="status" aria-live="polite">
+      Loading unresolved responsibilities…
+    </p>
+    <div class="tablewrap">
+      <table
+        id="er-queue-table"
+        aria-label="Unresolved employee responsibilities"
+        aria-busy="false"
+      >
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col">Responsibility</th>
+            <th scope="col">Reference</th>
+            <th scope="col">Created</th>
+          </tr>
+        </thead>
+        <tbody id="er-queue-body"></tbody>
+      </table>
+    </div>
+  </section>
+  <section
+    class="panel employee-responsibility-panel"
+    aria-labelledby="hr-correction-title"
+  >
+    <h2 id="hr-correction-title">Existing pending HR form corrections</h2>
+    <p class="note">
+      Confirm the saved review stage and actual primary or secondary reviewer
+      for each affected request. This does not approve the form.
+    </p>
+    <p id="hr-correction-info" class="note" role="status" aria-live="polite">
+      Loading pending HR form corrections…
+    </p>
+    <div class="tablewrap">
+      <table
+        id="hr-correction-table"
+        aria-label="Existing pending HR form corrections"
+        aria-busy="false"
+      >
+        <thead>
+          <tr>
+            <th scope="col">Form</th>
+            <th scope="col">Applicant</th>
+            <th scope="col">Saved → current reviewers</th>
+            <th scope="col">Reason</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody id="hr-correction-body"></tbody>
+      </table>
+    </div>
+  </section>
 </section>
 <dialog
   id="report-employee-dialog"
@@ -100,6 +161,9 @@
       <button id="p_edit" type="button">Edit</button>
       <button class="ghost" id="p_print" type="button">Print</button>
       <button class="ghost" id="p_archive" type="button">Archive</button>
+      <button class="ghost" id="p_handover" type="button">
+        Handover responsibilities
+      </button>
       <button class="ghost" id="p_restore" type="button">Restore</button>
       <button
         class="form-close-button"
@@ -112,6 +176,84 @@
     </div>
   </div>
   <div id="report-employee-details"></div>
+</dialog>
+<dialog
+  id="employee-handover-dialog"
+  aria-labelledby="employee-handover-title"
+  aria-describedby="employee-handover-message"
+>
+  <div class="account-heading">
+    <h2 id="employee-handover-title">Employee responsibility handover</h2>
+    <button
+      class="form-close-button"
+      id="employee-handover-close"
+      type="button"
+      aria-label="Close responsibility handover"
+    >
+      ×
+    </button>
+  </div>
+  <p id="employee-handover-message" class="note"></p>
+  <div id="employee-handover-duties"></div>
+  <label for="employee-handover-reason">Handover reason</label>
+  <textarea
+    id="employee-handover-reason"
+    maxlength="500"
+    aria-describedby="employee-handover-message"
+  ></textarea>
+  <section aria-labelledby="employee-personal-flags-title">
+    <h3 id="employee-personal-flags-title">
+      Personal obligations that stay with the employee
+    </h3>
+    <ul id="employee-personal-flags"></ul>
+  </section>
+  <div id="employee-handover-error" class="error" role="alert" hidden></div>
+  <div class="actions">
+    <button class="ghost" id="employee-handover-cancel" type="button">
+      Cancel
+    </button>
+    <button class="ghost" id="employee-handover-apply" type="button">
+      Apply transfers
+    </button>
+    <button id="employee-handover-archive" type="button" hidden>
+      Archive with unresolved work
+    </button>
+  </div>
+</dialog>
+<dialog
+  id="hr-correction-dialog"
+  aria-labelledby="hr-correction-dialog-title"
+  aria-describedby="hr-correction-dialog-message"
+>
+  <div class="account-heading">
+    <h2 id="hr-correction-dialog-title">Correct first reviewer</h2>
+    <button
+      class="form-close-button"
+      id="hr-correction-close"
+      type="button"
+      aria-label="Close reviewer correction"
+    >
+      ×
+    </button>
+  </div>
+  <p id="hr-correction-dialog-message" class="note"></p>
+  <label id="hr-correction-reviewer-label" for="hr-correction-reviewer">
+    Assigned primary reviewer
+  </label>
+  <select id="hr-correction-reviewer" required></select>
+  <label id="hr-correction-secondary-label" for="hr-correction-secondary">
+    Secondary reviewer (optional)
+  </label>
+  <select id="hr-correction-secondary"></select>
+  <label for="hr-correction-reason">Correction reason</label>
+  <textarea id="hr-correction-reason" maxlength="500" required></textarea>
+  <div id="hr-correction-error" class="error" role="alert" hidden></div>
+  <div class="actions">
+    <button class="ghost" id="hr-correction-cancel" type="button">
+      Cancel
+    </button>
+    <button id="hr-correction-save" type="button">Confirm correction</button>
+  </div>
 </dialog>
 <dialog
   id="restore-employment-dialog"

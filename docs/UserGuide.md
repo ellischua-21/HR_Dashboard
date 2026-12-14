@@ -68,8 +68,9 @@ and can still use the switch to open Admin View.
 | HR      | Personal dashboard, HR Overview, employee records, attendance, reports, announcements, personal forms, form reviews, and incident filing and review. |
 | ADMIN   | Personal dashboard, Admin View, employee records, attendance, reports, announcements, form submission and assigned form review, account management, and assigned incident access. ADMINs acting as department HEADs can file/review IRs; designated Management approvers approve recommendations. |
 
-**Head HR is an HR account with an extra assignment.** It keeps the normal HR
-features and can also review forms submitted by other HR accounts.
+**Head HR is an HR account with an extra designation.** It keeps the normal HR
+features. It reviews HR forms only when it is one of the saved assigned
+reviewers; the designation does not grant general access to other HR forms.
 
 ### Where to go
 
@@ -218,12 +219,14 @@ before these leave changes because leave records use the central employee key.
 - ADMIN forms go to an assigned linked Reports To ADMIN, then HR. If no linked
   Reports To exists, the request goes directly to HR. Display-only Reports To
   text does not assign a reviewer.
-- HR forms go to their saved HR reviewers. Head HR forms go to their linked
-  Reports To for final Executive Approval, without another HR review.
-  One task owner gives final approval or rejection. After another HR reviewer approves,
-  Head HR receives an informational Inbox notice, without another approval or popup.
-  Ordinary HR forms need Employee Signature and HR Approval only. Head HR forms
-  need Employee Signature and Executive Approval only.
+- HR forms go first to their saved HR/ADMIN reviewer assignment. The assigned
+  reviewer signs and forwards; an HR account then makes the final decision in a
+  separate action. The same HR account may take both stages separately. An
+  assigned ADMIN may sign and forward, but cannot own the HR task or make the
+  final HR decision. Head HR uses this same routing; there is no fallback when
+  the saved reviewer is missing. Direct-HR Accountability and Returns forms keep
+  their template signature rules. Completed Executive Approval forms remain
+  historical documents.
 
 ### Check or edit your submissions
 
@@ -239,7 +242,7 @@ serial number or details.
 2. Use status, form type, search, and submission-date filters to find the request.
 3. Select **View** and read the request. Each saved signature shows the signer’s
    name under its signature label when that name is available.
-   HR must select **Take** before processing it. ADMIN can review the first stage of USER/OFFICER/HEAD forms explicitly assigned to them, their own assigned forms, and Head HR executive forms assigned to them; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign HR tasks. If another
+   HR must select **Take** before processing an HR task. ADMIN can review the first stage of forms explicitly assigned to them and their own assigned forms; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign permitted HR tasks. If another
    reviewer has taken it, their name is shown and you can still view the form.
 4. Inside **View**, eligible reviewers find **Approve** and **Reject** at the
    top left, opposite **Close**. Each asks one confirmation question with **Yes**
@@ -291,9 +294,19 @@ not an employee field and is omitted from CSV exports, printed tables, and HR re
 **Archive** removes a record from normal active lists without permanently deleting
 it. Read the confirmation before archiving an employee. Archived employees appear
 under **Employees → Archive** and cannot sign in, including through an
-existing session. Select **Restore** to return a record to the master list; an
-active linked account can sign in again after restore. Restore does not activate
-an account that was already disabled.
+existing session. HR/ADMIN can hand over assigned account reviewers, pending
+review assignments, HR tasks, Head HR designation, and incident reviewer duties.
+Transfers happen immediately. When no replacement is selected, the operational
+assignment is cleared and remains in the unresolved responsibilities list.
+Future-dated departures can be handed over from the active employee profile
+before the separation date; account access continues until the normal archive
+date. Automatic archives record and clear operational assignments for later
+repair. Pending personal forms, held property, incident participation, and
+responses stay with the employee and appear as obligations to resolve; they are
+not approved, cancelled, answered, or transferred by the replacement. Select
+**Restore** to return a record to the master list; an active linked account can
+sign in again after restore. Restore does not activate a disabled account or
+reclaim transferred responsibilities.
 
 When registering or editing an employee, choosing **Resigned**, **Terminated**,
 or **Retired** requires its matching date. The employment status changes as soon
@@ -637,12 +650,35 @@ Approval enables the requested account to sign in. Approve a pending reviewer be
 2. Find the USER, OFFICER, or HEAD account and change its assignment.
 3. Select **Save**.
 
-For an older pending HR form that still points to Head HR, ADMIN can use
-**Assign/Reassign Review Task** to select an eligible HR account from the
-employee's current Reports To assignments. Saving with a reason updates that
-form's reviewers and task owner together. Completed forms and already signed
-first stages are not rerouted this way. Changing an employee's Reports To alone
-does not silently rewrite their previous submissions.
+Pending HR forms keep the reviewer assignment captured when they were submitted
+until someone confirms a correction. **Manage Accounts → Save** reports pending
+HR forms affected by the changed Reports To assignment and can open the shared
+correction list. Existing unconverted forms, requests rolled back to the HR
+stage, and stale reviewer snapshots are also discoverable there without another
+assignment change. Open **Employees → Archive → Existing pending HR form
+corrections**, review the saved and current reviewers, select the actual primary
+and optional secondary reviewer, and enter a reason. The correction restores the
+immediate signature stage and updates the submitted request; it does not approve
+the form. A valid saved signature is preserved and restored to the final HR
+stage. Unknown or conflicting signature evidence stays held for reviewed
+resolution. API startup does not convert or silently rewrite pending forms.
+
+For a reviewed bulk conversion, back up the target database and stop API and
+background writers. With the site unavailable, deploy compatible code and run
+the existing additive schema initializer (`npm.cmd run setup`) during the
+maintenance window; it invokes `initializeDatabase` and can apply other pending
+project compatibility changes. Keep form writes stopped, then preview:
+
+```powershell
+npm.cmd run migrate-hr-form-review -- --database hr_dashboard --preview
+```
+
+Review the report and apply only with its approval value using `--apply
+--approval "<approval value>"`. The bulk converter preserves valid first-stage
+signatures and holds inconsistent evidence or missing assignments. Use the
+correction list to confirm a reviewer for eligible forms. Reconcile converted,
+held, and task-phase counts before reopening form writes and starting normal
+API access.
 
 ### Designate the Head HR
 
@@ -650,13 +686,10 @@ does not silently rewrite their previous submissions.
 2. Only one HR account can be selected at a time.
 3. Select **Save**.
 
-When the Head HR changes, legacy pending forms using the old Head HR as a fallback
-are transferred to the replacement. Explicit reporting assignments and new Head HR
-executive-form snapshots stay unchanged, and an eligible task owner keeps their task.
-Legacy pending forms submitted by the replacement move to the HR review queue for
-another HR account. Existing task history and earned time are retained. If pending
-forms still need a reviewer, the system prevents removing the assignment without an
-eligible replacement.
+Changing the Head HR designation does not rewrite saved form reviewer assignments.
+Use the scoped responsibility handover when transferring the designation or
+clearing duties; pending forms retain their captured reviewer snapshots until
+explicitly corrected.
 
 ## 9. Change your password
 
@@ -788,10 +821,11 @@ saved value stays unchanged until it is replaced.
 ADMIN accounts appear in Reports To suggestions and both reviewer selectors.
 For HR accounts, Reports To and the optional second head offer other HR or ADMIN
 accounts. Set or clear both in registration, employee editing, or
-**Manage Accounts → HR**. The Head HR toggle stays separate. Assigned HR reviewers
-and designated Head HR can take and review these requests; only the task owner
-may approve or reject. An assigned ADMIN can forward a request but cannot give
-final HR approval. Positions such as HR Supervisor do not create a separate role.
+**Manage Accounts → HR**. The Head HR toggle stays separate. The saved reviewer
+signs and forwards each assigned HR form; an HR task owner gives the final
+decision. The same HR account may perform both stages separately. An assigned
+ADMIN can sign and forward but cannot own the HR task or give final HR approval.
+Positions such as HR Supervisor do not create a separate role.
 An ADMIN account may also optionally report to another ADMIN, with a second
 ADMIN head if needed. Set or clear these assignments in Registration,
 employee editing, or **Manage Accounts → ADMINS**. Only other ADMIN accounts

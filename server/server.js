@@ -19,6 +19,7 @@ const userForms = require('./services/FormService');
 const assets = require('./services/AssetService');
 const incidents = require('./services/IncidentWorkflowService');
 const tasks = require('./services/TaskService');
+const responsibilities = require('./services/EmployeeResponsibilityService');
 const performance = require('./services/PerformanceService');
 const signatures = require('./services/SignatureService');
 const incidentArchive = require('./services/incident-management/Archive');
@@ -150,7 +151,35 @@ const methods = {
   getFormOptions: (req) => employees.getFormOptions(req),
   getFormMeta: (req) => employees.getFormMeta(req),
   saveEmployee: (req, data) => employees.saveEmployee(req, data),
-  archiveEmployee: (req, recordId) => employees.archiveEmployee(req, recordId),
+  archiveEmployee: (req, recordId, handover) =>
+    employees.archiveEmployee(req, recordId, handover),
+  getEmployeeResponsibilityHandover: (req, recordId) =>
+    responsibilities.preview(req, recordId),
+  applyEmployeeResponsibilityHandover: (req, recordId, input) =>
+    responsibilities.apply(req, recordId, input),
+  listOpenEmployeeResponsibilities: (req) => responsibilities.listOpen(req),
+  listHrFormReviewerCorrections: (req, applicantEmails) =>
+    responsibilities.listCorrections(req, applicantEmails),
+  correctHrFormReviewer: (
+    req,
+    formId,
+    reviewerEmail,
+    secondaryReviewerEmail,
+    reason,
+    revision,
+    policy,
+    stage
+  ) =>
+    responsibilities.correctForm(
+      req,
+      formId,
+      reviewerEmail,
+      secondaryReviewerEmail,
+      reason,
+      revision,
+      policy,
+      stage
+    ),
   restoreEmployee: (req, recordId, activeStatus) =>
     employees.restoreEmployee(req, recordId, activeStatus),
   importEmployees: (req, records, commit) =>
@@ -219,8 +248,24 @@ const methods = {
     userForms.listFormsForReview(req, scope, filters),
   getFormReviewSummary: (req, scope) =>
     userForms.getFormReviewSummaryForUser(req, scope),
-  reviewUserForm: (req, formId, decision, notes, signature, hrFields) =>
-    userForms.reviewUserForm(req, formId, decision, notes, signature, hrFields),
+  reviewUserForm: (
+    req,
+    formId,
+    decision,
+    notes,
+    signature,
+    hrFields,
+    expectedReview
+  ) =>
+    userForms.reviewUserForm(
+      req,
+      formId,
+      decision,
+      notes,
+      signature,
+      hrFields,
+      expectedReview
+    ),
   getIncidentFileContext: (req) => incidents.getIncidentFileContext(req),
   getIncidentWorkflowConfiguration: (req) =>
     incidents.getIncidentWorkflowConfiguration(req),

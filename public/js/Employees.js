@@ -9,6 +9,8 @@ let validatedImport = null;
 let registrationReviewerSearch = null;
 let registrationSecondarySearch = null;
 let restoreStatusResolve = null;
+let responsibilityHandover = null;
+let reviewerCorrection = null;
 window.addEventListener('employee-options-changed', () => {
   META = null;
 });
@@ -300,6 +302,12 @@ async function showEmployeeDetails(
   $('p_print').hidden = !manage;
   $('p_archive').hidden = !manage || archived || !can('emp.archive');
   $('p_restore').hidden = !archived || !can('emp.archive');
+  const futureSeparation =
+    SEPARATION_LABELS[CUR?.status] &&
+    DateUtils.isValidDate(CUR?.separation_date) &&
+    CUR.separation_date > DateUtils.manilaDate();
+  $('p_handover').hidden =
+    !can('emp.archive') || (!archived && !(manage && futureSeparation));
   $('report-employee-dialog').showModal();
 }
 
@@ -376,7 +384,11 @@ VIEWS.employees = guard(async () => {
 });
 VIEWS['employee-archive'] = guard(async () => {
   await ensureMeta();
-  await loadArchivedEmployees();
+  await Promise.all([
+    loadArchivedEmployees(),
+    loadEmployeeResponsibilityQueue(),
+    loadHrFormCorrections()
+  ]);
 });
 const empFilters = () => {
   const f = {};
@@ -554,6 +566,110 @@ async function loadArchivedEmployees() {
     searchButton.disabled = false;
   }
 }
+async function loadEmployeeResponsibilityQueue() {
+  const table = $('er-queue-table');
+  const body = $('er-queue-body');
+  const info = $('er-queue-info');
+  table.setAttribute('aria-busy', 'true');
+  body.replaceChildren();
+  info.textContent = 'Loading unresolved responsibilities…';
+  try {
+    const rows = await api('listOpenEmployeeResponsibilities');
+    if (!rows.length) {
+      const tr = el('tr');
+      const td = el('td', 'No unresolved employee responsibilities.');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      body.appendChild(tr);
+    }
+    rows.forEach((item) => {
+      const tr = el('tr');
+      [
+        item.employeeName || item.sourceEmail,
+        item.kind,
+        item.detail,
+        item.createdAt ? DateUtils.formatDateTime(item.createdAt) : ''
+      ].forEach((value) => tr.appendChild(el('td', value || '')));
+      body.appendChild(tr);
+    });
+    info.textContent = `${rows.length} unresolved responsibility item${rows.length === 1 ? '' : 's'}`;
+  } catch (error) {
+    const tr = el('tr');
+    const td = el(
+      'td',
+      'Could not load unresolved responsibilities. Search again to retry.'
+    );
+    td.colSpan = 4;
+    tr.appendChild(td);
+    body.appendChild(tr);
+    info.textContent = 'Unresolved responsibility list unavailable.';
+    throw error;
+  } finally {
+    table.setAttribute('aria-busy', 'false');
+  }
+}
+async function loadHrFormCorrections() {
+  const table = $('hr-correction-table');
+  const body = $('hr-correction-body');
+  const info = $('hr-correction-info');
+  table.setAttribute('aria-busy', 'true');
+  body.replaceChildren();
+  info.textContent = 'Loading pending HR form corrections…';
+  try {
+    const rows = await api('listHrFormReviewerCorrections');
+    if (!rows.length) {
+      const tr = el('tr');
+      const td = el('td', 'No pending HR forms need correction.');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      body.appendChild(tr);
+    }
+    rows.forEach((item) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', item.controlNo || `Form ${item.id}`));
+      tr.appendChild(el('td', item.applicant));
+      tr.appendChild(
+        el(
+          'td',
+          `${item.currentReviewers.join(', ') || 'None'} → ${item.proposedReviewers.join(', ') || 'None'}`
+        )
+      );
+      tr.appendChild(el('td', item.reason));
+      const action = el('td');
+      const actionLabel = item.hasValidSignature
+        ? item.stage === 'HR'
+          ? 'Restore HR workflow'
+          : 'Restore signed stage'
+        : 'Confirm reviewer';
+      const button = el('button', actionLabel);
+      button.type = 'button';
+      button.setAttribute(
+        'aria-label',
+        `${actionLabel} for ${item.controlNo || `form ${item.id}`}`
+      );
+      button.disabled =
+        item.held || (!item.hasValidSignature && !item.candidates.length);
+      button.onclick = guard(async () => openReviewerCorrection(item));
+      action.appendChild(button);
+      tr.appendChild(action);
+      body.appendChild(tr);
+    });
+    info.textContent = `${rows.length} pending HR form correction${rows.length === 1 ? '' : 's'}`;
+  } catch (error) {
+    const tr = el('tr');
+    const td = el(
+      'td',
+      'Could not load pending HR form corrections. Search again to retry.'
+    );
+    td.colSpan = 5;
+    tr.appendChild(td);
+    body.appendChild(tr);
+    info.textContent = 'Pending HR form correction list unavailable.';
+    throw error;
+  } finally {
+    table.setAttribute('aria-busy', 'false');
+  }
+}
 $('e_go').onclick = guard(async () => {
   await loadEmployees();
 });
@@ -606,9 +722,10 @@ $('p_archive').onclick = guard(async () => {
     ))
   )
     return;
-  await api('archiveEmployee', CUR.record_id);
-  $('report-employee-dialog').close();
-  await loadEmployees();
+  await openResponsibilityHandover(CUR, { archive: true });
+});
+$('p_handover').onclick = guard(async () => {
+  await openResponsibilityHandover(CUR, { archive: false });
 });
 $('p_restore').onclick = guard(async () => {
   if (await restoreArchivedEmployee(CUR)) $('report-employee-dialog').close();
@@ -620,7 +737,7 @@ async function restoreArchivedEmployee(employee) {
     const select = $('restore-employment-status');
     select.value = '';
     $('restore-employment-message').textContent =
-      `Choose an active employment status for ${employee.name}. An active linked account can sign in after restore.`;
+      `Choose an active employment status for ${employee.name}. An active linked account can sign in after restore. Responsibilities already transferred stay with their new owner; unresolved work remains in the responsibility queue.`;
     const confirmed = await new Promise((resolve) => {
       restoreStatusResolve = resolve;
       const finish = (answer) => {
@@ -642,7 +759,7 @@ async function restoreArchivedEmployee(employee) {
     if (!confirmed) return false;
   } else if (
     !(await window.appConfirm(
-      `Restore ${employee.name}? An active linked account will regain site access.`,
+      `Restore ${employee.name}? An active linked account will regain site access. Responsibilities already transferred stay with their new owner; unresolved work remains in the responsibility queue.`,
       { title: 'Restore employee', confirmText: 'Restore' }
     ))
   )
@@ -652,6 +769,235 @@ async function restoreArchivedEmployee(employee) {
   AppFeedback.success('Employee restored.');
   return true;
 }
+
+async function openResponsibilityHandover(employee, { archive = false } = {}) {
+  const preview = await api(
+    'getEmployeeResponsibilityHandover',
+    employee.record_id
+  );
+  responsibilityHandover = { employee, preview, archive };
+  const dialog = $('employee-handover-dialog');
+  const duties = $('employee-handover-duties');
+  const flags = $('employee-personal-flags');
+  const error = $('employee-handover-error');
+  error.hidden = true;
+  $('employee-handover-reason').value = '';
+  duties.replaceChildren();
+  flags.replaceChildren();
+  $('employee-handover-message').textContent = archive
+    ? `Archiving ${employee.name} removes linked account access. Transfers apply immediately; responsibilities without a replacement remain in the queue.`
+    : preview.employee.archived
+      ? `Repair responsibilities for ${employee.name}. Restore will not reclaim transferred or cleared responsibilities.`
+      : `Transfers for ${employee.name} apply immediately before the saved separation date${preview.employee.separationDate ? ` (${DateUtils.formatDate(preview.employee.separationDate)})` : ''}. Account access continues until the normal archive date.`;
+  if (!preview.duties.length)
+    duties.appendChild(el('p', 'No transferable responsibilities were found.'));
+  preview.duties.forEach((item) => {
+    const fieldset = el('fieldset', undefined, 'employee-handover-duty');
+    const legend = el('legend', item.detail);
+    const label = el('label', 'Replacement reviewer or owner');
+    const select = document.createElement('select');
+    select.dataset.dutyKey = item.dutyKey;
+    select.setAttribute('aria-label', `Replacement for ${item.detail}`);
+    const empty = el('option', 'Leave unresolved in the queue');
+    empty.value = '';
+    select.appendChild(empty);
+    item.candidates.forEach((candidate) => {
+      const option = el('option', `${candidate.name} (${candidate.role})`);
+      option.value = candidate.email;
+      select.appendChild(option);
+    });
+    if (item.suggestedReplacement) select.value = item.suggestedReplacement;
+    label.appendChild(select);
+    fieldset.append(legend, label);
+    duties.appendChild(fieldset);
+  });
+  (preview.personalFlags || []).forEach((item) => {
+    const li = el('li', `${item.label}: ${item.count}`);
+    flags.appendChild(li);
+  });
+  $('employee-handover-archive').hidden = !archive;
+  $('employee-handover-apply').hidden =
+    archive ||
+    (!preview.employee.archived && !preview.employee.futureSeparation);
+  $('employee-handover-dialog').showModal();
+  $('employee-handover-close').focus();
+}
+
+function handoverSelections() {
+  return Array.from(
+    $('employee-handover-duties').querySelectorAll('select[data-duty-key]')
+  )
+    .filter((select) => select.value)
+    .map((select) => ({
+      dutyKey: select.dataset.dutyKey,
+      replacementEmail: select.value
+    }));
+}
+
+async function applyHandover(archive) {
+  if (!responsibilityHandover) return;
+  const state = responsibilityHandover;
+  const buttons = [
+    $('employee-handover-apply'),
+    $('employee-handover-archive')
+  ];
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+  const error = $('employee-handover-error');
+  error.hidden = true;
+  try {
+    const reason = $('employee-handover-reason').value.trim();
+    if (!reason) {
+      error.textContent = 'Enter a handover reason.';
+      error.hidden = false;
+      return;
+    }
+    const input = {
+      revision: state.preview.revision,
+      selections: handoverSelections(),
+      reason
+    };
+    if (archive) {
+      await api('archiveEmployee', state.employee.record_id, input);
+      $('report-employee-dialog').close();
+      await loadEmployees();
+      AppFeedback.success(
+        'Employee archived. Unresolved responsibilities remain in the queue.'
+      );
+    } else {
+      const result = await api(
+        'applyEmployeeResponsibilityHandover',
+        state.employee.record_id,
+        input
+      );
+      AppFeedback.success(
+        `${result.processed} responsibility item(s) processed.`
+      );
+      if (state.preview.employee.archived) await loadArchivedEmployees();
+    }
+    $('employee-handover-dialog').close();
+    await Promise.all([
+      loadEmployeeResponsibilityQueue(),
+      loadHrFormCorrections()
+    ]);
+  } catch (failure) {
+    error.textContent =
+      failure.message ||
+      'Could not apply the responsibility handover. Reload the preview and try again.';
+    error.hidden = false;
+  } finally {
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+  }
+}
+
+$('employee-handover-apply').onclick = guard(async () => applyHandover(false));
+$('employee-handover-archive').onclick = guard(async () => applyHandover(true));
+$('employee-handover-close').onclick = () =>
+  $('employee-handover-dialog').close();
+$('employee-handover-cancel').onclick = () =>
+  $('employee-handover-dialog').close();
+
+async function openReviewerCorrection(item) {
+  reviewerCorrection = item;
+  const saved = item.currentReviewers.join(', ') || 'none';
+  const proposed = item.proposedReviewers.join(', ') || 'none';
+  $('hr-correction-dialog-message').textContent =
+    `${item.controlNo || `Form ${item.id}`} for ${item.applicant}. Saved reviewer(s): ${saved}. Current Reports To reviewer(s): ${proposed}. ${item.reason}${item.recoverLegacyForwarding ? ' The old ADMIN forwarding name and time will be retained as provenance; a new signature is still required.' : ''}`;
+  const select = $('hr-correction-reviewer');
+  const secondary = $('hr-correction-secondary');
+  const fillReviewers = (control, placeholderText, suggested, allowBlank) => {
+    control.replaceChildren();
+    const placeholder = el('option', placeholderText);
+    placeholder.value = '';
+    control.appendChild(placeholder);
+    item.candidates.forEach((candidate) => {
+      const option = el('option', `${candidate.name} (${candidate.role})`);
+      option.value = candidate.email;
+      control.appendChild(option);
+    });
+    control.value = suggested || '';
+    if (allowBlank) control.removeAttribute('required');
+    else control.setAttribute('required', 'required');
+  };
+  fillReviewers(
+    select,
+    item.hasValidSignature ? 'Keep saved reviewers' : 'Choose a reviewer',
+    item.suggestedPrimary,
+    item.hasValidSignature
+  );
+  fillReviewers(
+    secondary,
+    'No secondary reviewer',
+    item.suggestedSecondary,
+    true
+  );
+  $('hr-correction-reviewer-label').hidden = item.hasValidSignature;
+  select.hidden = item.hasValidSignature;
+  $('hr-correction-secondary-label').hidden = item.hasValidSignature;
+  secondary.hidden = item.hasValidSignature;
+  $('hr-correction-save').textContent = item.hasValidSignature
+    ? item.stage === 'HR'
+      ? 'Restore HR workflow'
+      : 'Restore signed stage'
+    : 'Confirm correction';
+  $('hr-correction-reason').value = '';
+  $('hr-correction-error').hidden = true;
+  $('hr-correction-dialog').showModal();
+  select.focus();
+}
+
+async function saveReviewerCorrection() {
+  if (!reviewerCorrection) return;
+  const select = $('hr-correction-reviewer');
+  const secondary = $('hr-correction-secondary');
+  const reason = $('hr-correction-reason').value.trim();
+  if ((!reviewerCorrection.hasValidSignature && !select.value) || !reason) {
+    $('hr-correction-error').textContent = reviewerCorrection.hasValidSignature
+      ? 'Enter a correction reason.'
+      : 'Choose a reviewer and enter a reason.';
+    $('hr-correction-error').hidden = false;
+    return;
+  }
+  const button = $('hr-correction-save');
+  button.disabled = true;
+  try {
+    const previousStage = reviewerCorrection.stage;
+    const result = await api(
+      'correctHrFormReviewer',
+      reviewerCorrection.id,
+      select.value,
+      secondary.value,
+      reason,
+      reviewerCorrection.revision,
+      reviewerCorrection.policy,
+      reviewerCorrection.stage
+    );
+    $('hr-correction-dialog').close();
+    reviewerCorrection = null;
+    try {
+      await loadHrFormCorrections();
+    } catch {}
+    AppFeedback.success(
+      result.reviewStage === 'HR'
+        ? previousStage === 'HR'
+          ? 'HR review workflow restored; the saved signature was preserved.'
+          : 'Saved signature stage restored to HR review.'
+        : 'Reviewer confirmed; the form is waiting for its signature.'
+    );
+  } catch (error) {
+    $('hr-correction-error').textContent =
+      error.message || 'Could not correct the reviewer assignment.';
+    $('hr-correction-error').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+$('hr-correction-save').onclick = guard(saveReviewerCorrection);
+$('hr-correction-close').onclick = () => $('hr-correction-dialog').close();
+$('hr-correction-cancel').onclick = () => $('hr-correction-dialog').close();
 $('restore-employment-dialog').addEventListener('cancel', (event) => {
   event.preventDefault();
   $('restore-employment-dialog').close();

@@ -216,6 +216,14 @@ async function loadInventoryProjection(connection) {
   return projectAssets(employees, forms, returns);
 }
 
+async function getCurrentAssetCount(connection, employeeRecordId) {
+  const projection = await loadInventoryProjection(connection);
+  const group = projection.find(
+    (item) => item.employee.recordId === String(employeeRecordId)
+  );
+  return Number(group?.currentCount || 0);
+}
+
 async function loadEmployees(connection) {
   const [employees] = await connection.execute(
     `SELECT e.record_id, e.seq_no, e.name, e.emp_no, e.company, e.department,
@@ -551,5 +559,6 @@ module.exports = {
   listEmployeeAssets,
   getEmployeeAssets,
   projectAssets,
+  getCurrentAssetCount,
   propertyRows
 };

@@ -1959,11 +1959,7 @@ function setFormViewReviewActions(form, review) {
           openFormRejection(form);
         } else if (!signatureRequired) {
           await approveWithoutReviewerSignature(form, button);
-        } else if (
-          isHead &&
-          (policy === 'HR_HEAD_EXECUTIVE' ||
-            !(form.submitter_role === 'HR' && session.role === 'HR'))
-        ) {
+        } else if (isHead) {
           openHeadSignature(form);
         } else {
           openHrSignature(form);
@@ -1979,7 +1975,15 @@ function setFormViewReviewActions(form, review) {
 async function approveWithoutReviewerSignature(form, button) {
   button.disabled = true;
   try {
-    const result = await api('reviewUserForm', form.id, 'APPROVED', '', '');
+    const result = await api(
+      'reviewUserForm',
+      form.id,
+      'APPROVED',
+      '',
+      '',
+      null,
+      ...expectedFormReviewArgs(form)
+    );
     $('leave-view-dialog').close();
     await loadFormsForReview();
     AppFeedback.success(
@@ -2017,27 +2021,33 @@ async function setHrLeaveBalances(containerId, form) {
 
 let formToReject = null;
 
+function expectedFormReviewArgs(form) {
+  const policy = FormStatus.workflowPolicy(form);
+  if (!['HR_ASSIGNED', 'HR_DIRECT'].includes(policy)) return [];
+  return [
+    {
+      policy,
+      stage: form.review_stage,
+      revision: Number(form.review_revision || 1)
+    }
+  ];
+}
+
 function openHeadSignature(form) {
   formToSign = form;
   $('head-signature-control').textContent = `Serial Number ${form.control_no}`;
-  const executiveApproval =
-    FormStatus.workflowPolicy(form) === 'HR_HEAD_EXECUTIVE';
-  const hrHeadApproval =
-    session.role === 'HR' && form.submitter_role === 'HR' && !executiveApproval;
-  $('head-signature-dialog').querySelector('h2').textContent = hrHeadApproval
-    ? 'Sign and approve HR form'
-    : executiveApproval
-      ? 'Give Executive Approval'
-      : 'Sign and forward form';
-  $('head-signature-pad').previousElementSibling.textContent = executiveApproval
-    ? 'Executive Approval'
-    : FormStatus.workflowPolicy(form) === 'ADMIN_ASSIGNED'
-      ? 'Reports To signature'
-      : session.is_hr_head
-        ? 'HR Approval'
-        : session.role === 'OFFICER'
-          ? 'Officer signature'
-          : 'Head signature';
+  $('head-signature-dialog').querySelector('h2').textContent =
+    'Sign and forward form';
+  $('head-signature-pad').previousElementSibling.textContent =
+    FormStatus.workflowPolicy(form) === 'HR_ASSIGNED'
+      ? 'Assigned reviewer signature'
+      : FormStatus.workflowPolicy(form) === 'ADMIN_ASSIGNED'
+        ? 'Reports To signature'
+        : session.is_hr_head
+          ? 'HR Approval'
+          : session.role === 'OFFICER'
+            ? 'Officer signature'
+            : 'Head signature';
   $('head-signature-form').querySelector('[type="submit"]').textContent =
     'Approve';
   $('head-signature-dialog').showModal();
@@ -2050,40 +2060,26 @@ async function signAndForwardForm(event) {
   if (pendingFormSubmissions.has(form)) return;
   if (!formToSign) return;
   if (!headSignaturePad.hasSignature()) {
-    showErr(
-      session.role === 'HR' && formToSign.submitter_role === 'HR'
-        ? FormStatus.workflowPolicy(formToSign) === 'HR_HEAD_EXECUTIVE'
-          ? 'Add your signature before giving Executive Approval.'
-          : 'Add your signature before approving this HR form.'
-        : 'Add your signature before forwarding this form.'
-    );
+    showErr('Add your signature before forwarding this form.');
     return;
   }
   const submit = $('head-signature-form').querySelector('[type="submit"]');
   pendingFormSubmissions.add(form);
   submit.disabled = true;
   try {
-    const isExecutiveApproval =
-      FormStatus.workflowPolicy(formToSign) === 'HR_HEAD_EXECUTIVE';
-    const isHrHeadApproval =
-      session.role === 'HR' && formToSign.submitter_role === 'HR';
     await api(
       'reviewUserForm',
       formToSign.id,
       'APPROVED',
       '',
-      headSignaturePad.toDataURL()
+      headSignaturePad.toDataURL(),
+      null,
+      ...expectedFormReviewArgs(formToSign)
     );
     $('head-signature-dialog').close();
     $('leave-view-dialog').close();
     formToSign = null;
-    AppFeedback.success(
-      isExecutiveApproval
-        ? 'Executive Approval recorded.'
-        : isHrHeadApproval
-          ? 'Approved successfully.'
-          : 'Forwarded successfully.'
-    );
+    AppFeedback.success('Forwarded successfully.');
     await loadFormsForReview();
   } catch (error) {
     showErr(error.message || String(error));
@@ -2117,7 +2113,15 @@ async function rejectSelectedForm(event) {
   pendingFormSubmissions.add(form);
   submit.disabled = true;
   try {
-    await api('reviewUserForm', formToReject.id, 'REJECTED', reason, '', null);
+    await api(
+      'reviewUserForm',
+      formToReject.id,
+      'REJECTED',
+      reason,
+      '',
+      null,
+      ...expectedFormReviewArgs(formToReject)
+    );
     $('form-rejection-dialog').close();
     $('leave-view-dialog').close();
     formToReject = null;
@@ -2158,7 +2162,8 @@ async function signAndApproveForm(event) {
       'APPROVED',
       '',
       hrSignaturePad.toDataURL(),
-      null
+      null,
+      ...expectedFormReviewArgs(formToApprove)
     );
     $('hr-signature-dialog').close();
     $('leave-view-dialog').close();

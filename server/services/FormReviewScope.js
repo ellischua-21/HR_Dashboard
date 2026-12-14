@@ -14,6 +14,10 @@ function buildReviewScope(reviewer, requestedScope = null) {
   const branches = [];
   const workflowPolicy =
     "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '')";
+  const submitterRole =
+    "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.submitterRole')), (SELECT role FROM user_roles WHERE email = f.user_email), '')";
+  const assignmentState =
+    "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.assignmentState')), '')";
   const hrQueueStageFilter = `(f.review_stage = 'HR' OR (f.template_key IN ('nexus-accountability', 'nexus-returns') AND f.review_stage = 'HEAD' AND ${workflowPolicy} = ''))`;
   const assignedSubmitterRoles =
     reviewer.role === 'OFFICER'
@@ -25,15 +29,6 @@ function buildReviewScope(reviewer, requestedScope = null) {
           : ['HR'];
 
   function addBranch(where, values, pendingStage) {
-    if (reviewer.role === 'ADMIN') {
-      where = `(${where}) AND f.user_email <> ? AND EXISTS (
-        SELECT 1 FROM user_roles reporting_account
-        WHERE reporting_account.email = f.user_email
-          AND (LOWER(TRIM(reporting_account.assigned_head_email)) = LOWER(?)
-            OR LOWER(TRIM(reporting_account.secondary_head_email)) = LOWER(?))
-      )`;
-      values = [...values, reviewer.email, reviewer.email, reviewer.email];
-    }
     branches.push({ where, values, pendingStage });
   }
 
@@ -43,17 +38,13 @@ function buildReviewScope(reviewer, requestedScope = null) {
       (reviewer.role === 'ADMIN' && hasReviewAccess))
   ) {
     const isHr = reviewer.role === 'HR';
-    const globalHrHead = isHr && reviewer.is_hr_head;
     const assigned =
       '(f.head_reviewer_email = ? OR f.secondary_head_reviewer_email = ?)';
-    const assignment = globalHrHead
-      ? `(${workflowPolicy} <> 'HR_HEAD_EXECUTIVE' OR ${assigned})`
-      : assigned;
     const submitterFilter = assignedSubmitterRoles
       .map((role) => `'${role}'`)
       .join(', ');
     addBranch(
-      `((f.template_key <> 'nexus-accountability' AND f.template_key <> 'nexus-returns') OR ${workflowPolicy} IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')) AND ${isHr ? 'f.user_email <> ? AND ' : ''}${assignment} AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.submitterRole')), (SELECT role FROM user_roles WHERE email = f.user_email)) IN (${submitterFilter})`,
+      `((f.template_key <> 'nexus-accountability' AND f.template_key <> 'nexus-returns') OR ${workflowPolicy} IN ('ADMIN_ASSIGNED', 'HR_ASSIGNED')) AND ${isHr ? 'f.user_email <> ? AND ' : ''}${assigned} AND ${submitterRole} IN (${submitterFilter}) AND (${submitterRole} <> 'HR' OR ${workflowPolicy} = 'HR_ASSIGNED') AND ${assignmentState} <> 'NEEDS_ASSIGNMENT'`,
       [...(isHr ? [reviewer.email] : []), reviewer.email, reviewer.email],
       'HEAD'
     );
@@ -65,7 +56,7 @@ function buildReviewScope(reviewer, requestedScope = null) {
   ) {
     const excludeOwn = reviewer.role === 'HR';
     addBranch(
-      `${hrQueueStageFilter}${excludeOwn ? ' AND f.user_email <> ?' : ''}`,
+      `${hrQueueStageFilter} AND (${submitterRole} <> 'HR' OR ${workflowPolicy} IN ('HR_ASSIGNED', 'HR_DIRECT')) AND ${assignmentState} <> 'NEEDS_ASSIGNMENT'${excludeOwn ? ' AND f.user_email <> ?' : ''}`,
       excludeOwn ? [reviewer.email] : [],
       'HR_OR_NEXUS'
     );

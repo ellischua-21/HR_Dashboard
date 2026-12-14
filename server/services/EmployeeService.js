@@ -343,9 +343,7 @@ async function saveEmployee(req, data = {}) {
       next.modified_by = user.email;
       // Convert unchanged legacy keys through the reviewed migration, not a profile save.
       const recordId =
-        next.emp_no && next.emp_no !== old.emp_no
-          ? next.emp_no
-          : old.record_id;
+        next.emp_no && next.emp_no !== old.emp_no ? next.emp_no : old.record_id;
       if (recordId !== old.record_id)
         await rekeyEmployee(connection, old.record_id, recordId);
       next.record_id = recordId;
@@ -355,10 +353,7 @@ async function saveEmployee(req, data = {}) {
         `UPDATE employees SET ${updateKeys.map((key) => `${quote(key)} = ?`).join(', ')} WHERE record_id = ?`,
         [...updateKeys.map((key) => dbValue(F.get(key), next[key])), recordId]
       );
-      if (
-        updateFields.has('personal_email') ||
-        updateFields.has('corp_email')
-      )
+      if (updateFields.has('personal_email') || updateFields.has('corp_email'))
         await updateLinkedAccountLogin(connection, next, old);
       if (old.status !== 'Regular' && next.status === 'Regular')
         await connection.execute(
@@ -513,7 +508,7 @@ async function saveEmployee(req, data = {}) {
   }
 }
 
-async function archiveEmployee(req, recordId) {
+async function archiveEmployee(req, recordId, handover = {}) {
   const user = await requireEmployeeAccess(req, 'emp.archive');
   if (
     typeof recordId !== 'string' ||
@@ -532,7 +527,12 @@ async function archiveEmployee(req, recordId) {
       connection,
       recordId,
       user.email,
-      'Record archived by ' + user.email
+      'Record archived by ' +
+        user.email +
+        (handover?.reason
+          ? '; handover: ' + String(handover.reason).trim().slice(0, 500)
+          : ''),
+      { handover: handover || {} }
     );
     await connection.commit();
     return { ok: true, archived: true };
@@ -604,6 +604,11 @@ async function restoreEmployee(req, recordId, activeStatus) {
           409
         );
     }
+    await require('./EmployeeResponsibilityService').captureAndClear(
+      connection,
+      employee,
+      user.email
+    );
     if (requiresActiveStatus) {
       await connection.execute(
         'UPDATE employees SET record_status = ?, status = ?, separation_date = NULL, regularized_on = ?, modified_at = CURRENT_TIMESTAMP, modified_by = ? WHERE record_id = ?',

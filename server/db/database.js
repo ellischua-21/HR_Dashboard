@@ -318,6 +318,7 @@ async function initializeDatabase() {
     form_data JSON NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     review_stage VARCHAR(10) NOT NULL DEFAULT 'HR',
+    review_revision INT UNSIGNED NOT NULL DEFAULT 1,
     head_reviewer_email VARCHAR(191) NULL,
     head_signature MEDIUMTEXT NULL,
     head_signed_by VARCHAR(191) NULL,
@@ -333,6 +334,14 @@ async function initializeDatabase() {
     KEY idx_user_form_status (status, submitted_at),
     KEY idx_user_form_head_queue (head_reviewer_email, review_stage, submitted_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+  const [formReviewRevisionColumn] = await pool.query(
+    "SHOW COLUMNS FROM user_forms LIKE 'review_revision'"
+  );
+  if (!formReviewRevisionColumn.length)
+    await pool.query(
+      'ALTER TABLE user_forms ADD COLUMN review_revision INT UNSIGNED NOT NULL DEFAULT 1 AFTER review_stage'
+    );
 
   await pool.query(`CREATE TABLE IF NOT EXISTS leave_accounts (
     employee_id VARCHAR(191) NOT NULL,
@@ -1148,6 +1157,9 @@ async function initializeDatabase() {
     pool
   );
   await require('./TaskSchema').initializeTaskSchema(pool);
+  await require('./EmployeeResponsibilitySchema').initializeEmployeeResponsibilitySchema(
+    pool
+  );
 
   const insertLookup =
     'INSERT IGNORE INTO lookup_values (list_name, `value`, active) VALUES (?, ?, 1)';

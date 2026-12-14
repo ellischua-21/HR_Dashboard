@@ -6,6 +6,9 @@ const { notifyAccount } = require('./Notifications');
 const { manilaDate } = require('../../../shared/DateUtils');
 const { hasSufficientExplanation } = require('../../../shared/FormValidation');
 const { canAssignDepartmentHead } = require('../../../shared/IncidentWorkflow');
+const {
+  acquireEmployeeIdentityLockForService
+} = require('../../utils/EmployeeIdentityLock');
 
 const same = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
 const sameDepartment = (a, b) =>
@@ -248,7 +251,9 @@ async function document(db, row, user, type, snapshot) {
 async function mutate(req, incidentId, fn) {
   const user = await actor(req),
     db = await pool.getConnection();
+  let unlock;
   try {
+    unlock = await acquireEmployeeIdentityLockForService(db);
     await db.beginTransaction();
     const row = await load(db, incidentId, true),
       rights = await access(db, user, row);
@@ -275,9 +280,10 @@ async function mutate(req, incidentId, fn) {
     await db.commit();
     return { ok: true, incidentId: Number(row.id), ...result };
   } catch (error) {
-    await db.rollback();
+    if (unlock) await db.rollback();
     throw error;
   } finally {
+    await unlock?.();
     db.release();
   }
 }

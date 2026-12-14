@@ -1,8 +1,159 @@
 # Planner and implementer handoff
 
-Updated December 11, 2026. This file preserves the user's workflow across chats.
+Updated December 14, 2026. This file preserves the user's workflow across chats.
 Follow AGENTS.md for project standards; inspect current code and Git status before
 relying on the dated implementation context below.
+
+## Latest handoff - December 14, 2026
+
+### Active plan - immediate HR Master List edits, December 14, 2026
+
+The user clarified that only new employee registration/account creation by HR
+needs ADMIN approval; editing an existing account through Master List must
+apply immediately. Read docs/HrMasterListImmediateEditImplementationPlan.md.
+Planning is complete; application implementation has not started for this change.
+Use actual locked account state so editing a pending first registration cannot
+bypass initial approval. Preserve existing ADMIN-target/role restrictions,
+identity, password, role-dependency validation, audit and disabled-account state.
+Update preview/success wording and consume only explicitly superseded legacy
+edit requests, not a bulk backlog. No application/test files or live data changed
+in this planning turn. The separate saved-HR-form rollback correction below
+remains pending; live Reports To edits alone do not repair submitted snapshots.
+P12 stays complete, 12/28; P13 stays paused.
+
+### Active correction - existing pending HR forms, December 14, 2026
+
+The scoped corrective brief is
+docs/HrPendingFormReviewerRollbackCorrectionPlan.md. Its implementation is now
+complete in the workspace; its live conversion and the reported live form remain
+unverified and pending. P12 remains complete, 12/28; P13 remains paused.
+
+The existing Employees → Archive correction list now finds unconverted ordinary
+HR requests, requests rolled back to the HR stage, and saved reviewer snapshots
+that differ from current eligible Reports To assignments. It previews saved and
+current reviewers and confirms primary/optional secondary reviewers through the
+existing correction flow. The locked transaction persists HR_ASSIGNED and HEAD
+for unsigned requests, increments the review revision, settles/synchronizes task
+phases with work-time credit, records the audit event, retires old reviewer
+ownership, and clears the new reviewers' read markers. Reports To saves count
+affected unsigned HR forms through this same inventory and offer to open it.
+
+Valid immediate signatures are preserved; a signed request rolled back to HEAD
+returns to HR without asking for a second signature. Legacy ADMIN name/time-only
+forwarding is recoverable only when the matching FORM_HEAD_SIGNED audit evidence
+exists; its provenance is retained while operational attribution is cleared.
+Unknown or conflicting signature evidence stays held. Completed forms and
+direct-HR property templates are excluded from repair. No leave, Offset or
+property approval is performed by correction.
+
+Verification: `npm.cmd run check`, targeted Prettier, and `git diff --check`
+passed. Transient in-memory checks passed for legacy/stale stage repair, actual
+reviewer scope, signature/status display, valid-signature preservation, audited
+ADMIN forwarding, unknown-evidence hold, completed-history exclusion, and the
+property exception. Seven relevant existing test files reported 195 passed and
+32 failed out of 227; the failures match the recorded superseded Head HR / Exec
+Approval expectations, BrowserWorkflow assertions, leave balance assertion and
+EmployeeEmailIntegrity mocks missing the responsibility schema/query shapes.
+No test file changed. No rendered check or live API/database verification ran.
+
+Remaining: additive schema preparation, target identification/read-only
+inspection, explicit per-form correction or reviewed bulk conversion, and
+verification of the actual form's signature block, reviewer list/count, detail
+actions and Inbox remain pending. No startup, setup/database initialization,
+live migration, deployment, commit or push was performed. Frontend asset version:
+`20261214-hr-review-correction-1`.
+
+### Earlier workspace implementation checkpoint - December 14, 2026
+
+The user completed Q1-Q14 and authorized implementation of
+docs/HrFormReviewAndResponsibilityHandoverImplementationPlan.md. Its
+implementation checkpoint is authoritative; it supersedes older
+ordinary-HR/Head HR routing requirements while preserving their history. The
+workspace implementation is complete. The additive schema, pending-form
+conversion, live handovers and deployment have not been run.
+
+HR and Head HR forms return to assigned HR/ADMIN immediate signing, then final
+HR approval, including existing pending requests. The same HR may perform both
+stages through separate actions. Preserve completed requests, valid immediate
+signatures and direct-HR property-template exceptions. Missing assigned
+reviewers require correction; Head HR fallback and the new/pending Executive
+Approval route are removed. Historical Executive Approval documents stay intact.
+
+HR and ADMIN may perform narrowly scoped responsibility handovers, including
+existing privileged and incident duties, without broader account/settings or
+case-reading powers. Transfers act immediately; unresolved duties may remain
+listed while archive/separation removes access. Repair already archived holders
+without restoring them. Personal requests, assets, signatures and incident
+responses stay with the employee and are flagged for resolution, not silently
+approved, cancelled, transferred or answered by a replacement. Preserve the
+last usable ADMIN safeguard. See the plan for conversion, durable queue,
+concurrency, verification and deployment boundaries.
+
+Verification: `npm.cmd run check`, targeted Prettier and `git diff --check`
+passed. The 12 relevant existing test files reported 245/277 passing and 32
+failures: baseline BrowserWorkflow/OTHER failures, tests asserting superseded
+Head HR/Executive Approval behavior, and archive/restore mocks without the new
+queue SQL. Test files were preserved. Database behavior, conversion, rendered
+UI, accessibility and deployment remain unverified. No Browser Use, database
+initialization, live mutation, startup, deployment, commit or push was performed.
+See the plan's implementation checkpoint for the exact breakdown and remaining
+deployment work. The two existing employee archive restore confirmation/status
+tests also passed as a focused run (2/2).
+
+### Preserved UI/UX checkpoint
+
+The user works with a planner/prompt writer and manually switches to Luna for
+implementation. Planning requests produce inspected, concrete instructions;
+they do not authorize application implementation. The latest saved active plan
+records **P01-P12 complete, 12 of 28**. P12 Employee Archive is the last completed
+page. **P13 Reports / Executive Summary (ADMIN)** is next only after explicit
+resume. This handoff request does not resume implementation. Complete only that
+page when resumed, save the checkpoint and stop before P14.
+
+Read AGENTS.md, relevant README sections, the current
+docs/UiUxPageByPageImplementationPlan.md, and docs/SharedControls.md. Read
+docs/HrisUiUxRulesForLuna.md completely (11 categories, 180 entries), retrieving
+truncated output. Consult only relevant parts of
+docs/UiUxPageByPageImplementationHistory.md; do not reload the whole archive.
+The active plan and latest user directions supersede old checkpoint wording.
+
+Preserve the existing layout, warm palette, navigation, feature organization and
+working behavior. Modernize spacing, hierarchy, proportions and familiar
+interactions; prioritize Jakob's law throughout. Inspect each page fully,
+including role variants, tabs, forms, popups and generated controls, before
+choosing changes. Repeated button/label fixes and rule-compliance claims do not
+substitute for the page's own diagnosis and observable outcomes. Reuse existing
+controls/helpers; no frameworks, dependencies or broad rewrites.
+
+Keep the user-approved Master List filter pattern across headers: no visible
+above-field labels; descriptive defaults/search placeholders and explicit
+accessible names. Ordinary data-entry forms keep labels. Controls use contextual,
+responsive sizing, not universal equal dimensions. Attendance Apply/Refresh stay
+an adjacent equal-sized pair; its header stays in one control row when space
+permits and wraps only when necessary on narrow screens. Keep readable date
+text, compact square pickers, and table-contained horizontal scrolling. Preserve
+Miscellaneous (Other) accounting: stored Others maps to OTHER, manually funded
+yearly eligibility/balance, paid deductions and no unpaid deductions/history replay.
+
+No Browser Use or substitute browser automation. Do not create, append to or
+modify test files unless explicitly requested; preserve existing tests and any
+existing test edits. Relevant existing tests, npm.cmd run check, targeted
+formatting and git diff --check may run. Do not invent substitute permanent test
+scripts. Report what was actually checked; rendered fit/touch/accessibility
+output remain user-owned/unverified. No startup, migrations, live mutation,
+deployment, commit or push as a verification step. Preserve the current worktree.
+
+P12's recorded checks: two existing restore cases, structural check, targeted
+formatting and diff check passed; no test files changed. Those restore checks
+do not verify new list-state presentation or prove P13 behavior. Earlier broad
+BrowserWorkflow runs had four failures without a pre-change baseline; retain
+that uncertainty rather than calling them proven pre-existing failures.
+
+For the UI/UX sequence only: wait for the user's explicit UI/UX resume, then
+inspect and implement only P13 from that active plan. Save actual outcomes/limits
+in history, update its checkpoint and stop before P14. The separately authorized
+feature plan above does not resume P13. The dated details below are reference
+history; their earlier P11/P12 pending instructions are superseded here.
 
 ## Shortcut and model setup
 
@@ -76,10 +227,13 @@ supersedes older requirements to add/extend tests in AGENTS.md, skills or plans.
 ## Current project checkpoint
 
 The site is being used/deployed. Netlify setup was cancelled; the existing
-Apache, Node/Express, and MySQL architecture remains. No separate feature
-implementation is pending; the active UI/UX checkpoint is below.
+Apache, Node/Express, and MySQL architecture remains. The separately planned
+HR review/handover feature is described in the latest handoff above; the
+preserved UI/UX checkpoint is below.
 
-Recent completed work, as recorded in Git through December 1, 2026:
+Recent completed work, as recorded in Git through December 1, 2026. The HR
+workflow bullets are preserved history and are superseded by the December 14
+implementation checkpoint above:
 
 - Roles renamed throughout from STAFF to USER and SUPERVISOR to OFFICER.
 - The 2026 SL/VL closure runs once per database during API startup, preserving

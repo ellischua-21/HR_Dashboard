@@ -1,6 +1,9 @@
 const A = require('./WorkflowAccess');
 const { requirePerm } = require('../../middleware/Auth');
 const { logAudit } = require('../AuditService');
+const {
+  acquireEmployeeIdentityLockForService
+} = require('../../utils/EmployeeIdentityLock');
 async function get(req) {
   const user = await requirePerm(req, 'admin.manage');
   A.assert(user.role === 'ADMIN');
@@ -56,8 +59,12 @@ async function save(req, input = {}, executor = null) {
     'Enter valid department assignments.'
   );
   const db = executor || (await A.pool.getConnection());
+  let unlock;
   try {
-    if (!executor) await db.beginTransaction();
+    if (!executor) {
+      unlock = await acquireEmployeeIdentityLockForService(db);
+      await db.beginTransaction();
+    }
     await db.execute(
       'SELECT id FROM incident_workflow_settings WHERE id = 1 FOR UPDATE'
     );
@@ -131,9 +138,10 @@ async function save(req, input = {}, executor = null) {
     if (!executor) await db.commit();
     return { ok: true };
   } catch (error) {
-    if (!executor) await db.rollback();
+    if (!executor && unlock) await db.rollback();
     throw error;
   } finally {
+    await unlock?.();
     if (!executor) db.release();
   }
 }

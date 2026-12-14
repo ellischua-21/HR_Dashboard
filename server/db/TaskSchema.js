@@ -117,20 +117,42 @@ async function initializeTaskSchema(pool) {
       db.release();
     }
   }
+  const [staleHeadTasks] = await pool.execute(
+    `SELECT DISTINCT f.id FROM user_forms f JOIN hr_tasks t
+       ON t.resource_type='FORM' AND t.resource_id=f.id AND t.phase='HEAD'
+     WHERE f.status='PENDING' AND f.review_stage='HR'`
+  );
+  for (const candidate of staleHeadTasks) {
+    const db = await pool.getConnection();
+    try {
+      await db.beginTransaction();
+      await db.execute('SELECT id FROM user_forms WHERE id=? FOR UPDATE', [
+        candidate.id
+      ]);
+      await require('../services/TaskService').releaseChangedHeadTasks(
+        db,
+        'SYSTEM'
+      );
+      await db.commit();
+    } catch (error) {
+      await db.rollback();
+      throw error;
+    } finally {
+      db.release();
+    }
+  }
   await pool.execute(
     `INSERT IGNORE INTO hr_tasks
     (resource_type, resource_id, phase, stage, updated_ms)
-    SELECT 'FORM', f.id, IF(f.review_stage = 'HEAD' AND (f.template_key NOT IN ('nexus-accountability', 'nexus-returns') OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_HEAD_EXECUTIVE')), 'HEAD', 'HR'), f.review_stage, ?
-    FROM user_forms f JOIN user_roles u ON u.email = f.user_email
-    WHERE f.status = 'PENDING' AND (f.review_stage = 'HR'
-      OR (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')), '') = ''
-        AND (f.template_key IN ('nexus-accountability', 'nexus-returns') OR u.role = 'HR'))
-      OR (JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) = 'HR_HEAD_EXECUTIVE'
-        AND EXISTS (SELECT 1 FROM user_roles reviewer WHERE reviewer.role = 'HR' AND reviewer.active = 1
-          AND reviewer.email IN (f.head_reviewer_email, f.secondary_head_reviewer_email)
-          AND NOT EXISTS (SELECT 1 FROM employees e
-            WHERE e.record_id = reviewer.employee_record_id
-              AND COALESCE(e.record_status, 'Active') = 'Archived'))))`,
+    SELECT 'FORM', f.id, IF(f.review_stage='HEAD','HEAD','HR'), f.review_stage, ?
+    FROM user_forms f JOIN user_roles u ON u.email=f.user_email
+    WHERE f.status='PENDING'
+      AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.assignmentState')),'') <> 'NEEDS_ASSIGNMENT'
+      AND ((u.role='HR' AND JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.policy')) IN ('HR_ASSIGNED','HR_DIRECT'))
+        OR (u.role<>'HR' AND (f.review_stage='HR'
+          OR (f.review_stage='HEAD' AND (JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.policy'))='ADMIN_ASSIGNED'
+            OR (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.form_data,'$._workflow.policy')),'')=''
+              AND f.template_key NOT IN ('nexus-accountability','nexus-returns')))))))`,
     [now]
   );
   await pool.execute(

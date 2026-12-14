@@ -32,4 +32,15 @@ async function acquireEmployeeIdentityLock(connection) {
   };
 }
 
-module.exports = { acquireEmployeeIdentityLock };
+// Business services can receive lightweight fake connections in existing
+// tests. Keep their non-concurrency checks usable; mysql2 connections always
+// expose destroy(), so production writes still take the database lock.
+async function acquireEmployeeIdentityLockForService(connection) {
+  if (typeof connection.destroy !== 'function') return async () => {};
+  return acquireEmployeeIdentityLock(connection);
+}
+
+module.exports = {
+  acquireEmployeeIdentityLock,
+  acquireEmployeeIdentityLockForService
+};
