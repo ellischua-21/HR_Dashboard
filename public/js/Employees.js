@@ -1017,6 +1017,10 @@ function registrationAccountIdentityEmail() {
     .toLowerCase();
 }
 
+function hasSavedAccountAccess(accountAccess = CUR?.accountAccess) {
+  return Boolean(accountAccess?.hasAccount ?? accountAccess?.existingRole);
+}
+
 function registrationAccountRequest() {
   const hasLoginEmail = Boolean(
     $('ff_corp_email')?.value.trim() || $('ff_personal_email')?.value.trim()
@@ -1093,6 +1097,20 @@ VIEWS.register = guard(async () => {
   if (rec) rec = await api('getEmployee', rec.record_id);
   PENDING = null;
   CUR = rec;
+  const accountAccessNote = $('r_account_access_note');
+  const hasSavedAccount = hasSavedAccountAccess(rec?.accountAccess);
+  if (rec?.accountAccess?.pendingRegistration) {
+    accountAccessNote.textContent =
+      'This first account request is pending ADMIN approval. HR changes here remain pending until an ADMIN approves it.';
+    accountAccessNote.hidden = false;
+  } else if (rec?.accountAccess?.pending && hasSavedAccount) {
+    accountAccessNote.textContent =
+      'A previous account update is pending. Saving changed account access applies the current choices immediately and replaces that request; a profile-only save leaves it pending.';
+    accountAccessNote.hidden = false;
+  } else {
+    accountAccessNote.textContent = '';
+    accountAccessNote.hidden = true;
+  }
   HEAD_OPTIONS = await api('listAssignableHeads');
   $('r_mode').textContent = rec
     ? 'Editing ' +
@@ -1471,6 +1489,7 @@ $('r_preview').onclick = () => {
   const separationIsDue = separationDue(d.status, d.separation_date);
   const previewAccount =
     d.accountAccess || (!separationIsDue && CUR?.accountAccess);
+  const hasSavedAccount = hasSavedAccountAccess();
   if ((!CUR?.record_id || String(CUR.emp_no || '').trim()) && !d.emp_no)
     miss.push('EmployeeID');
   if (SEPARATION_LABELS[d.status] && !d.separation_date)
@@ -1581,15 +1600,29 @@ $('r_preview').onclick = () => {
       )
     );
     if (d.accountAccess) {
-      dl.appendChild(el('dt', 'Account approval'));
+      dl.appendChild(
+        el(
+          'dt',
+          hasSavedAccount ? 'Account access update' : 'First account access'
+        )
+      );
       dl.appendChild(
         el(
           'dd',
-          session.role === 'ADMIN'
+          hasSavedAccount || session.role === 'ADMIN'
             ? 'Applied immediately on save'
             : 'Pending ADMIN approval'
         )
       );
+      if (hasSavedAccount && CUR?.accountAccess?.pending) {
+        dl.appendChild(el('dt', 'Previous account request'));
+        dl.appendChild(
+          el(
+            'dd',
+            'This save replaces the pending update with the account access choices shown above.'
+          )
+        );
+      }
     }
   }
   $('pv_body').innerHTML = '';
@@ -1615,9 +1648,11 @@ $('pv_save').onclick = guard(async () => {
     r.archived
       ? 'Employee saved in the Archive; site access is blocked.'
       : r.accountAccessApplied
-        ? 'Saved. Account access applied immediately.'
+        ? 'Saved. Account changes applied immediately.'
         : r.accountRequestSubmitted
-          ? 'Saved. Account request sent for ADMIN approval.'
+          ? CUR?.accountAccess?.pendingRegistration
+            ? 'Saved. First account request updated; ADMIN approval is still required.'
+            : 'Saved. First account request sent for ADMIN approval.'
           : 'Saved successfully.'
   );
   if (CUR?.record_id) go(NAV.find((n) => n[0] === 'employees'));

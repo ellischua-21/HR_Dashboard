@@ -129,10 +129,10 @@ async function createEmployeeAccountRequest(
       [employee.record_id]
     );
     [[pending]] = await connection.execute(
-      'SELECT email, assigned_role AS role, password_hash FROM account_requests WHERE employee_record_id = ? FOR UPDATE',
+      'SELECT id, email, assigned_role AS role, password_hash FROM account_requests WHERE employee_record_id = ? FOR UPDATE',
       [employee.record_id]
     );
-    previous = pending || account;
+    previous = account || pending;
     principalEmail = account?.email || pending?.email || email;
     if (account?.role === 'ADMIN' && user.role !== 'ADMIN')
       throw httpError(
@@ -210,6 +210,27 @@ async function createEmployeeAccountRequest(
       409
     );
   }
+  if (account) {
+    await applyExistingAccountEdit(
+      user,
+      {
+        id: pending?.id || null,
+        full_name: name,
+        email: account.email,
+        employee_record_id: employee.record_id,
+        assigned_role: role,
+        assigned_head_email: assignedHeadEmail,
+        secondary_head_email: secondaryHeadEmail,
+        password_hash: password ? hashPassword(password) : account.password_hash
+      },
+      connection,
+      {
+        passwordChanged: Boolean(password),
+        supersededPending: Boolean(pending)
+      }
+    );
+    return { accountRequestSubmitted: false, accountAccessApplied: true };
+  }
   if (pending) {
     await connection.execute(
       `UPDATE account_requests SET full_name = ?, assigned_role = ?,
@@ -275,13 +296,15 @@ async function getEmployeeAccountAccess(employee) {
       [employee.record_id]
     )
   ]);
-  const selected = requests[0] || accounts[0];
+  const selected = accounts[0] || requests[0];
   return selected
     ? {
         ...selected,
         email: selected.email,
         existingRole: accounts[0]?.role || null,
-        pending: Boolean(requests.length)
+        hasAccount: Boolean(accounts.length),
+        pending: Boolean(requests.length),
+        pendingRegistration: Boolean(requests.length && !accounts.length)
       }
     : null;
 }
@@ -590,7 +613,27 @@ async function applyAccountRequest(admin, requestId, connection) {
     throw httpError('This account request no longer exists.', 404);
   }
 
-  const accountRequest = requests[0];
+  return persistAccountAccess(admin, requests[0], connection);
+}
+
+async function applyExistingAccountEdit(
+  actor,
+  accountRequest,
+  connection,
+  edit
+) {
+  return persistAccountAccess(actor, accountRequest, connection, {
+    existingAccountEdit: true,
+    ...edit
+  });
+}
+
+async function persistAccountAccess(
+  actor,
+  accountRequest,
+  connection,
+  edit = {}
+) {
   const employee = await getAccountEmployee(
     accountRequest.email,
     connection,
@@ -627,6 +670,11 @@ async function applyAccountRequest(admin, requestId, connection) {
     (account) =>
       account.employee_record_id === accountRequest.employee_record_id
   );
+  if (edit.existingAccountEdit && !existingAccount)
+    throw httpError(
+      'This employee no longer has an existing account; submit the first account request for ADMIN approval.',
+      409
+    );
   const principalEmail = existingAccount?.email || accountRequest.email;
   const loginEmail =
     existingAccount?.login_email || preferredLoginEmail(employee);
@@ -659,8 +707,8 @@ async function applyAccountRequest(admin, requestId, connection) {
     const email = principalEmail;
     const [reportingAssignments] = await connection.execute(
       `SELECT email, role FROM user_roles WHERE assigned_head_email = ? OR secondary_head_email = ?
-       UNION SELECT email, assigned_role AS role FROM account_requests WHERE email <> ? AND (assigned_head_email = ? OR secondary_head_email = ?)`,
-      Array(5).fill(email)
+       UNION SELECT email, assigned_role AS role FROM account_requests WHERE employee_record_id <> ? AND (assigned_head_email = ? OR secondary_head_email = ?)`,
+      [email, email, employee.record_id, email, email]
     );
     if (
       reportingAssignments.some(
@@ -739,7 +787,8 @@ async function applyAccountRequest(admin, requestId, connection) {
      ON DUPLICATE KEY UPDATE full_name = VALUES(full_name),
        extra_perms = IF(role = VALUES(role), extra_perms, ''), role = VALUES(role),
        login_email = VALUES(login_email), employee_record_id = VALUES(employee_record_id),
-       assigned_head_email = VALUES(assigned_head_email), secondary_head_email = VALUES(secondary_head_email), password_hash = VALUES(password_hash)`,
+       assigned_head_email = VALUES(assigned_head_email), secondary_head_email = VALUES(secondary_head_email),
+       password_hash = VALUES(password_hash)`,
     [
       principalEmail,
       loginEmail,
@@ -773,7 +822,7 @@ async function applyAccountRequest(admin, requestId, connection) {
         'UPDATE hr_task_revision SET revision = revision + 1 WHERE id = 1'
       );
       await logAudit(
-        admin.email,
+        actor.email,
         'INCIDENT_REVIEWER_ASSIGNMENTS_CLEARED',
         '',
         `${accountRequest.email}: ${removed.length} incompatible assignment(s) cleared after role change to ${role}`,
@@ -781,16 +830,30 @@ async function applyAccountRequest(admin, requestId, connection) {
       );
     }
   }
-  await connection.execute('DELETE FROM account_requests WHERE id = ?', [
-    accountRequest.id
-  ]);
-  await logAudit(
-    admin.email,
-    'ACCOUNT_APPROVED',
-    '',
-    `${accountRequest.email} approved as ${role}`,
-    connection
-  );
+  if (edit.existingAccountEdit) {
+    await connection.execute(
+      'DELETE FROM account_requests WHERE employee_record_id = ?',
+      [accountRequest.employee_record_id]
+    );
+    await logAudit(
+      actor.email,
+      'ACCOUNT_UPDATED',
+      '',
+      `${accountRequest.email} saved as ${role}; Reports To ${[accountRequest.assigned_head_email, accountRequest.secondary_head_email].filter(Boolean).join(', ') || 'none'}; password ${edit.passwordChanged ? 'updated' : 'retained'}${edit.supersededPending ? '; superseded the same employee’s pending update' : ''}`,
+      connection
+    );
+  } else {
+    await connection.execute('DELETE FROM account_requests WHERE id = ?', [
+      accountRequest.id
+    ]);
+    await logAudit(
+      actor.email,
+      'ACCOUNT_APPROVED',
+      '',
+      `${accountRequest.email} approved as ${role}`,
+      connection
+    );
+  }
   return { ok: true, email: accountRequest.email, role };
 }
 

@@ -352,7 +352,7 @@ return receives final approval.
 4. **Account access request** stays visible and can be filled in any order. Choose USER,
    OFFICER, HEAD, or HR, then enter and confirm the initial password.
 5. Select **Next**, check the preview, and select **Save**.
-6. If HR saved the account, ask ADMIN to approve it in **Manage Accounts → Account Requests**. Accounts saved by ADMIN are ready immediately; assigned reviewers must already be active.
+6. HR's first account request needs ADMIN approval in **Manage Accounts → Account Requests**. Accounts saved by ADMIN are ready immediately; assigned reviewers must already be active.
 
 For a Resigned, Terminated, or Retired employee, choose the matching separation
 date before saving. A future date allows normal account creation; a date due
@@ -794,20 +794,24 @@ assigned a Head immediately; older case assignments remain unchanged.
 ### Edit account access from an employee record
 
 Open an employee record and select Edit. The Account Access Request card loads
-the current or pending role and assigned reviewers. Choose the changes and save;
-HR changes need ADMIN approval in Account Requests; ADMIN changes take effect immediately. A blank Password
-keeps the current or pending password. Enter and confirm a new password only to
-replace it. Editing employee details alone does not create an account request.
+the saved account role and reviewers, and identifies any older pending update.
+Changes to an existing account's role, password, and reviewers apply immediately
+for HR and ADMIN. A blank Password keeps the saved password. Enter and confirm a
+new password only to replace it. A confirmed account edit replaces only that
+employee's older pending update; saving profile details alone leaves it pending.
+An imported employee can request a first account from this card. HR's first
+account request remains pending for ADMIN approval, including after edits to the
+pending request. No password hash is shown in Employee edit screens.
 Changing Assigned Role keeps the current Reports To and Secondary Head names
 and linked accounts. If a selected reviewer is not eligible for the new role,
 choose an eligible replacement before saving; selections are not silently cleared.
-An imported employee with Primary Email can also request their first account
-from this card; that request needs a password.
+An imported employee with Primary Email can request their first account from
+this card; that request needs a password and, for HR, ADMIN approval.
 
 Only ADMIN can choose ADMIN in Assigned Role during registration or editing;
 HR cannot grant ADMIN access. ADMIN account saves take effect immediately.
-Only ADMIN can request changes to an ADMIN account. Approval cannot remove the
-last active ADMIN. Pending forms, reporting assignments, Management duties, and
+Only ADMIN can edit an ADMIN account. The last active ADMIN cannot be changed to
+another role. Pending forms, reporting assignments, Management duties, and
 open incident reviews that the new role cannot perform must be resolved first.
 Compatible Reports To assignments remain: a HEAD can become OFFICER while USER
 and OFFICER accounts (including pending requests) continue reporting to them.
@@ -831,7 +835,7 @@ ADMIN head if needed. Set or clear these assignments in Registration,
 employee editing, or **Manage Accounts → ADMINS**. Only other ADMIN accounts
 are eligible; self-assignment is blocked. Select a primary head before adding
 a second, or clear both to leave the ADMIN unassigned.
-Pending ADMIN reviewers must be approved before employee accounts assigned to them.
+Pending ADMIN reviewers must be approved before first accounts can be assigned to them. Reviewer edits apply to new submissions; submitted forms keep their captured reviewers until handled through the separate pending-form correction flow.
 An assigned ADMIN uses **Forms → Review Requests** to sign/forward or reject that first stage;
 no HR task ownership or HR performance time is recorded for this first-stage action.
 Other ADMIN accounts cannot act on that stage; HR final review is unchanged.

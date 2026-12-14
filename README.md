@@ -126,7 +126,7 @@ and isolated QA scenarios.
 
 ## Account registration and management
 
-There is no public account-request option on the sign-in screen. HR and ADMIN create account requests through **Registration** using Corporate Email when present, otherwise Primary Email, plus the role and initial password. USER requires an assigned OFFICER, HEAD, or ADMIN, OFFICER may report to another OFFICER, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts created by ADMIN are available immediately; HR-created accounts need ADMIN approval. Registration without either login email saves the employee record without account access. Secondary Email is contact information only. Imports can also save employees without login email.
+There is no public account-request option on the sign-in screen. HR and ADMIN request first account access through **Registration** using Corporate Email when present, otherwise Primary Email, plus the role and initial password. USER requires an assigned OFFICER, HEAD, or ADMIN, OFFICER may report to another OFFICER, HEAD, or ADMIN, and HEAD requires another HEAD or ADMIN. Accounts requested by HR need ADMIN approval; accounts requested by ADMIN are available immediately. HR and ADMIN edits to an existing Master List account apply immediately after validation. Editing a pending first account request as HR keeps it pending for ADMIN approval. Registration without either login email saves the employee record without account access. Secondary Email is contact information only. Imports can also save employees without login email.
 
 All users can change their own password by entering the current password and a new password (12–128 characters) in **Change Password**. ADMIN manages registration requests and accounts in **Manage Accounts**.
 
@@ -441,12 +441,15 @@ other fields are preserved.
 
 ### Account edits and Salary Structure
 
-Employee editing loads safe role/reviewer metadata from existing or pending
-accounts. HR account changes queue an ADMIN-approved request; ADMIN account
-changes apply immediately in the employee transaction. Blank passwords preserve
-the existing hash. Both paths share the same approval validation and audit logic.
-Ordinary profile edits do not queue account changes. Imported profiles can request
-their first account here as well. No password hash is returned to the browser.
+Employee editing loads safe role/reviewer metadata from the saved account first,
+while identifying any queued update separately. HR and ADMIN changes to an
+existing account's role, password, or reviewers apply immediately in the same
+employee transaction. A blank password preserves the saved hash, and a disabled
+account stays disabled. A confirmed account edit replaces only that employee's
+older queued update; a profile-only save does not apply it. HR first-account
+requests remain pending for ADMIN approval, including when the employee profile
+or pending request is edited. The same account validation and audit safeguards
+apply, and no password hash is returned to the browser.
 
 Approval preserves existing activation state and preserves extra permissions for
 same-role changes. Role changes clear extra permissions and reject removal of the
@@ -472,13 +475,18 @@ these assigned forms, without duplicating inbox entries after forwarding.
 ### Account approval notifications
 
 ADMIN sees a number beside Account Requests and the shared yellow notification
-indicator on the collapsed Manage Accounts group while requests are pending.
+indicator on the collapsed Manage Accounts group while first-account requests
+are pending. Immediate edits to existing accounts do not create a new request.
 The count refreshes on sign-in, every 60 seconds while visible, on returning to
 the tab, and after request decisions or employee account saves. The count-only
-endpoint requires admin.manage. ADMIN saves create/update accounts immediately
-in the employee transaction and leave no pending request; HR saves still queue
-approval. Assigned reviewer accounts must already be active for immediate saves.
-Any account-validation or audit failure rolls back the employee and account save.
+endpoint requires admin.manage. ADMIN first-account saves apply immediately in
+the employee transaction; HR first-account saves remain pending. HR and ADMIN
+edits to existing accounts also apply immediately and leave no newly pending
+update. Assigned reviewer accounts must already be active for immediate saves.
+Any account-validation or audit failure rolls back the employee and account
+save. Reports To edits affect new submissions; submitted forms retain their
+reviewer snapshots until handled through the separate pending-form correction
+flow.
 
 Reports To uses the shared FormStatus reviewer-role rule across registration,
 editing, account approval, and new form submission: USER selects OFFICER, HEAD, or ADMIN; OFFICER selects another OFFICER, HEAD,

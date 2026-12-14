@@ -6,20 +6,34 @@ relying on the dated implementation context below.
 
 ## Latest handoff - December 14, 2026
 
-### Active plan - immediate HR Master List edits, December 14, 2026
+### Latest implementation - immediate HR Master List edits, December 14, 2026
 
-The user clarified that only new employee registration/account creation by HR
-needs ADMIN approval; editing an existing account through Master List must
-apply immediately. Read docs/HrMasterListImmediateEditImplementationPlan.md.
-Planning is complete; application implementation has not started for this change.
-Use actual locked account state so editing a pending first registration cannot
-bypass initial approval. Preserve existing ADMIN-target/role restrictions,
-identity, password, role-dependency validation, audit and disabled-account state.
-Update preview/success wording and consume only explicitly superseded legacy
-edit requests, not a bulk backlog. No application/test files or live data changed
-in this planning turn. The separate saved-HR-form rollback correction below
-remains pending; live Reports To edits alone do not repair submitted snapshots.
-P12 stays complete, 12/28; P13 stays paused.
+Implemented `docs/HrMasterListImmediateEditImplementationPlan.md`. An existing
+linked account is identified from the locked `user_roles` row. HR and ADMIN
+Master List edits to its role, password or reviewers now apply in the employee
+transaction through the shared validated account writer. The real actor is
+audited; saved disabled state and same-role extra permissions are preserved.
+Only that employee's queued update is consumed by an explicit account edit.
+Profile-only saves leave queued updates untouched. HR edits to a first-account
+request still require ADMIN approval; editing its profile does not activate it.
+
+The editor loads live account values before any queued update, identifies pending
+first registrations and existing-account updates, previews the correct timing,
+and reports the result accurately. README and User Guide were updated. Frontend
+asset version: `20261214-hr-master-list-immediate-edit-1`. Submitted forms keep
+their reviewer snapshots; the separate pending-HR-form correction remains its
+own implementation with live conversion/form verification still pending.
+
+Verification: `npm.cmd run check` passed (139 JavaScript files, browser assets,
+module paths and HTML IDs); targeted Prettier and `git diff --check` passed. The
+three planned existing test files produced the same pre-change baseline and final
+result: 134 passed, 11 failed of 145. The unchanged failures are assigned HR
+approval, two registration layout/header assertions, two Admin View assertions,
+the Overtime spinner, NTE rendering, and four archive/responsibility assertions.
+Tests were not modified. No rendered browser check or live SQL/database behavior
+was verified; no startup, migration, database initialization, deployment,
+commit or push was performed. Existing uncommitted work was preserved. P12 stays
+complete (12/28); P13 stays paused.
 
 ### Active correction - existing pending HR forms, December 14, 2026
 
