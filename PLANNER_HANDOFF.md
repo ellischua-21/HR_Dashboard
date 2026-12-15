@@ -6,6 +6,54 @@ relying on the dated implementation context below.
 
 ## Current handoff - December 15, 2026
 
+### Completed P19 - Incident Management / Track
+
+P19 makes each current-workflow action disclosure identify its purpose beside
+Open/Close. The Track case selector has 12px separation from Refresh. Pool
+reviewers see a 52px **Take Review** button after Related Incident Reports and
+before Reporter Details. Current and legacy case views show Case Timeline
+without the duplicate Internal Activity History; stored activity/audit records
+are untouched. Request recipients flow in responsive columns with each
+checkbox beside its name; evidence and HR review options use responsive grids.
+NTE and employee acknowledgment forms place Clear at the far right of the same
+action row as Issue/Save or Submit/Save, reusing the existing
+`.form-signature-actions > .signature-pad-clear` layout.
+
+Case-specific server access, section masking, protected evidence endpoints,
+role-specific actions, signatures, attachments, printable documents, and legacy
+read-only behavior remain unchanged. `public/index.html` uses the shared
+`20261215-p19-track-2` asset version for styles and the fragment loader.
+
+Verification passed: `npm.cmd run check` (140 files/assets/paths/IDs), syntax
+checks for both changed incident controllers, targeted Prettier, and
+`git diff --check`. No incident workflow/browser tests are present in the
+current `tests/` directory; no tests were edited or run. No Browser Use, live
+API, database or migration operation was used. Rendered layout, focus,
+screen-reader output and live role-specific workflows remain unverified. P20
+Incident Management / Review remains paused; stop before P20 until explicit
+resume.
+
+### Completed P18 - Incident Management / File
+
+P18 replaced ten initially empty party-search inputs per report with optional,
+on-demand Add Person Involved and Add Witness rows, each visibly and accessibly
+labeled and capped at five. Entries can be removed; numbering and keyboard
+focus are updated. Filing data, employee selection, evidence, confirmation,
+Track navigation, and server-side limits and authorization remain unchanged.
+Ordinary HR and USER still have no File entry; OFFICER, HEAD, assigned ADMIN,
+and designated Head HR retain eligibility. Initial IR signatures remain absent
+under the approved current workflow. `docs/UserGuide.md` now describes the
+filing controls. `public/index.html` uses `20261215-p18-file-1` for styles and
+the fragment loader.
+
+Verification passed: `npm.cmd run check` (140 files/assets/paths/IDs),
+`node --check public/js/incident-management/Workflow.js`, targeted Prettier, and
+`git diff --check`. No incident workflow/browser tests are present in the
+current `tests/` directory, and no tests were edited or run. No Browser Use,
+live API, database or migration operation was used. Rendered layout, browser
+focus, screen-reader output, and live employee search remain unverified. At
+this checkpoint P19 was paused; the user later resumed and completed it above.
+
 ### Completed P17 - Update Changelog
 
 P17 changed the textarea label to **Changelog message** and gives each existing
@@ -16,8 +64,8 @@ remain unchanged. `public/index.html` now uses the shared
 Existing changelog service tests passed (17/17), focused publish UI checks
 passed (2/2), as did the structural, formatting, source and diff checks. No
 tests, authorization rules, server behavior, database or stored history changed.
-Rendered appearance and assistive-technology output remain unverified. P18 is
-paused until the user's next explicit resume.
+Rendered appearance and assistive-technology output remain unverified. At this
+checkpoint P18 was paused; the user later resumed and completed it above.
 
 ### Completed P16 correction - rejected announcement heading and audience notes
 

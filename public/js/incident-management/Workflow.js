@@ -95,19 +95,22 @@
     canvas.height = 120;
     canvas.setAttribute('aria-label', title);
     label.dataset.requiredLabel = '';
-    const clear = node('button', 'Clear', 'ghost');
+    const clear = node('button', 'Clear', 'ghost signature-pad-clear');
     clear.type = 'button';
-    box.append(label, canvas, clear);
+    box.append(label, canvas);
     parent.appendChild(box);
     let pad;
     requestAnimationFrame(() => {
       pad = window.createSignaturePad(canvas, clear);
       fillSavedSignature(pad, canvas);
     });
-    return () => {
-      const data = pad?.toDataURL();
-      if (!data) throw new Error('Add your signature before continuing.');
-      return data;
+    return {
+      clear,
+      value: () => {
+        const data = pad?.toDataURL();
+        if (!data) throw new Error('Add your signature before continuing.');
+        return data;
+      }
     };
   }
   function signed(parent, title, image, name, timestamp) {
@@ -127,9 +130,10 @@
       body = node('div', undefined, 'workflow-action-body');
     body.id = `incident-workflow-section-${++fieldId}`;
     body.hidden = true;
+    const toggleLabel = () => `${body.hidden ? 'Open' : 'Close'} ${title}`;
     const toggle = button(
       wrap,
-      'Open',
+      toggleLabel(),
       () => {
         body.hidden = !body.hidden;
         if (!body.hidden && !body.childElementCount) build(body);
@@ -143,11 +147,8 @@
     toggle.onclick = async () => {
       await original();
       toggle.setAttribute('aria-expanded', String(!body.hidden));
-      toggle.textContent = body.hidden ? 'Open' : 'Close';
-      toggle.setAttribute(
-        'aria-label',
-        `${body.hidden ? 'Open' : 'Close'} ${title}`
-      );
+      toggle.textContent = toggleLabel();
+      toggle.setAttribute('aria-label', toggleLabel());
     };
     wrap.appendChild(body);
     parent.appendChild(wrap);
@@ -336,17 +337,62 @@
           field('concernedSupervisor').value = value?.supervisorName || '';
         }
       );
-      function addEmployeeSelectors(target, title) {
+      function addEmployeeSelectors(target, title, addLabel) {
         const slots = [];
-        for (let index = 0; index < 5; index++) {
-          let selected = null;
-          const { control } = search(
-            target,
-            `${title} ${index + 1}`,
-            (value) => (selected = value)
-          );
-          slots.push({ control, selected: () => selected });
+        const actions = node('div', undefined, 'actions');
+        const addButton = button(actions, addLabel, () => addSlot(), true);
+
+        function update() {
+          slots.forEach((slot, index) => {
+            const label = `${title} ${index + 1}`;
+            slot.label.textContent = label;
+            slot.control.setAttribute('aria-label', label);
+            slot.removeButton.setAttribute('aria-label', `Remove ${label}`);
+          });
+          addButton.hidden = slots.length >= 5;
         }
+
+        function addSlot() {
+          if (slots.length >= 5) return;
+          let selected = null;
+          const item = node('div', undefined, 'incident-person-selector-item');
+          const label = node('label', `${title} ${slots.length + 1}`);
+          const { control } = search(item, title, (value) => {
+            selected = value;
+          });
+          label.htmlFor = control.id;
+          item.prepend(label);
+          const slot = {
+            item,
+            label,
+            control,
+            selected: () => selected,
+            removeButton: null
+          };
+          slot.removeButton = button(
+            item,
+            'Remove',
+            () => {
+              const index = slots.indexOf(slot);
+              slots.splice(index, 1);
+              item.remove();
+              update();
+              (
+                slots[index]?.control ||
+                slots[index - 1]?.control ||
+                addButton
+              ).focus();
+            },
+            true
+          );
+          slots.push(slot);
+          target.appendChild(item);
+          update();
+          control.focus();
+        }
+
+        target.parentElement.appendChild(actions);
+        update();
         return slots;
       }
       function selectedEmployeeIds(slots, title) {
@@ -365,11 +411,13 @@
       }
       const involved = addEmployeeSelectors(
           card.querySelector('[data-involved-selectors]'),
-          'Others Involved'
+          'Other Person',
+          'Add Person Involved'
         ),
         witnesses = addEmployeeSelectors(
           card.querySelector('[data-witness-selectors]'),
-          'Witness'
+          'Witness',
+          'Add Witness'
         );
       const record = {
         card,
@@ -553,6 +601,7 @@
             'Send these requests and wait for the selected employees to respond?'
           );
         });
+        f.element.classList.add('workflow-request-form');
         const seen = new Set();
         for (const person of people) {
           if (
@@ -582,13 +631,13 @@
     );
   }
   function nteEditor(root, incident, reload) {
-    editor(root, 'Prepare Notice To Explain', (body) => {
+    editor(root, 'Notice To Explain', (body) => {
       const saved = incident.nte || {},
         f = form(body, 'Issue', async () =>
           commit(
             incident,
             'ISSUE_NTE',
-            { ...(await value()), signature: sign() },
+            { ...(await value()), signature: sign.value() },
             reload,
             'Issue this Notice To Explain? The five-calendar-day response period starts immediately, and the issued document will be preserved.'
           )
@@ -629,7 +678,9 @@
       };
       classification.onchange();
       const fourth = section(f.element, 'IV. Supporting Documents / Evidence'),
+        options = node('div', undefined, 'workflow-option-grid'),
         types = [];
+      fourth.appendChild(options);
       for (const title of definition.evidenceTypes) {
         const label = node('label', title),
           check = node('input');
@@ -637,7 +688,7 @@
         check.checked = (saved.evidenceTypes || []).includes(title);
         label.classList.add('workflow-checkbox');
         label.prepend(check);
-        fourth.appendChild(label);
+        options.appendChild(label);
         types.push({ title, check });
       }
       const evidenceDetails = input(
@@ -661,12 +712,14 @@
         files: await readIncidentEvidenceFiles(files.files)
       });
       const actions = f.finish();
+      actions.classList.add('form-signature-actions');
       button(
         actions,
         'Save',
         async () => commit(incident, 'SAVE_NTE', await value(), reload),
         true
       );
+      actions.appendChild(sign.clear);
     });
   }
   const directive = definition.directive;
@@ -888,7 +941,10 @@
       commit(
         incident,
         'SUBMIT_EXPLANATION',
-        { ...(await value()), ...(sign ? { signature: sign() } : {}) },
+        {
+          ...(await value()),
+          ...(sign ? { signature: sign.value() } : {})
+        },
         reload,
         incident.receivedAt
           ? 'Submit this explanation using your recorded acknowledgment signature? It will be preserved and cannot be overwritten.'
@@ -909,13 +965,15 @@
       files: await readIncidentEvidenceFiles(files.files)
     });
     const actions = f.finish();
+    if (sign) actions.classList.add('form-signature-actions');
     button(
       actions,
       'Save',
       async () => commit(incident, 'SAVE_EXPLANATION', await value(), reload),
       true
     );
-    editor(panel, 'Request An Extension', (body) => {
+    if (sign) actions.appendChild(sign.clear);
+    editor(panel, 'Extension Request', (body) => {
       let days, reason;
       const extension = form(body, 'Submit', async () =>
         commit(
@@ -1036,7 +1094,7 @@
       return;
     }
     if (incident.phase === 'HR') {
-      editor(root, 'Schedule Hearing', (body) => {
+      editor(root, 'Schedule A Hearing', (body) => {
         let details;
         const f = form(body, 'Schedule', async () =>
           commit(
@@ -1069,7 +1127,9 @@
           )
         );
         const box = section(f.element, 'VIII. HR Administrative Review'),
-          checks = [];
+          checks = [],
+          options = node('div', undefined, 'workflow-option-grid');
+        box.appendChild(options);
         for (const title of definition.reviewIndicators) {
           const label = node('label', title),
             check = node('input');
@@ -1077,7 +1137,7 @@
           check.checked = (saved.checks || []).includes(title);
           label.classList.add('workflow-checkbox');
           label.prepend(check);
-          box.appendChild(label);
+          options.appendChild(label);
           checks.push({ title, check });
         }
         findings = input(box, 'HR Findings / Assessment', {
@@ -1212,7 +1272,7 @@
   function closure(root, incident, reload) {
     editor(
       root,
-      incident.phase === 'HEAD' ? 'Close For Documentation' : 'Close Case',
+      incident.phase === 'HEAD' ? 'Documentation Closure' : 'Case Closure',
       (body) => {
         let reason;
         const f = form(body, 'Close', async () =>
@@ -1267,6 +1327,13 @@
       },
       true
     );
+    if (incident.status !== 'CLOSED' && incident.rights.poolReviewer) {
+      const actions = node('div', undefined, 'incident-track-take-actions');
+      button(actions, 'Take Review', () =>
+        commit(incident, 'TAKE_HEAD', {}, reload)
+      );
+      root.appendChild(actions);
+    }
     const reporter = section(root, 'Reporter Details');
     details(reporter, [
       ['Reported By', incident.reporterName],
@@ -1294,8 +1361,6 @@
     renderRequests(root, incident, reload);
     extensions(root, incident, reload);
     if (incident.status !== 'CLOSED') {
-      if (incident.rights.poolReviewer)
-        button(root, 'Take', () => commit(incident, 'TAKE_HEAD', {}, reload));
       if (incident.rights.head && incident.phase === 'HEAD') {
         const waiting = incident.informationRequests.some(
           (r) => r.status === 'PENDING'
@@ -1376,15 +1441,6 @@
       ]);
     }
     window.IncidentTimeline.render(root, incident);
-    if (incident.internalActivity?.length) {
-      const panel = section(root, 'Internal Activity History');
-      for (const entry of incident.internalActivity)
-        details(section(panel, FormStatus.titleCase(entry.action)), [
-          ['Performed By', entry.performedBy],
-          ['Date And Time', dateTime(entry.createdAt)],
-          ['Remarks', entry.details]
-        ]);
-    }
   }
   window.IncidentWorkflow = { loadFile, render };
 })();

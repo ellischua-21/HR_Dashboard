@@ -3547,6 +3547,16 @@ legend {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
+.incident-person-selector-item {
+  display: grid;
+  align-content: start;
+  gap: var(--field-gap);
+  min-width: 0;
+}
+.incident-person-selector-item > label {
+  color: var(--muted);
+  font-size: 13px;
+}
 .incident-person-selectors .incident-search-field,
 .incident-person-selectors input {
   min-width: 0;
@@ -3843,6 +3853,7 @@ legend {
 }
 .incident-track-selector {
   max-width: 850px;
+  margin-top: 12px;
 }
 .incident-track-selector > input {
   width: 100%;
@@ -3974,6 +3985,15 @@ legend {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 18px;
+}
+.incident-track-take-actions {
+  margin-block: 18px 24px;
+}
+.incident-track-take-actions > button {
+  min-width: 132px;
+  min-height: 52px;
+  padding-inline: 24px;
+  font-weight: 700;
 }
 .incident-track-content-panel .signature-pad {
   max-width: 100%;
@@ -4670,9 +4690,19 @@ legend {
 }
 .workflow-form label.workflow-checkbox {
   display: flex;
-  align-items: flex-start;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
   gap: 8px;
+  margin: 0;
   color: var(--ink);
+}
+.workflow-request-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+}
+.workflow-request-form > .actions {
+  grid-column: 1 / -1;
 }
 .workflow-form [hidden] {
   display: none !important;
@@ -4769,9 +4799,6 @@ legend {
   max-width: 560px;
   touch-action: none;
 }
-.workflow-signature > button {
-  justify-self: start;
-}
 .workflow-signed {
   display: grid;
   gap: 6px;
@@ -4792,10 +4819,24 @@ legend {
   border-radius: 8px;
   margin-block: 8px;
 }
+.workflow-request-form > .workflow-request-person {
+  max-width: 460px;
+  margin: 0;
+}
 .workflow-request-person > label:first-child {
   display: flex;
+  flex-direction: row;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
+  margin: 0;
+  color: var(--ink);
+}
+.workflow-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px 16px;
+  margin-block: 12px 16px;
 }
 .workflow-attachments {
   display: grid;

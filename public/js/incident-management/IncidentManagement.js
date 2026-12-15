@@ -225,17 +225,6 @@ function renderLegacyIncident(parent, incident) {
   renderIncidentEvaluation(parent, incident);
   renderIncidentDecision(parent, incident);
   window.IncidentTimeline.render(parent, incident);
-  if (incident.activity?.length) {
-    const history = incidentElement('section', 'incident-case-section');
-    history.appendChild(incidentElement('h3', '', 'Internal Activity History'));
-    for (const entry of incident.activity)
-      appendIncidentFieldGroup(history, FormStatus.titleCase(entry.action), [
-        ['Performed By', entry.actorEmail],
-        ['Date And Time', DateUtils.formatDateTime(entry.createdAt)],
-        ['Remarks', entry.details]
-      ]);
-    parent.appendChild(history);
-  }
 }
 
 async function openIncidentCase(incidentId) {

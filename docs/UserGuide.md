@@ -520,10 +520,12 @@ evaluation task.
 1. Open **Incident Management > File**.
 2. Search for the reported employee and select the correct suggestion. Section I
    fills their name, position, immediate supervisor, and department automatically.
-3. Complete Section II: incident title, What, When, Where, Who, Why, and How.
-   Describe facts and circumstances without assuming motive.
-4. Use **Add Witness** for witnesses. Witnesses are listed within the IR;
-   they are not automatically treated as reported employees.
+3. Complete Section II: incident date and time, location, What, Why, and How.
+   Describe facts and circumstances without assuming motive. Select **Add Person
+   Involved** or **Add Witness** to add up to five employees in either group;
+   remove an entry if it is not needed.
+4. Witnesses are listed within the IR; they are not automatically treated as
+   reported employees.
 5. Attach supporting files where needed.
 6. To create a separate report in the same filing session, select **Add**.
    Shared incident details are copied for review and editing. Each report card
