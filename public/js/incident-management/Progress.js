@@ -33,22 +33,9 @@
   function render(root, incident) {
     const el = window.IncidentCaseUI.element;
     const tracking = incident.tracking;
-    const current = tracking.stages.find(
-      (stage) => stage.key === tracking.currentStage
-    );
     root.replaceChildren(
       el('h3', '', `${incident.caseNumber} · ${incident.subject}`)
     );
-    if (tracking.closed)
-      root.appendChild(
-        el(
-          'p',
-          '',
-          incident.workflowVersion === 2
-            ? 'Case Closed'
-            : `Closed · ${tracking.completedProcess ? 'Decision issued' : `Closed during ${current.label.toLowerCase()}`}`
-        )
-      );
     const scroll = el('div', 'incident-track-scroll');
     scroll.tabIndex = 0;
     scroll.setAttribute(
@@ -90,14 +77,6 @@
     });
     scroll.appendChild(list);
     root.appendChild(scroll);
-    if (tracking.closed)
-      root.appendChild(
-        el(
-          'p',
-          'incident-track-closure',
-          `${tracking.closureReason}${tracking.closedAt ? ` Closed ${dateTime(tracking.closedAt)}.` : ''}`
-        )
-      );
     root.hidden = false;
     requestAnimationFrame(() => {
       const step =

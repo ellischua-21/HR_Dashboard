@@ -89,34 +89,28 @@
     background: var(--ui-gold-soft);
     border-color: #e9d8ad;
   }
-  .user-form-stat,
-  .incident-review-counters article {
+  .user-form-stat {
     border-color: #e4d8ce;
     border-radius: 10px;
     background: var(--ui-surface-soft);
     box-shadow: var(--ui-shadow);
   }
-  .user-form-stat:first-child,
-  .incident-review-counters article:first-child {
+  .user-form-stat:first-child {
     background: var(--ui-clay-soft);
     border-color: #e4c0a9;
   }
-  .user-form-stat:nth-child(3),
-  .incident-review-counters article:nth-child(2) {
+  .user-form-stat:nth-child(3) {
     background: var(--ui-sage-soft);
     border-color: #d5ddc3;
   }
-  .user-form-stat:nth-child(2),
-  .incident-review-counters article:nth-child(3) {
+  .user-form-stat:nth-child(2) {
     background: var(--ui-gold-soft);
     border-color: #e9d8ad;
   }
-  .user-form-stat:nth-child(3) strong,
-  .incident-review-counters article:nth-child(2) strong {
+  .user-form-stat:nth-child(3) strong {
     color: #42552e;
   }
-  .user-form-stat:nth-child(2) strong,
-  .incident-review-counters article:nth-child(3) strong {
+  .user-form-stat:nth-child(2) strong {
     color: #80571b;
   }
 
@@ -124,13 +118,11 @@
   #ex_charts .panel > h2 {
     color: #6d4430;
   }
-  .user-form-stat:nth-child(4),
-  .incident-review-counters article:nth-child(6) {
+  .user-form-stat:nth-child(4) {
     background: #f7e8e3;
     border-color: #e7c8bf;
   }
-  .user-form-stat:nth-child(4) strong,
-  .incident-review-counters article:nth-child(6) strong {
+  .user-form-stat:nth-child(4) strong {
     color: #8e3f33;
   }
   #view-dashboard .grid .panel:nth-child(3n + 2) > h2,
@@ -510,21 +502,34 @@
     color: #fffaf4;
     border-color: var(--ui-clay);
   }
+  .incident-review-category-count {
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: #f0e8de;
+  }
+  .incident-review-categories
+    button[aria-pressed='true']
+    .incident-review-category-count {
+    background: rgb(255 250 244 / 20%);
+  }
   .incident-review-case {
     border-color: #e4d8ce;
     border-radius: 10px;
     background: var(--ui-surface);
-    box-shadow: inset 3px 0 0 #c49872;
+    box-shadow: none;
   }
-  .incident-review-status {
+  .incident-review-status[data-status='IR FILED'] {
     background: var(--ui-clay-soft);
     color: #773d2c;
   }
-  .incident-track-stage-message,
-  .incident-track-closure {
-    background: #f8eee2;
-    border-left-color: var(--ui-clay);
-    color: #674d38;
+  .incident-review-status[data-status='NTE ISSUED'] {
+    background: var(--ui-gold-soft);
+    color: #80571b;
+  }
+  .incident-review-status[data-status='CLOSED'],
+  .incident-review-status[data-status='LEGACY'] {
+    background: var(--ui-sage-soft);
+    color: #42552e;
   }
   .incident-evaluation-context {
     background: var(--ui-sage-soft);

@@ -5,7 +5,11 @@ const {
   categoriesForRole,
   categoryForIncident: category
 } = require('./Review');
-const { isValidDate, manilaDate } = require('../../../shared/DateUtils');
+const {
+  isValidDate,
+  manilaDate,
+  displayTimestamp
+} = require('../../../shared/DateUtils');
 async function rows(req) {
   const user = await A.actor(req),
     scope = incidentAccessScope(user, 'r');
@@ -104,7 +108,21 @@ async function review(req, input = {}) {
     .trim()
     .toLowerCase();
   A.assert(query.length <= 191, 'Search text is too long.');
-  const list = scoped.filter(
+  const submittedDate = input.submittedDate || '';
+  A.assert(
+    !submittedDate || isValidDate(submittedDate),
+    'Select a valid submission date.'
+  );
+  const dateScoped = submittedDate
+    ? scoped.filter((row) => {
+        const createdAt = displayTimestamp(row.createdAt);
+        return (
+          !Number.isNaN(createdAt.getTime()) &&
+          manilaDate(createdAt) === submittedDate
+        );
+      })
+    : scoped;
+  const list = dateScoped.filter(
     (row) =>
       (selected === 'ALL' || category(row, user) === selected) &&
       `${row.caseNumber} ${row.subject} ${row.reportedEmployeeName} ${row.reporterName}`
@@ -115,8 +133,8 @@ async function review(req, input = {}) {
     categories.map((key) => [
       key,
       key === 'ALL'
-        ? scoped.length
-        : scoped.filter((row) => category(row, user) === key).length
+        ? dateScoped.length
+        : dateScoped.filter((row) => category(row, user) === key).length
     ])
   );
   return {
@@ -178,9 +196,7 @@ async function badges(req) {
   const user = await A.actor(req),
     scope = incidentAccessScope(user, 'r'),
     values = [];
-  let trackSql = ['USER', 'OFFICER'].includes(user.role)
-      ? '1 = 1'
-      : '1 = 0',
+  let trackSql = ['USER', 'OFFICER'].includes(user.role) ? '1 = 1' : '1 = 0',
     reviewSql = '1 = 0';
   if (user.role === 'HEAD') {
     trackSql = "LOWER(COALESCE(r.assigned_head_email,'')) <> LOWER(?)";

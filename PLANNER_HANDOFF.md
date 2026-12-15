@@ -6,6 +6,53 @@ relying on the dated implementation context below.
 
 ## Current handoff - December 15, 2026
 
+### Completed Track follow-up - related reports and progress summaries
+
+Implemented docs/TrackRelatedReportsHeaderCorrectionPlan.md while preserving
+current uncommitted P20 work and all Track/form corrections. The top Track card
+now displays only other unique authorized reports, hides the related row when
+none remain, and retains the current W2 document View action beside Refresh.
+Selection, actor changes, empty results and current errors clear stale header
+controls. The standalone related-reports card is removed.
+
+All standalone status/closure summaries were removed from the top progress card.
+The actual stage tracker and the bottom Closure details/timeline remain.
+WorkflowReports.view and its authorized payload/group/progress calculation are
+unchanged. Display filtering excludes the current and duplicate IDs. The View
+handler retains the existing document builder, signatures, escaping and Print
+template. No server, permission or stored-history changes were needed. P20
+remains complete; P21 remains paused.
+
+Verification passed: `npm.cmd run check`, syntax checks for the three changed
+incident scripts, 30 existing IncidentSecurity/IncidentReview/IncidentTracking
+checks, two focused BrowserWorkflow Track/document checks, transient DOM/source
+assertions, targeted Prettier, and `git diff --check`. No tests were edited and
+no browser or live operation was used; rendered quality remains unverified.
+Stop before P21.
+
+### Completed P20 - Incident Management / Review
+
+Review now shows each role-authorized case count inside its existing category
+filter, replacing the duplicate summary row while preserving button selection.
+Search names the fields the server already searches, and the case action reads
+**Open in Track**. Case cards keep their existing information and actions, use
+meaningful stage accents, and no longer repeat a decorative left stripe. One
+**Date Of** control filters by the original submission date (`created_at`) for
+the list and category counts; it does not use the incident occurrence date. The
+shared wrapping toolbar keeps the category row scrollable on narrow screens.
+
+Role navigation, scoped server results, permissions, Track routing and HR-only
+Take behavior are unchanged. `docs/UserGuide.md` was updated and the shared
+style/theme/loader asset version is `20261215-p20-review-2`. Verification passed:
+`npm.cmd run check`, Review.js and WorkflowQueries.js syntax,
+`IncidentReview.test.js` (9/9), the
+BrowserWorkflow role-navigation check (1/1), targeted Prettier and
+`git diff --check`. A transient in-memory service check confirmed exact-day
+filtering uses `created_at`, narrows counts after HR scoping, and rejects an
+invalid date. No tests were edited. No browser or live operation was used;
+rendered quality remains unverified. P20 is complete; P21 History remains
+paused. Stop before P21.
+
 ### Completed correction - full-width form rows and readable acknowledgments
 
 Implemented under docs/FormViewerGridAndAcknowledgmentCorrectionPlan.md. Leave

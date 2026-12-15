@@ -5,11 +5,14 @@
   const input = byId('ir-track-selector');
   const options = byId('ir-track-options');
   const content = byId('ir-track-content');
+  const headerActions = byId('ir-track-header-actions');
+  const relatedReports = byId('ir-track-related-reports');
   let cases = [];
   let selectedId = null;
   let actor = '';
   let version = '';
   let requestId = 0;
+  let loadRequestId = 0;
   let highlighted = -1;
   let matches = [];
   let dirty = false;
@@ -23,6 +26,10 @@
   const visible = () => !byId('view-incident-track').hidden;
   const isCurrent = (ticket, owner) =>
     ticket === requestId && owner === session?.email;
+
+  function clearHeader() {
+    window.IncidentWorkflow.clearTrackHeader(headerActions, relatedReports);
+  }
 
   function closeOptions() {
     options.hidden = true;
@@ -133,14 +140,21 @@
     else ui.renderLegacy(content, incident);
     byId('ir-track-actions').replaceChildren();
     byId('ir-track-content-panel').hidden = false;
+    window.IncidentWorkflow.renderTrackHeader(
+      headerActions,
+      relatedReports,
+      incident
+    );
     dirty = false;
   }
 
   async function select(id) {
     closeOptions();
+    ++loadRequestId;
     const ticket = ++requestId;
     const owner = session?.email;
     selectedId = Number(id);
+    clearHeader();
     const chosen = cases.find((item) => Number(item.id) === selectedId);
     if (chosen) input.value = label(chosen);
 
@@ -157,14 +171,22 @@
       renderProgress(incident);
       renderContent(incident);
     } catch (error) {
-      if (isCurrent(ticket, owner))
+      if (isCurrent(ticket, owner)) {
+        clearHeader();
         ui.feedback(error.message || String(error), true);
+      }
     }
   }
 
   async function load(requestedId = null, force = true) {
     const owner = session?.email;
-    if (!owner) return;
+    if (!owner) {
+      ++loadRequestId;
+      ++requestId;
+      clearHeader();
+      return;
+    }
+    const loadTicket = ++loadRequestId;
     if (actor !== owner) {
       actor = owner;
       selectedId = null;
@@ -173,17 +195,26 @@
       dirty = false;
       input.value = '';
       ++requestId;
+      clearHeader();
       byId('ir-track-content-panel').hidden = byId(
         'ir-track-progress-panel'
       ).hidden = true;
     }
-    const rows = await api('listIncidentsForTrack');
-    if (owner !== session?.email) return;
+    let rows;
+    try {
+      rows = await api('listIncidentsForTrack');
+    } catch (error) {
+      if (loadTicket === loadRequestId && owner === session?.email)
+        clearHeader();
+      throw error;
+    }
+    if (loadTicket !== loadRequestId || owner !== session?.email) return;
     cases = rows;
     if (selectedId && !cases.some((item) => Number(item.id) === selectedId)) {
       selectedId = null;
       version = '';
       ++requestId;
+      clearHeader();
       byId('ir-track-content-panel').hidden = byId(
         'ir-track-progress-panel'
       ).hidden = true;
@@ -193,6 +224,7 @@
     if (!id) {
       selectedId = null;
       input.value = '';
+      clearHeader();
       byId('ir-track-content-panel').hidden = byId(
         'ir-track-progress-panel'
       ).hidden = true;
@@ -200,8 +232,24 @@
     }
     if (force || requestedId || !version) await select(id);
     else {
-      const snapshot = await api('getIncidentTrackingVersion', id);
-      if (owner !== session?.email || Number(id) !== selectedId) return;
+      let snapshot;
+      try {
+        snapshot = await api('getIncidentTrackingVersion', id);
+      } catch (error) {
+        if (
+          loadTicket === loadRequestId &&
+          owner === session?.email &&
+          Number(id) === selectedId
+        )
+          clearHeader();
+        throw error;
+      }
+      if (
+        loadTicket !== loadRequestId ||
+        owner !== session?.email ||
+        Number(id) !== selectedId
+      )
+        return;
       if (`${snapshot.version}:${DateUtils.manilaDate()}` !== version) {
         if (dirty)
           ui.feedback(

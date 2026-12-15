@@ -1392,41 +1392,80 @@
       }
     );
   }
-  function render(root, incident, reload) {
-    const group = section(root, 'Related Incident Reports');
-    group.classList.add('workflow-related-reports');
-    const links = node('div', undefined, 'actions');
-    for (const sibling of incident.siblings) {
-      const b = button(
-        links,
-        `${sibling.caseNumber} · ${sibling.reportedEmployeeName}`,
-        () => window.IncidentTrack.select(sibling.id),
-        Number(sibling.id) !== incident.id
-      );
-      b.setAttribute(
-        'aria-current',
-        Number(sibling.id) === incident.id ? 'true' : 'false'
-      );
-    }
-    group.appendChild(links);
-    const documentActions = node('div', undefined, 'actions');
-    group.appendChild(documentActions);
-    button(
-      documentActions,
-      'View',
-      () => {
-        const preview = window.open('', '_blank');
-        if (!preview) throw new Error('Allow popups to view the document.');
-        const copy = node('div');
-        documents(copy, incident, true);
-        preview.document
-          .write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeIncidentHtml(incident.caseNumber)}</title><style>
+  function openDocumentPreview(incident) {
+    const preview = window.open('', '_blank');
+    if (!preview) throw new Error('Allow popups to view the document.');
+    const copy = node('div');
+    documents(copy, incident, true);
+    preview.document
+      .write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeIncidentHtml(incident.caseNumber)}</title><style>
         @page{size:letter;margin:18mm}body{font:14px Arial,sans-serif;color:#252525;line-height:1.5;max-width:820px;margin:24px auto;padding:0 16px}h1{font-size:22px;text-align:center}h3{font-size:15px;margin-top:22px;border-bottom:1px solid #777;padding-bottom:6px}.workflow-details{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}.workflow-details>div{min-width:0;break-inside:avoid}.workflow-field-wide{grid-column:1/-1}.incident-case-text{white-space:pre-wrap}dt{font-weight:700;font-size:12px}dd{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.workflow-signed{display:inline-grid;gap:5px;width:45%;vertical-align:top;margin:16px 2% 0 0}.workflow-signed img{width:240px;max-width:100%;height:70px;object-fit:contain;object-position:center bottom}.workflow-signed time{font-size:12px}section{break-inside:auto}a{overflow-wrap:anywhere}@media print{button{display:none}body{margin:0;padding:0}}@media(max-width:600px){.workflow-details{grid-template-columns:1fr}}
       </style></head><body><button onclick="window.print()">Print</button><h1>${incident.nteIssuedAt ? 'Notice To Explain' : 'Incident Report'}</h1><p><strong>IR / NTE Reference:</strong> ${escapeIncidentHtml(incident.caseNumber)}</p>${copy.innerHTML}</body></html>`);
-        preview.document.close();
-      },
+    preview.document.close();
+  }
+
+  function reportId(value) {
+    const id = Number(value);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }
+
+  function clearTrackHeader(documentActions, relatedReports) {
+    documentActions
+      ?.querySelectorAll('[data-track-document-action]')
+      .forEach((action) => action.remove());
+    if (relatedReports) {
+      relatedReports.replaceChildren();
+      relatedReports.hidden = true;
+    }
+  }
+
+  function renderTrackHeader(documentActions, relatedReports, incident) {
+    clearTrackHeader(documentActions, relatedReports);
+    if (incident.workflowVersion !== 2) return;
+
+    const view = button(
+      documentActions,
+      'View',
+      () => openDocumentPreview(incident),
       true
     );
+    view.dataset.trackDocumentAction = 'view';
+    view.setAttribute('aria-label', `View document for ${incident.caseNumber}`);
+
+    const currentId = reportId(incident.id);
+    if (currentId === null || !Array.isArray(incident.siblings)) return;
+    const seen = new Set([currentId]);
+    const siblings = incident.siblings.filter((sibling) => {
+      const id = reportId(sibling?.id);
+      if (id === null || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    if (!siblings.length) return;
+
+    const heading = node('h3', 'Related Incident Reports');
+    const links = node('div', undefined, 'actions');
+    for (const sibling of siblings) {
+      const id = reportId(sibling.id);
+      const caseNumber = sibling.caseNumber || String(id);
+      const employee = sibling.reportedEmployeeName || '';
+      const context = [caseNumber, employee].filter(Boolean).join(' · ');
+      const link = button(
+        links,
+        context,
+        () => window.IncidentTrack.select(id),
+        true
+      );
+      link.setAttribute(
+        'aria-label',
+        `Open related incident report ${context}`
+      );
+    }
+    relatedReports.append(heading, links);
+    relatedReports.hidden = false;
+  }
+
+  function render(root, incident, reload) {
     if (incident.status !== 'CLOSED' && incident.rights.poolReviewer) {
       const actions = node('div', undefined, 'incident-track-take-actions');
       button(actions, 'Take Review', () =>
@@ -1560,5 +1599,10 @@
     }
     window.IncidentTimeline.render(root, incident);
   }
-  window.IncidentWorkflow = { loadFile, render };
+  window.IncidentWorkflow = {
+    clearTrackHeader,
+    loadFile,
+    render,
+    renderTrackHeader
+  };
 })();

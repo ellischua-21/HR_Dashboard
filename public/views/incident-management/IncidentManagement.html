@@ -127,7 +127,11 @@
 <section id="view-incident-track" class="view" hidden>
   <section class="panel">
     <div class="account-heading">
-      <button id="ir-track-refresh" class="ghost" type="button">Refresh</button>
+      <div id="ir-track-header-actions" class="actions">
+        <button id="ir-track-refresh" class="ghost" type="button">
+          Refresh
+        </button>
+      </div>
     </div>
     <div class="incident-search-field incident-track-selector">
       <label class="visually-hidden" for="ir-track-selector"
@@ -151,6 +155,11 @@
         hidden
       ></div>
     </div>
+    <div
+      id="ir-track-related-reports"
+      class="incident-track-related-reports"
+      hidden
+    ></div>
     <p id="ir-track-empty" class="note" hidden>No Incident Reports to track.</p>
   </section>
   <section
@@ -270,17 +279,30 @@
         Refresh
       </button>
     </div>
-    <div id="ir-review-summary" class="incident-review-counters"></div>
-    <div class="incident-review-toolbar">
-      <div id="ir-review-categories" class="actions incident-review-tabs"></div>
+    <div class="toolbar incident-review-toolbar">
+      <div
+        id="ir-review-categories"
+        class="actions incident-review-categories"
+        role="group"
+        aria-label="Filter cases by status"
+      ></div>
       <label class="incident-review-search">
         <span class="visually-hidden">Search incident review cases</span>
         <input
           id="ir-review-search"
           type="search"
-          placeholder="Search IR number or employee"
-          aria-label="Search incident review cases by IR number or employee"
+          placeholder="Search case, subject, or employee"
+          aria-label="Search incident review cases by number, subject, reported employee, or reporter"
           maxlength="191"
+        />
+      </label>
+      <label class="incident-review-submitted-date">
+        <span class="visually-hidden">Date of submission</span>
+        <input
+          id="ir-review-submitted-date"
+          type="date"
+          aria-label="Date of submission"
+          data-display-prefix="Date Of"
         />
       </label>
     </div>

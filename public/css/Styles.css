@@ -3733,25 +3733,6 @@ legend {
   min-width: 0;
   margin-bottom: 18px;
 }
-.incident-review-counters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 18px 0;
-}
-.incident-review-counters article {
-  display: grid;
-  gap: 5px;
-  padding: 16px;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: var(--paper);
-}
-.incident-review-counters strong {
-  font-size: 28px;
-  line-height: 1.2;
-  color: var(--brand, #722f43);
-}
 .incident-review-filters summary {
   cursor: pointer;
   font-weight: 600;
@@ -3769,18 +3750,26 @@ legend {
   gap: 12px 20px;
   margin: 16px 0;
 }
-.incident-review-search {
+#view-incident-review .incident-review-search {
   display: flex;
   flex: 0 1 390px;
+  flex-direction: row;
   align-items: center;
   gap: 10px;
+  width: auto;
+  max-width: 100%;
   min-width: min(100%, 290px);
   color: var(--muted);
   font-size: 13px;
 }
-.incident-review-search input {
+#view-incident-review .incident-review-search input {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
+}
+#view-incident-review .incident-review-submitted-date {
+  flex: 0 1 208px;
+  width: 208px;
 }
 .incident-review-categories {
   display: flex;
@@ -3790,12 +3779,22 @@ legend {
   border-bottom: 0;
 }
 .incident-review-categories button {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 40px;
   padding: 8px 14px;
 }
 .incident-review-categories button[aria-pressed='true'] {
   font-weight: 700;
+}
+.incident-review-category-count {
+  min-width: 1.4em;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 .incident-review-list {
   display: grid;
@@ -3864,11 +3863,6 @@ legend {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
 }
-@media (max-width: 700px) {
-  .incident-review-counters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @container incident-review-list (max-width: 620px) {
   .incident-review-case {
     align-items: stretch;
@@ -3878,6 +3872,13 @@ legend {
   .incident-review-case-meta {
     grid-template-columns: 1fr;
   }
+}
+@container incident-review-list (min-width: 621px) and (max-width: 850px) {
+  .incident-review-case-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
   .incident-review-toolbar {
     align-items: stretch;
   }
@@ -3885,13 +3886,13 @@ legend {
     flex-basis: 100%;
     overflow-x: auto;
   }
-  .incident-review-search {
-    flex-basis: 100%;
+  #view-incident-review .incident-review-search {
+    flex: 1 1 100%;
+    width: 100%;
   }
-}
-@container incident-review-list (min-width: 621px) and (max-width: 850px) {
-  .incident-review-case-meta {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  #view-incident-review .incident-review-submitted-date {
+    flex: 0 1 208px;
+    width: 208px;
   }
 }
 #view-incident-track [hidden] {
@@ -4013,13 +4014,6 @@ legend {
   color: var(--amber);
   border-color: var(--amber);
   background: #fff6e6;
-}
-.incident-track-closure,
-.incident-track-stage-message {
-  padding: 12px 14px;
-  background: var(--paper);
-  border-left: 3px solid var(--brand, #722f43);
-  overflow-wrap: anywhere;
 }
 .incident-track-report {
   margin: 18px 0;
@@ -4366,7 +4360,8 @@ legend {
   }
   .incident-review-categories {
     gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
   .app-confirm-actions {
     flex-wrap: wrap;
@@ -4460,20 +4455,10 @@ legend {
   .fgrid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .incident-review-counters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .incident-review-counters article {
-    min-width: 0;
-    padding: 10px;
-  }
-  .incident-review-counters strong {
-    font-size: 24px;
-  }
   .incident-review-categories button {
-    flex: 1 1 auto;
-    padding: 8px 5px;
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 8px 10px;
   }
   .incident-track-actions > button,
   .app-confirm-actions > button {
@@ -4921,14 +4906,40 @@ legend {
   margin-top: 6px;
   margin-bottom: 0;
 }
-.workflow-related-reports .actions {
+.incident-track-related-reports {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 16px;
+  min-width: 0;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.incident-track-related-reports h3 {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.incident-track-related-reports .actions {
+  min-width: 0;
+  margin: 0;
+  align-items: center;
   flex-wrap: wrap;
 }
-.workflow-related-reports button,
+.incident-track-related-reports button,
 .workflow-form button {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .incident-track-related-reports {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px 0;
+  }
+  .incident-track-related-reports h3 {
+    margin-top: 0;
+  }
 }
 .workflow-action-body {
   border: 1px solid var(--rule);

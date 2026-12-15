@@ -23,46 +23,50 @@
       owner = session.email;
     const data = await api('getIncidentReviewDashboard', {
       category,
-      search: byId('ir-review-search').value
+      search: byId('ir-review-search').value,
+      submittedDate: byId('ir-review-submitted-date').value
     });
     if (ticket !== request || owner !== session?.email) return;
     const tabs = byId('ir-review-categories'),
-      summary = byId('ir-review-summary'),
       list = byId('ir-review-list');
     tabs.replaceChildren();
-    summary.replaceChildren();
     for (const key of data.categories) {
-      const button = el('button', key === category ? '' : 'ghost', title(key));
+      const count = Number(data.summary[key] || 0),
+        button = el('button', key === category ? '' : 'ghost'),
+        label = el('span', '', title(key)),
+        total = el(
+          'strong',
+          'incident-review-category-count',
+          count.toLocaleString()
+        );
       button.type = 'button';
       button.setAttribute('aria-pressed', String(key === category));
+      button.setAttribute(
+        'aria-label',
+        `${title(key)}: ${count.toLocaleString()} cases`
+      );
+      button.append(label, total);
       button.onclick = () => {
         category = key;
         fetchList().catch((error) => ui.feedback(error.message, true));
       };
       tabs.appendChild(button);
-      const card = el('article');
-      card.append(
-        el('span', '', key === 'ALL' ? 'Total Cases' : title(key)),
-        el('strong', '', Number(data.summary[key] || 0).toLocaleString())
-      );
-      summary.appendChild(card);
     }
     const scrollTop = list.scrollTop;
     list.replaceChildren();
     for (const incident of data.cases) {
       const row = el('article', 'incident-review-case'),
-        details = el('div', 'incident-review-case-details');
-      const header = el('div', 'incident-review-case-heading');
-      header.append(
-        el('strong', '', incident.caseNumber),
-        el(
+        details = el('div', 'incident-review-case-details'),
+        status = el(
           'span',
-          'badge',
+          'incident-review-status',
           incident.legacy
             ? 'Read-Only Legacy Record'
             : window.IncidentProgress.label(incident.status)
-        )
-      );
+        );
+      status.dataset.status = incident.legacy ? 'LEGACY' : incident.status;
+      const header = el('div', 'incident-review-case-heading');
+      header.append(el('strong', '', incident.caseNumber), status);
       details.append(header, el('h3', '', incident.subject));
       const metadata = el('dl', 'incident-review-case-meta');
       for (const [label, value] of [
@@ -79,8 +83,9 @@
         metadata.appendChild(field);
       }
       details.appendChild(metadata);
-      const view = el('button', 'ghost', 'View');
+      const view = el('button', 'ghost', 'Open in Track');
       view.type = 'button';
+      view.setAttribute('aria-label', `Open ${incident.caseNumber} in Track`);
       view.onclick = () =>
         window.openIncidentRoute(incident.id, 'incident-track');
       const actions = el('div', 'actions');
@@ -108,6 +113,7 @@
       actor = session.email;
       category = 'ALL';
       byId('ir-review-search').value = '';
+      byId('ir-review-submitted-date').value = '';
     }
     await fetchList();
     if (id) window.openIncidentRoute(id, 'incident-track');
@@ -118,6 +124,9 @@
       () => fetchList().catch((error) => ui.feedback(error.message, true)),
       300
     );
+  };
+  byId('ir-review-submitted-date').onchange = () => {
+    fetchList().catch((error) => ui.feedback(error.message, true));
   };
   setInterval(async () => {
     if (!visible() || document.hidden || !allowed() || polling) return;

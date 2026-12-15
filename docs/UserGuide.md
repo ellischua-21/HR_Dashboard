@@ -1,6 +1,6 @@
 # NexSyncHR User Guide
 
-Updated: 12/09/2026
+Updated: 12/15/2026
 
 ## Contents
 
@@ -477,8 +477,10 @@ The tracker shows the active review stage; the header uses the selected report's
 with a separate IR number and outcome for each report added with **Add**.
 The employee concerned, reported employee, involved people and witnesses listed
 in one report share that report's IR number; adding people does not create reports. Use **Related
-Incident Reports** in Track to switch between the reports you may access. The
-case reaches Closed only after every report in that case has been closed.
+Incident Reports** in Track to switch between other reports you may access; the
+selected report is not listed as related. On supported reports, **View** opens
+the current document with its **Print** action. The case reaches Closed only
+after every report in that case has been closed.
 
 ### ADMIN: set up reviewers
 
@@ -538,9 +540,13 @@ Officer/Head, and HR signatures on the initial IR are no longer required.
 
 ### HEAD: review an IR
 
-Open **Incident Management > Review** and select **View** to open Track.
-HEAD filters are **All**, **For Review**, **NTE Issued**, and **Closed**.
-ADMIN filters are **All**, **IR Filed**, **NTE Issued**, and **Closed**.
+Open **Incident Management > Review** and choose **Open in Track** to open a case.
+Each category filter shows its authorized case count. HEAD filters are **All**, **For Review**,
+**NTE Issued**, and **Closed**. ADMIN filters are **All**, **IR Filed**, **NTE Issued**,
+and **Closed**. Use **Date Of** to filter by the incident report's original
+submission date. The list and category counts use that date; the incident
+occurrence date is not used. The filter applies to each role's authorized Review
+cases.
 HEAD and ADMIN see their assigned review cases, plus eligible shared-queue items.
 
 For each IR, the assigned HEAD can:
@@ -584,8 +590,9 @@ not establish a violation or automatically impose a sanction.
 HR's formal review begins only after the reported employee submits an explanation.
 HR then reviews the whole NTE, explanation, IR and supporting records. The case
 enters **For Review**, and the tracker advances to **Under HR Review**. Review
-filters are **All**, **NTE Issued**, **For Review**, and **Closed**. Earlier access
-to an issued NTE or an extension request does not start HR evaluation or its clock.
+filters are **All**, **NTE Issued**, **For Review**, and **Closed**; each shows its
+authorized case count. Earlier access to an issued NTE or an extension request
+does not start HR evaluation or its clock.
 The reviewing HR must not be the filer, reported employee, or another participant
 in the incident.
 
