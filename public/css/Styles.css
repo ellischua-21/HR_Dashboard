@@ -667,6 +667,31 @@ button.ghost {
   flex: 0 0 auto;
   width: auto;
 }
+@media (min-width: 1201px) {
+  #view-reports #rp_filters {
+    --filter-width: 128px;
+    gap: 4px;
+  }
+  #view-reports #rp_filters > .toolbar-leading-control {
+    flex-basis: 180px;
+    width: 180px;
+  }
+  #view-reports #rp_filters > select[data-k='department'] {
+    flex-basis: 144px;
+    width: 144px;
+  }
+  #view-reports #rp_filters > select[data-k='function_type'] {
+    flex-basis: 156px;
+    width: 156px;
+  }
+  #view-reports #rp_filters > label {
+    flex-basis: 156px;
+    width: 156px;
+  }
+  #view-reports #rp_filters .toolbar-action-group {
+    gap: 4px;
+  }
+}
 .toolbar .sp {
   flex: 1;
 }
@@ -834,7 +859,8 @@ button.ghost {
 #view-employees #e_head th {
   cursor: default;
 }
-#view-employees .employee-sort-button {
+#view-employees .employee-sort-button,
+#view-reports .report-sort-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -852,13 +878,15 @@ button.ghost {
   white-space: inherit;
 }
 @media (hover: hover) {
-  #view-employees .employee-sort-button:hover {
+  #view-employees .employee-sort-button:hover,
+  #view-reports .report-sort-button:hover {
     background: transparent;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
 }
-#view-employees .employee-sort-indicator {
+#view-employees .employee-sort-indicator,
+#view-reports .report-sort-indicator {
   color: var(--brand);
 }
 #view-employees #e_body > tr:focus-visible {
@@ -4471,7 +4499,7 @@ legend {
   white-space: nowrap;
 }
 #view-audit .form-filters > .audit-date-filter {
-  flex: 1 1 230px;
+  flex: 0 1 230px;
   width: 230px;
   max-width: 100%;
 }

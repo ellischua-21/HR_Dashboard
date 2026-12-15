@@ -445,9 +445,9 @@ tests also passed as a focused run (2/2).
 The user works with a planner/prompt writer and manually switches to Luna for
 implementation. Planning requests produce inspected, concrete instructions;
 they do not authorize application implementation. The latest saved active plan
-records **P01-P13 complete, 13 of 28**. P13 Reports / Executive Summary (ADMIN)
-is complete. **P14 Reports / HR Reports** is next only after explicit resume.
-Complete only that page when resumed, save the checkpoint and stop before P15.
+records **P01-P15 complete, 15 of 28**. P15 Reports / Audit Logs is complete.
+**P16 Reports / Create Announcement** is next only after explicit resume.
+Complete only that page when resumed, save the checkpoint and stop before P17.
 
 Read AGENTS.md, relevant README sections, the current
 docs/UiUxPageByPageImplementationPlan.md, and docs/SharedControls.md. Read
@@ -490,9 +490,32 @@ Rendered and print output remain unverified. Earlier broad BrowserWorkflow runs
 had four failures without a pre-change baseline; retain that uncertainty rather
 than calling them proven pre-existing failures.
 
+For P14, source assertions passed; focused BrowserWorkflow report-detail and
+sort checks passed (2/2); Authorization passed (21/21); the employee-output
+report check passed (1/1); `npm.cmd run check`, targeted Prettier,
+`node --check public/js/Reports.js`, and `git diff --check` passed. A separate
+baseline report test has a stale `record_id` versus `seq_no` expectation. No
+tests were edited. Rendered layout, assistive-technology output, and print
+pagination remain unverified; Browser Use remains prohibited.
+
+P14's follow-up compacted the HR Reports controls for wide desktop viewports
+and suppresses only the empty “Filters: none” caption text. Source assertions,
+`npm.cmd run check`, focused BrowserWorkflow (2/2) and employee-output (1/1)
+checks, syntax, formatting, and `git diff --check` passed. No tests changed.
+Rendered one-row fit remained unverified at that checkpoint; P15 was later
+explicitly resumed and is recorded below.
+
+P15's Audit Logs follow-up caps the two date-time filters at a readable 230px
+basis, groups Apply/Clear, and names the keyboard-scrollable five-column table.
+The existing audit filter test passed (1/1), Authorization passed (21/21),
+`npm.cmd run check` passed (140 files/assets), and source assertions,
+formatting and `git diff --check` passed. No tests, permissions, service,
+stored audit history or live data changed. Rendered layout and assistive-
+technology output remain unverified; P16 remains paused.
+
 For the UI/UX sequence only: after the user's next explicit UI/UX resume,
-inspect and implement only P14 from the active plan. Save actual outcomes/limits
-in history, update its checkpoint and stop before P15. The separately authorized
+inspect and implement only P16 from the active plan. Save actual outcomes/limits
+in history, update its checkpoint and stop before P17. The separately authorized
 feature plans above do not advance the UI/UX sequence. The dated details below
 are reference history; their earlier P11-P13 pending instructions are
 superseded here.

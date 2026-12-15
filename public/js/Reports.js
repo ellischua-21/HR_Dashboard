@@ -18,8 +18,10 @@ window.addEventListener('employee-options-changed', () => {
 function buildFilters(id, keys) {
   const box = $(id);
   const selected = readF(id);
+  const leading = box.querySelector('.toolbar-leading-control');
   const actions = box.querySelector('.toolbar-action-group');
   box.replaceChildren();
+  if (leading) box.appendChild(leading);
   keys.forEach(([k, all]) => {
     const s = el('select');
     s.dataset.k = k;
@@ -60,6 +62,25 @@ const readF = (id) => {
   return f;
 };
 
+const REPORT_FILTER_LABELS = [
+  ['company', 'Company'],
+  ['department', 'Department'],
+  ['location', 'Location'],
+  ['status', 'Status'],
+  ['rank', 'Rank'],
+  ['function_type', 'Function type']
+];
+function reportFilterSummary(filters) {
+  const selected = REPORT_FILTER_LABELS.filter(([key]) => filters[key]).map(
+    ([key, label]) => `${label}: ${filters[key]}`
+  );
+  if (filters.dateFrom || filters.dateTo)
+    selected.push(
+      `Employment date: ${filters.dateFrom ? DateUtils.formatDate(filters.dateFrom) : 'any date'} to ${filters.dateTo ? DateUtils.formatDate(filters.dateTo) : 'today'}`
+    );
+  return selected.length ? `Filters: ${selected.join('; ')}` : '';
+}
+
 /* ---------- Reports ---------- */
 VIEWS.reports = guard(async () => {
   await ensureOpts();
@@ -75,16 +96,44 @@ VIEWS.reports = guard(async () => {
   RP.sortDir = 'asc';
   await runRep();
 });
+async function withReportBusy(action) {
+  const view = $('view-reports');
+  const results = view.querySelector('.report-table-scroll');
+  const controls = [
+    ...view.querySelectorAll(
+      '.toolbar select, .toolbar input, .toolbar button, .report-sort-button, .report-details-toggle'
+    )
+  ];
+  const disabled = controls.map((control) => control.disabled);
+  const previousInfo = $('rp_info').textContent;
+  results.setAttribute('aria-busy', 'true');
+  $('rp_info').textContent = 'Loading report…';
+  controls.forEach((control) => (control.disabled = true));
+  try {
+    return await action();
+  } finally {
+    if ($('rp_info').textContent === 'Loading report…')
+      $('rp_info').textContent = previousInfo || 'Report could not be loaded.';
+    controls.forEach((control, index) => {
+      control.disabled = disabled[index];
+    });
+    results.setAttribute('aria-busy', 'false');
+  }
+}
 async function runRep() {
-  const r = await api('runReport', $('rp_id').value, readF('rp_filters'), {
-    allRows: true,
-    sortCol: RP.sortCol,
-    sortDir: RP.sortDir
-  });
+  const reportId = $('rp_id').value;
+  const filters = readF('rp_filters');
+  const r = await withReportBusy(() =>
+    api('runReport', reportId, filters, {
+      allRows: true,
+      sortCol: RP.sortCol,
+      sortDir: RP.sortDir
+    })
+  );
   const h = $('rp_head');
   h.innerHTML = '';
   const tr = el('tr');
-  const isMaster = $('rp_id').value === 'master';
+  const isMaster = reportId === 'master';
   if (isMaster && RP.sortCol < 0) {
     RP.sortCol = r.columnKeys.indexOf('seq_no');
     RP.sortDir = 'asc';
@@ -107,6 +156,7 @@ async function runRep() {
     columns.appendChild(column);
   });
   table.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
+  table.setAttribute('aria-label', r.title);
   table.insertBefore(columns, table.firstChild);
   if (isMaster) {
     const th = el('th');
@@ -115,15 +165,30 @@ async function runRep() {
     tr.appendChild(th);
   }
   r.columns.forEach((c, i) => {
-    const th = el(
-      'th',
-      c + (RP.sortCol === i ? (RP.sortDir === 'asc' ? ' ▲' : ' ▼') : '')
-    );
-    th.onclick = guard(async () => {
+    const th = el('th');
+    th.scope = 'col';
+    const sort = el('button', undefined, 'report-sort-button');
+    sort.type = 'button';
+    sort.appendChild(el('span', c));
+    if (RP.sortCol === i) {
+      th.setAttribute(
+        'aria-sort',
+        RP.sortDir === 'asc' ? 'ascending' : 'descending'
+      );
+      const indicator = el(
+        'span',
+        RP.sortDir === 'asc' ? '▲' : '▼',
+        'report-sort-indicator'
+      );
+      indicator.setAttribute('aria-hidden', 'true');
+      sort.appendChild(indicator);
+    }
+    sort.onclick = guard(async () => {
       RP.sortDir = RP.sortCol === i && RP.sortDir === 'asc' ? 'desc' : 'asc';
       RP.sortCol = i;
       await runRep();
     });
+    th.appendChild(sort);
     tr.appendChild(th);
   });
   h.appendChild(tr);
@@ -166,7 +231,9 @@ async function runRep() {
     );
     b.appendChild(t);
   });
-  $('rp_info').textContent = r.title + ': ' + r.total + ' row(s)';
+  const filterSummary = reportFilterSummary(filters);
+  $('rp_info').textContent =
+    `${r.title}: ${r.total} ${r.total === 1 ? 'row' : 'rows'}${filterSummary ? `. ${filterSummary}` : ''}.`;
 }
 $('rp_run').onclick = guard(async () => {
   RP.sortCol = -1;

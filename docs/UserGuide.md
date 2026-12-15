@@ -79,6 +79,10 @@ greeting to open **HR Overview** or **Admin View**, then select **Switch to My
 Dashboard** to return. HR Reports remains inside the Reports group for both roles.
 **Reports → Executive Summary** remains available to ADMIN only. HR retains its
 analytics Dashboard and **Reports → HR Reports**, without Executive Summary access.
+In HR Reports, choose a report and filters, then select **Run report**. Select a
+column heading to sort. The summary above the results includes the report, row
+count, and selected filters in printed output; CSV export remains permission
+controlled.
 
 | You want to… | Open… |
 | ------------ | ----- |

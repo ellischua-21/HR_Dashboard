@@ -1,23 +1,26 @@
 <section id="view-reports" class="view" hidden>
-  <div class="toolbar">
-    <select id="rp_id" aria-label="Report"></select
-    ><button id="rp_run">Run</button><span class="sp"></span>
-    <button class="ghost" id="rp_export">Export</button
-    ><button class="ghost" id="rp_print">Print</button>
+  <div class="toolbar" id="rp_filters">
+    <select
+      id="rp_id"
+      class="toolbar-leading-control"
+      aria-label="Report type"
+    ></select>
+    <div class="toolbar-action-group">
+      <button id="rp_run" type="button">Run report</button>
+      <button class="ghost" id="rp_export" type="button">Export</button>
+      <button class="ghost" id="rp_print" type="button">Print</button>
+    </div>
   </div>
-  <div class="toolbar" id="rp_filters"></div>
+  <p id="rp_info" class="note" role="status" aria-live="polite"></p>
   <div
     class="tablewrap report-table-scroll"
     tabindex="0"
     aria-label="Report table; scroll to view all records and columns"
   >
-    <table class="report-table">
+    <table class="report-table" aria-label="HR report results">
       <thead id="rp_head"></thead>
       <tbody id="rp_body"></tbody>
     </table>
-  </div>
-  <div class="pager">
-    <span class="note" id="rp_info"></span>
   </div>
 </section>
 <section id="view-inbox" class="view" hidden>
@@ -116,18 +119,24 @@
         aria-label="User email"
       />
     </label>
-    <button id="au_apply" type="button">Apply</button>
-    <button id="au_clear" class="ghost" type="button">Clear</button>
+    <div class="toolbar-action-group">
+      <button id="au_apply" type="button">Apply</button>
+      <button id="au_clear" class="ghost" type="button">Clear</button>
+    </div>
   </div>
-  <div class="tablewrap">
-    <table>
+  <div
+    class="tablewrap"
+    tabindex="0"
+    aria-label="Audit log table; scroll to view all columns"
+  >
+    <table aria-label="Audit log events">
       <thead>
         <tr>
-          <th>Time</th>
-          <th>User</th>
-          <th>Action</th>
-          <th>EmployeeID / Reference</th>
-          <th>Detail</th>
+          <th scope="col">Time</th>
+          <th scope="col">User</th>
+          <th scope="col">Action</th>
+          <th scope="col">EmployeeID / Reference</th>
+          <th scope="col">Detail</th>
         </tr>
       </thead>
       <tbody id="au_body"></tbody>
