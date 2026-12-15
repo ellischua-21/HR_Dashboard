@@ -98,7 +98,13 @@ analytics Dashboard and **Reports → HR Reports**, without Executive Summary ac
 | Create an announcement                             | **Reports → Create Announcement**; HR and ADMIN |
 | Publish an update                                  | **Reports → Update Changelog**; ADMIN |
 | Read published updates                             | **Version Changelog** at the bottom of the menu; all roles |
+| Review audit activity                              | **Reports → Audit Logs**; ADMIN only |
 | Approve account requests                           | **Manage Accounts → Account Requests**; ADMIN |
+
+Audit Logs excludes passive profile, form, and case opening events. Attachment
+and evidence downloads remain visible as **DOWNLOAD**. Previously recorded
+passive read/view entries are hidden from this feed but remain stored; Inbox,
+announcement, and changelog read acknowledgments are unchanged.
 
 ## 3. Use common controls
 

@@ -57,7 +57,7 @@ async function getIncidentNteEvidence(req, evidenceId) {
     throw httpError('You do not have access to this NTE attachment.', 403);
   await logAudit(
     user.email,
-    'READ',
+    'DOWNLOAD',
     file.caseNumber,
     `Downloaded NTE attachment ${file.id}: ${file.fileName}.`
   );
@@ -89,7 +89,7 @@ async function getIncidentExplanationEvidence(req, evidenceId) {
     );
   await logAudit(
     user.email,
-    'READ',
+    'DOWNLOAD',
     file.caseNumber,
     `Downloaded explanation attachment ${file.id}: ${file.fileName}.`
   );
@@ -120,7 +120,7 @@ async function getIncidentExplanationDraftEvidence(req, evidenceId) {
     throw httpError('You do not have access to this draft attachment.', 403);
   await logAudit(
     user.email,
-    'READ',
+    'DOWNLOAD',
     file.caseNumber,
     `Downloaded draft explanation attachment ${file.id}: ${file.fileName}.`
   );
@@ -150,7 +150,7 @@ async function getIncidentExplanationAddendumEvidence(req, evidenceId) {
     throw httpError('You do not have access to this attachment.', 403);
   await logAudit(
     user.email,
-    'READ',
+    'DOWNLOAD',
     file.caseNumber,
     `Downloaded statement attachment ${file.id}: ${file.fileName}.`
   );
@@ -515,7 +515,7 @@ async function getIncidentEvidence(req, evidenceId) {
   }
   await logAudit(
     user.email,
-    'READ',
+    'DOWNLOAD',
     evidence.caseNumber,
     `Downloaded incident evidence ${evidence.id}: ${evidence.fileName}.`
   );

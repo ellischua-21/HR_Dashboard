@@ -250,7 +250,7 @@ For manual account provisioning, bootstrap or recovery administrators can use `n
 - The API listens on `127.0.0.1:3001` by default. If Apache uses a nonstandard host/port, add its origin (for example `http://localhost:8080`) to `CORS_ORIGINS`.
 - Pages opened on `localhost` or `127.0.0.1` send API requests to port 3001 on that host. Public websites use `/api` through their existing proxy. Set `window.HR_API_BASE` before `Main.js` to override either default, including a custom API port.
 - The Node API runs separately from Apache. XAMPP's MySQL stores employees, user roles, lookup values, audit events, and system settings.
-- ADMIN Audit Logs can be filtered by a start/end time and exact user email. Employee references display the current Hik-Connect EmployeeID, including older log entries; form and incident references retain their own numbers. The API preserves stored audit links and enforces filter validation and SQL parameterization.
+- ADMIN Audit Logs can be filtered by a start/end time and exact user email. Employee references display the current Hik-Connect EmployeeID, including older log entries; form and incident references retain their own numbers. The feed hides passive READ, VIEW, and VIEW_SENSITIVE events without deleting stored rows; recognized legacy attachment/evidence downloads remain visible as DOWNLOAD. The API enforces permissions, filter validation, and SQL parameterization.
 - Incident reviewer/Management configuration saves and HR corrective-action matrix
   saves record audit events in the same transaction as their changes. An audit
   failure rolls back the save. Event details contain assignment/row counts and

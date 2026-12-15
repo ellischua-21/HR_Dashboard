@@ -6,6 +6,27 @@ relying on the dated implementation context below.
 
 ## Current handoff - December 15, 2026
 
+### Completed plan - suppress passive read/view audit entries
+
+Implemented docs/AuditReadViewSuppressionImplementationPlan.md. AuditService
+suppresses exact normalized READ, VIEW, and VIEW_SENSITIVE writes, and filters
+historical passive rows in the API before ordering/limits, including allRows.
+Five incident attachment/evidence downloads now record DOWNLOAD. Historical READ
+rows with the five exact download detail prefixes remain visible as DOWNLOAD;
+other passive history is hidden without deleting or rewriting stored rows.
+Decision audits, denied access, business read acknowledgments, incident/task
+timelines, permissions, and transaction behavior remain intact.
+
+Verification passed: transient in-memory writer/query assertions for exact-code
+suppression, preserved actions/connections/failures and recordType overload,
+legacy download mapping, and filtered/unfiltered/limited/allRows query
+composition; audit filter check (1/1), Authorization (21/21),
+ConfigurationIntegrity (15/15),
+`npm.cmd run check` (140 files/assets/paths/IDs), targeted Prettier, and
+`git diff --check`. No test files or database records were changed. Actual MySQL
+filtering, existing-row behavior, and rendered display remain unverified. P14
+remains paused.
+
 ### Completed correction - forms and incidents in separate task lists
 
 Implemented docs/SeparateFormAndIncidentTaskListsCorrectionPlan.md. Review Tasks
