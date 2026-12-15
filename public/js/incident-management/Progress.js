@@ -37,17 +37,18 @@
       (stage) => stage.key === tracking.currentStage
     );
     root.replaceChildren(
-      el('h3', '', `${incident.caseNumber} · ${incident.subject}`),
-      el(
-        'p',
-        '',
-        tracking.closed
-          ? incident.workflowVersion === 2
+      el('h3', '', `${incident.caseNumber} · ${incident.subject}`)
+    );
+    if (tracking.closed)
+      root.appendChild(
+        el(
+          'p',
+          '',
+          incident.workflowVersion === 2
             ? 'Case Closed'
             : `Closed · ${tracking.completedProcess ? 'Decision issued' : `Closed during ${current.label.toLowerCase()}`}`
-          : `Current stage: ${current.label}`
-      )
-    );
+        )
+      );
     const scroll = el('div', 'incident-track-scroll');
     scroll.tabIndex = 0;
     scroll.setAttribute(

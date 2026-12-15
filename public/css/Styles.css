@@ -3998,9 +3998,103 @@ legend {
 .incident-track-content-panel .signature-pad {
   max-width: 100%;
 }
+#view-incident-track .incident-track-document-section {
+  margin: 24px 0 0;
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+}
+#view-incident-track
+  .incident-track-document-section:not(.incident-track-document-subgroup)
+  > h3 {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+#view-incident-track
+  .incident-track-document-section.incident-track-document-subgroup {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 6px;
+}
+#view-incident-track
+  .incident-track-document-section.incident-track-document-subgroup
+  > h3 {
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+#view-incident-track .incident-track-document-section .incident-case-field {
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+}
+#view-incident-track .incident-track-readonly-details {
+  margin: 0;
+  row-gap: 12px;
+}
+#view-incident-track .incident-track-readonly-details dt {
+  margin-bottom: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#view-incident-track .incident-track-readonly-details dd {
+  line-height: 1.55;
+}
+#view-incident-track .incident-track-incident-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+#view-incident-track .incident-track-incident-details > div:nth-child(1),
+#view-incident-track .incident-track-incident-details > div:nth-child(4) {
+  grid-column: 1 / -1;
+}
+#view-incident-track .incident-track-incident-details > div:nth-child(2),
+#view-incident-track .incident-track-incident-details > div:nth-child(3) {
+  grid-column: span 1;
+}
+#view-incident-track .incident-track-incident-details > div:nth-child(n + 5) {
+  grid-column: span 1;
+}
+#view-incident-track
+  .incident-track-readonly-details
+  > div.workflow-field-wide {
+  max-width: 82ch;
+}
+#view-incident-track .incident-track-employee-name {
+  font-size: 1.02em;
+  font-weight: 600;
+}
+#view-incident-track
+  .incident-track-document-section
+  .incident-case-field
+  span {
+  line-height: 1.55;
+}
 @media (max-width: 700px) {
   .incident-track-progress {
     grid-template-columns: repeat(var(--incident-stage-count, 8), 132px);
+  }
+  #view-incident-track .incident-track-document-section {
+    margin-top: 20px;
+    padding-top: 16px;
+  }
+  #view-incident-track
+    .incident-track-document-section.incident-track-document-subgroup {
+    margin: 0;
+    padding: 10px 12px;
+  }
+  #view-incident-track
+    .incident-track-document-section:not(.incident-track-document-subgroup)
+    > h3 {
+    font-size: 17px;
   }
   .incident-track-actions > button {
     min-height: 44px;
@@ -4874,6 +4968,12 @@ legend {
   }
   .workflow-details {
     grid-template-columns: minmax(0, 1fr);
+  }
+  #view-incident-track .incident-track-incident-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #view-incident-track .incident-track-incident-details > div {
+    grid-column: 1 / -1;
   }
   .workflow-action-body {
     padding: 12px;

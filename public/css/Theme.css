@@ -419,7 +419,10 @@
     color: #726356;
   }
   .panel.incident-track-content-panel {
-    background: #f5efeb;
+    background: var(--ui-surface);
+    box-shadow: none;
+  }
+  #view-incident-track .panel.incident-track-content-panel:hover {
     box-shadow: none;
   }
   .incident-detail-panel {
@@ -449,6 +452,50 @@
   .incident-detail-panel .incident-case-field {
     background: var(--ui-surface-soft);
     border-color: #eee3d9;
+  }
+  #view-incident-track .incident-track-document-section {
+    border-top-color: #e4d8ce;
+    background: transparent;
+    box-shadow: none;
+  }
+  #view-incident-track
+    .incident-track-document-section:not(.incident-track-document-subgroup)
+    > h3 {
+    color: #75442f;
+    background: #f6f1eb;
+    border-bottom: 1px solid #e9ded2;
+  }
+  #view-incident-track
+    .incident-track-document-section.incident-track-document-subgroup {
+    background: var(--ui-surface-soft);
+  }
+  #view-incident-track
+    .incident-track-document-section.incident-track-document-subgroup
+    > h3 {
+    color: #65584b;
+    background: transparent;
+    border-bottom-color: transparent;
+  }
+  #view-incident-track .incident-track-document-section .incident-case-field {
+    background: transparent;
+    border-color: transparent;
+  }
+  #view-incident-track .incident-track-readonly-details dt,
+  #view-incident-track
+    .incident-track-document-section
+    .incident-case-field
+    strong {
+    color: #6e5d50;
+  }
+  #view-incident-track .incident-track-readonly-details dd,
+  #view-incident-track
+    .incident-track-document-section
+    .incident-case-field
+    span {
+    color: var(--ink);
+  }
+  #view-incident-track .incident-track-employee-name {
+    color: #342922;
   }
   .incident-review-filters {
     border-color: #e4d8ce;
@@ -608,11 +655,13 @@
     box-shadow: var(--ui-shadow);
   }
   #view-user-dashboard > .panel:hover {
-    box-shadow: inset 0 3px 0 var(--section-accent, var(--ui-clay)),
+    box-shadow:
+      inset 0 3px 0 var(--section-accent, var(--ui-clay)),
       var(--ui-shadow);
   }
   #view-leave-requests > .panel:hover {
-    box-shadow: inset 0 3px 0 var(--section-accent, var(--ui-clay)),
+    box-shadow:
+      inset 0 3px 0 var(--section-accent, var(--ui-clay)),
       var(--ui-shadow);
   }
   #view-hr-performance .panel {

@@ -4,9 +4,10 @@
     const el = window.IncidentCaseUI.element;
     const section = el(
       'section',
-      'incident-case-section incident-public-timeline'
+      'incident-case-section incident-public-timeline incident-track-document-section'
     );
-    section.appendChild(el('h3', '', 'Case Timeline'));
+    const heading = el('h3', '', 'Case Timeline');
+    section.appendChild(heading);
     const list = el('ol');
     for (const entry of incident.timeline) {
       const item = el('li');

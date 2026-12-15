@@ -51,19 +51,24 @@ function incidentFileMimeType(file) {
 
 function appendCaseField(parent, label, value) {
   const item = incidentElement('div', 'incident-case-field');
-  item.append(
-    incidentElement('strong', '', label),
-    incidentElement('span', '', value || '—')
-  );
+  const fieldValue = incidentElement('span', '', value || '—');
+  if (/^(Employee Being Reported|Reported By)$/i.test(label))
+    fieldValue.classList.add('incident-track-employee-name');
+  item.append(incidentElement('strong', '', label), fieldValue);
   parent.appendChild(item);
 }
 
 function appendIncidentFieldGroup(parent, title, fields) {
+  const isSubgroup =
+    parent.closest('.incident-case-section') !== null ||
+    parent.classList.contains('incident-party-details');
   const section = incidentElement(
     'section',
-    'incident-case-section incident-detail-panel'
+    'incident-case-section incident-detail-panel incident-track-document-section' +
+      (isSubgroup ? ' incident-track-document-subgroup' : '')
   );
-  section.appendChild(incidentElement('h3', '', title));
+  const heading = incidentElement('h3', '', title);
+  section.appendChild(heading);
   const grid = incidentElement('div', 'incident-case-grid');
   fields.forEach(([label, value]) => appendCaseField(grid, label, value));
   section.appendChild(grid);
@@ -76,15 +81,14 @@ function appendIncidentParticipantList(parent, type, participants) {
   );
   const section = incidentElement(
     'section',
-    'incident-case-section incident-detail-panel'
+    'incident-case-section incident-detail-panel incident-track-document-section'
   );
-  section.appendChild(
-    incidentElement(
-      'h3',
-      '',
-      type === 'INVOLVED' ? 'Names of Persons Involved' : 'Names of Witnesses'
-    )
+  const heading = incidentElement(
+    'h3',
+    '',
+    type === 'INVOLVED' ? 'Names of Persons Involved' : 'Names of Witnesses'
   );
+  section.appendChild(heading);
   if (!people.length) {
     section.appendChild(incidentElement('p', 'note', 'None listed.'));
   } else {
@@ -107,8 +111,12 @@ function appendIncidentParticipantList(parent, type, participants) {
 function renderIncidentSignature(parent, incident, role, title) {
   const signature = incident.signatures.find((item) => item.role === role);
   if (!signature) return;
-  const box = incidentElement('section', 'incident-signature-field');
-  box.appendChild(incidentElement('h3', '', title));
+  const box = incidentElement(
+    'section',
+    'incident-signature-field incident-track-document-section'
+  );
+  const heading = incidentElement('h3', '', title);
+  box.appendChild(heading);
   const image = incidentElement('img', 'incident-signature-image');
   image.src = signature.signature;
   image.alt = title;
@@ -166,9 +174,10 @@ function renderIncidentReport(body, incident) {
 
   const narrative = incidentElement(
     'section',
-    'incident-case-section incident-detail-panel'
+    'incident-case-section incident-detail-panel incident-track-document-section'
   );
-  narrative.appendChild(incidentElement('h3', '', 'Incident Description'));
+  const narrativeHeading = incidentElement('h3', '', 'Incident Description');
+  narrative.appendChild(narrativeHeading);
   narrative.appendChild(
     incidentElement('p', 'incident-case-text', incident.description)
   );
@@ -179,9 +188,10 @@ function renderIncidentReport(body, incident) {
 
   const evidenceSection = incidentElement(
     'section',
-    'incident-case-section incident-detail-panel'
+    'incident-case-section incident-detail-panel incident-track-document-section'
   );
-  evidenceSection.appendChild(incidentElement('h3', '', 'Supporting Evidence'));
+  const evidenceHeading = incidentElement('h3', '', 'Supporting Evidence');
+  evidenceSection.appendChild(evidenceHeading);
   if (!incident.evidence.length) {
     evidenceSection.appendChild(
       incidentElement('p', 'note', 'No evidence attached.')

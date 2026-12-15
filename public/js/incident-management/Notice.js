@@ -2,8 +2,12 @@
 function renderIncidentNte(parent, incident) {
   if (!incident.nte) return;
   const nte = incident.nte;
-  const section = incidentElement('section', 'incident-case-section');
-  section.appendChild(incidentElement('h3', '', 'Notice To Explain'));
+  const section = incidentElement(
+    'section',
+    'incident-case-section incident-track-document-section'
+  );
+  const heading = incidentElement('h3', '', 'Notice To Explain');
+  section.appendChild(heading);
   appendIncidentFieldGroup(section, 'Issued Notice', [
     ['Date Issued', DateUtils.formatDate(nte.issuanceDate)],
     ['Receipt Date', DateUtils.formatDate(nte.receiptDate)],

@@ -3,16 +3,23 @@
   let fieldId = 0;
   const definition = window.IncidentWorkflowDefinition;
   const dateTime = (value) => (value ? DateUtils.formatDateTime(value) : '—');
-  function section(parent, title) {
+  function section(parent, title, className = '') {
     const box = node(
       'section',
       undefined,
-      'incident-case-section incident-detail-panel'
+      `incident-case-section incident-detail-panel ${className}`.trim()
     );
-    box.appendChild(node('h3', title));
+    const heading = node('h3', title);
+    box.appendChild(heading);
     parent.appendChild(box);
     return box;
   }
+  const trackDocumentSection = (parent, title, subgroup = false) =>
+    section(
+      parent,
+      title,
+      `incident-track-document-section${subgroup ? ' incident-track-document-subgroup' : ''}`
+    );
   function input(parent, title, options = {}) {
     const label = node('label', title),
       control = node(
@@ -67,8 +74,12 @@
     parent.appendChild(result);
     return result;
   }
-  function details(parent, values) {
-    const list = node('dl', undefined, 'workflow-details');
+  function details(parent, values, trackReadOnly = false, layoutClass = '') {
+    const list = node(
+      'dl',
+      undefined,
+      `workflow-details${trackReadOnly ? ' incident-track-readonly-details' : ''}${layoutClass ? ` ${layoutClass}` : ''}`
+    );
     for (const [title, value] of values) {
       const pair = node('div');
       if (
@@ -78,7 +89,13 @@
         )
       )
         pair.classList.add('workflow-field-wide');
-      pair.append(node('dt', title), node('dd', value || '—'));
+      const fieldValue = node('dd', value || '—');
+      if (
+        trackReadOnly &&
+        /^(Name|Employee Being Reported|Reported By)$/i.test(title)
+      )
+        fieldValue.classList.add('incident-track-employee-name');
+      pair.append(node('dt', title), fieldValue);
       list.appendChild(pair);
     }
     parent.appendChild(list);
@@ -497,25 +514,34 @@
   }
   function renderRequests(root, incident, reload) {
     if (!incident.informationRequests.length) return;
-    const panel = section(root, 'Information Requests');
+    const panel = trackDocumentSection(root, 'Information Requests');
     for (const request of incident.informationRequests) {
-      const card = section(
+      const card = trackDocumentSection(
         panel,
         request.status === 'PENDING'
           ? 'Awaiting Response'
-          : 'Response Submitted'
+          : 'Response Submitted',
+        true
       );
-      details(card, [
-        ['Requested From', request.recipientEmail],
-        ['Requested By', request.requestedBy],
-        ['Requested On', dateTime(request.createdAt)],
-        ['Information Required', request.requestText]
-      ]);
+      details(
+        card,
+        [
+          ['Requested From', request.recipientEmail],
+          ['Requested By', request.requestedBy],
+          ['Requested On', dateTime(request.createdAt)],
+          ['Information Required', request.requestText]
+        ],
+        true
+      );
       if (request.responseText)
-        details(card, [
-          ['Response', request.responseText],
-          ['Submitted On', dateTime(request.respondedAt)]
-        ]);
+        details(
+          card,
+          [
+            ['Response', request.responseText],
+            ['Submitted On', dateTime(request.respondedAt)]
+          ],
+          true
+        );
       for (const file of incident.files.filter(
         (file) => Number(file.requestId) === Number(request.id)
       )) {
@@ -725,33 +751,48 @@
   const directive = definition.directive;
   function documents(root, incident, includeBlankSections = false) {
     const report = incident.report;
-    const first = section(root, 'I. Employee Information');
+    const first = trackDocumentSection(root, 'I. Employee Information');
     const parties = node('div', undefined, 'incident-party-details');
     first.appendChild(parties);
-    const reported = section(parties, 'Employee Being Reported');
-    details(reported, [
-      ['Name', report.employee.name],
-      ['Position', report.employee.position],
-      ['Department', report.employee.department],
-      ['Immediate Supervisor', report.employee.supervisor]
-    ]);
-    const concerned = section(parties, 'Employee Concerned');
-    details(concerned, [
-      ['Name', report.concernedEmployee?.name || report.employee.name],
+    const reported = trackDocumentSection(
+      parties,
+      'Employee Being Reported',
+      true
+    );
+    details(
+      reported,
       [
-        'Position',
-        report.concernedEmployee?.position || report.employee.position
+        ['Name', report.employee.name],
+        ['Position', report.employee.position],
+        ['Department', report.employee.department],
+        ['Immediate Supervisor', report.employee.supervisor]
       ],
+      true
+    );
+    const concerned = trackDocumentSection(parties, 'Employee Concerned', true);
+    details(
+      concerned,
       [
-        'Department',
-        report.concernedEmployee?.department || report.employee.department
+        ['Name', report.concernedEmployee?.name || report.employee.name],
+        [
+          'Position',
+          report.concernedEmployee?.position || report.employee.position
+        ],
+        [
+          'Department',
+          report.concernedEmployee?.department || report.employee.department
+        ],
+        [
+          'Immediate Supervisor',
+          report.concernedEmployee?.supervisor || report.employee.supervisor
+        ]
       ],
-      [
-        'Immediate Supervisor',
-        report.concernedEmployee?.supervisor || report.employee.supervisor
-      ]
-    ]);
-    const second = section(root, 'II. Details Of The Alleged Incident');
+      true
+    );
+    const second = trackDocumentSection(
+      root,
+      'II. Details Of The Alleged Incident'
+    );
     const involved = (report.involved || [])
       .map((person) => person.name)
       .filter(Boolean)
@@ -760,56 +801,85 @@
       .map((person) => person.name)
       .filter(Boolean)
       .join(', ');
-    details(second, [
-      ['What Happened', report.what],
-      ['Date', DateUtils.formatDate(report.date)],
-      ['Time', DateUtils.formatTime(report.time)],
-      ['Location', report.where],
-      ['Others Involved', involved || report.who],
-      ['Witnesses', witnesses],
-      ['Why Is This Being Reported?', report.why],
-      ['How Did It Happen?', report.how]
-    ]);
+    details(
+      second,
+      [
+        ['What Happened', report.what],
+        ['Date', DateUtils.formatDate(report.date)],
+        ['Time', DateUtils.formatTime(report.time)],
+        ['Location', report.where],
+        ['Others Involved', involved || report.who],
+        ['Witnesses', witnesses],
+        ['Why Is This Being Reported?', report.why],
+        ['How Did It Happen?', report.how]
+      ],
+      true,
+      'incident-track-incident-details'
+    );
     attachments(second, incident, 2);
     if (!incident.nte) return;
     const nte = incident.nte;
-    const third = section(root, 'III. Alleged Company Policy / Rule Violated');
-    details(third, [
-      ['Applicable Policy / Handbook Provision', nte.policy],
-      ['Specific Rule / Section Number', nte.rule],
+    const third = trackDocumentSection(
+      root,
+      'III. Alleged Company Policy / Rule Violated'
+    );
+    details(
+      third,
       [
-        'Preliminary Classification',
-        nte.classification === 'Other'
-          ? nte.otherClassification
-          : nte.classification
+        ['Applicable Policy / Handbook Provision', nte.policy],
+        ['Specific Rule / Section Number', nte.rule],
+        [
+          'Preliminary Classification',
+          nte.classification === 'Other'
+            ? nte.otherClassification
+            : nte.classification
+        ],
+        ['Preliminary Corresponding Penalty', nte.possiblePenalty]
       ],
-      ['Preliminary Corresponding Penalty', nte.possiblePenalty]
-    ]);
-    const fourth = section(root, 'IV. Supporting Documents / Evidence');
-    details(fourth, [
-      ['Evidence Types', (nte.evidenceTypes || []).join(', ')],
-      ['Evidence Details', nte.evidenceDetails]
-    ]);
+      true
+    );
+    const fourth = trackDocumentSection(
+      root,
+      'IV. Supporting Documents / Evidence'
+    );
+    details(
+      fourth,
+      [
+        ['Evidence Types', (nte.evidenceTypes || []).join(', ')],
+        ['Evidence Details', nte.evidenceDetails]
+      ],
+      true
+    );
     attachments(fourth, incident, 4);
     if (incident.rights.maxSection >= 5) {
-      const fifth = section(root, 'V. Directive To Submit Written Explanation');
+      const fifth = trackDocumentSection(
+        root,
+        'V. Directive To Submit Written Explanation'
+      );
       fifth.appendChild(
         node('p', nte.directive || directive, 'incident-case-text')
       );
     }
     if (incident.rights.maxSection >= 6) {
-      const sixth = section(root, 'VI. Issuance And Acknowledgment');
-      details(sixth, [
-        ['IR / NTE Reference', incident.caseNumber],
-        ['Date Issued', DateUtils.formatDate(nte.dateIssued)],
-        ['Issuer Position', nte.issuerPosition],
+      const sixth = trackDocumentSection(
+        root,
+        'VI. Issuance And Acknowledgment'
+      );
+      details(
+        sixth,
         [
-          'Explanation Deadline',
-          incident.deadlineDate
-            ? DateUtils.formatDate(incident.deadlineDate)
-            : 'Not Yet Issued'
-        ]
-      ]);
+          ['IR / NTE Reference', incident.caseNumber],
+          ['Date Issued', DateUtils.formatDate(nte.dateIssued)],
+          ['Issuer Position', nte.issuerPosition],
+          [
+            'Explanation Deadline',
+            incident.deadlineDate
+              ? DateUtils.formatDate(incident.deadlineDate)
+              : 'Not Yet Issued'
+          ]
+        ],
+        true
+      );
       if (includeBlankSections && !incident.receipt)
         details(sixth, [
           ['Employee Acknowledgment Of Receipt', ''],
@@ -833,11 +903,18 @@
         );
     }
     if (incident.explanation && incident.rights.maxSection >= 7) {
-      const seventh = section(root, 'VII. Employee’s Written Explanation');
-      details(seventh, [
-        ['Employee Statement', incident.explanation.statement],
-        ['Submitted On', dateTime(incident.explanation.submittedAt)]
-      ]);
+      const seventh = trackDocumentSection(
+        root,
+        'VII. Employee’s Written Explanation'
+      );
+      details(
+        seventh,
+        [
+          ['Employee Statement', incident.explanation.statement],
+          ['Submitted On', dateTime(incident.explanation.submittedAt)]
+        ],
+        true
+      );
       attachments(seventh, incident, 7);
       if (incident.explanation.signature !== incident.receipt?.signature)
         signed(
@@ -853,65 +930,80 @@
       !incident.explanation &&
       incident.rights.maxSection >= 7
     ) {
-      const seventh = section(root, 'VII. Employee’s Written Explanation');
-      details(seventh, [
-        ['Employee Statement', ''],
-        ['Supporting Documents Submitted', ''],
-        ['Date Submitted', '']
-      ]);
+      const seventh = trackDocumentSection(
+        root,
+        'VII. Employee’s Written Explanation'
+      );
+      details(
+        seventh,
+        [
+          ['Employee Statement', ''],
+          ['Supporting Documents Submitted', ''],
+          ['Date Submitted', '']
+        ],
+        true
+      );
     }
     if (incident.hrReview && incident.rights.maxSection >= 8) {
-      const eighth = section(
+      const eighth = trackDocumentSection(
         root,
         'VIII. HR Administrative Review — Internal Use Only'
       );
       const review = incident.hrReview;
-      details(eighth, [
-        ['Review Indicators', (review.checks || []).join(', ')],
-        ['Date Explanation Received', dateTime(incident.submittedAt)],
-        ['HR Findings / Assessment', review.findings],
+      details(
+        eighth,
         [
-          'Finding',
-          review.finding === 'SUBSTANTIATED'
-            ? 'Violation Established'
-            : 'No Violation Established'
+          ['Review Indicators', (review.checks || []).join(', ')],
+          ['Date Explanation Received', dateTime(incident.submittedAt)],
+          ['HR Findings / Assessment', review.findings],
+          [
+            'Finding',
+            review.finding === 'SUBSTANTIATED'
+              ? 'Violation Established'
+              : 'No Violation Established'
+          ],
+          ['Severity', review.severity],
+          ['Previous Relevant Offenses', String(review.previousOffenses)],
+          ['Recommended Corrective Action', review.correctiveAction],
+          ['Additional Remarks', review.remarks],
+          ['Reviewed By HR', review.reviewerName],
+          ['Review Date', dateTime(review.reviewedAt)],
+          [
+            'Management Approval',
+            incident.management
+              ? incident.management.approved
+                ? 'Approved'
+                : 'Returned'
+              : 'Pending'
+          ],
+          ['Management Approver', incident.management?.approverName],
+          ['Approval / Return Date', dateTime(incident.management?.recordedAt)],
+          ['Management Remarks', incident.management?.remarks]
         ],
-        ['Severity', review.severity],
-        ['Previous Relevant Offenses', String(review.previousOffenses)],
-        ['Recommended Corrective Action', review.correctiveAction],
-        ['Additional Remarks', review.remarks],
-        ['Reviewed By HR', review.reviewerName],
-        ['Review Date', dateTime(review.reviewedAt)],
-        [
-          'Management Approval',
-          incident.management
-            ? incident.management.approved
-              ? 'Approved'
-              : 'Returned'
-            : 'Pending'
-        ],
-        ['Management Approver', incident.management?.approverName],
-        ['Approval / Return Date', dateTime(incident.management?.recordedAt)],
-        ['Management Remarks', incident.management?.remarks]
-      ]);
+        true
+      );
     }
     if (
       includeBlankSections &&
       !incident.hrReview &&
       incident.rights.maxSection >= 8
     ) {
-      const eighth = section(
+      const eighth = trackDocumentSection(
         root,
         'VIII. HR Administrative Review — Internal Use Only'
       );
-      details(eighth, [
-        ['Review Indicators', definition.reviewIndicators.join(' / ')],
-        ['Date Explanation Received', dateTime(incident.submittedAt)],
-        ['HR Findings / Assessment', ''],
-        ['HR Recommendation', ''],
-        ['Reviewed By HR / Date', ''],
-        ['Approved By Authorized Management / Date', '']
-      ]);
+      details(
+        eighth,
+        [
+          ['Review Indicators', definition.reviewIndicators.join(' / ')],
+          ['Date Explanation Received', dateTime(incident.submittedAt)],
+          ['HR Findings / Assessment', ''],
+          ['HR Recommendation', ''],
+          ['Reviewed By HR / Date', ''],
+          ['Approved By Authorized Management / Date', '']
+        ],
+        true
+      );
     }
   }
   function employeeActions(root, incident, reload) {
@@ -998,24 +1090,32 @@
   }
   function extensions(root, incident, reload) {
     if (!incident.extensions.length) return;
-    const panel = section(root, 'Explanation Extension Requests');
+    const panel = trackDocumentSection(root, 'Explanation Extension Requests');
     for (const request of incident.extensions) {
-      const card = section(panel, FormStatus.titleCase(request.status));
-      details(card, [
-        ['Requested Days', String(request.requested_days)],
-        ['Reason', request.reason],
+      const card = trackDocumentSection(
+        panel,
+        FormStatus.titleCase(request.status),
+        true
+      );
+      details(
+        card,
         [
-          'Approved Days',
-          request.approved_days == null ? '—' : String(request.approved_days)
+          ['Requested Days', String(request.requested_days)],
+          ['Reason', request.reason],
+          [
+            'Approved Days',
+            request.approved_days == null ? '—' : String(request.approved_days)
+          ],
+          [
+            'Updated Deadline',
+            request.new_deadline
+              ? DateUtils.formatDate(request.new_deadline)
+              : '—'
+          ],
+          ['HR Remarks', request.review_reason]
         ],
-        [
-          'Updated Deadline',
-          request.new_deadline
-            ? DateUtils.formatDate(request.new_deadline)
-            : '—'
-        ],
-        ['HR Remarks', request.review_reason]
-      ]);
+        true
+      );
       if (
         incident.rights.hr &&
         incident.phase === 'EMPLOYEE' &&
@@ -1334,29 +1434,39 @@
       );
       root.appendChild(actions);
     }
-    const reporter = section(root, 'Reporter Details');
-    details(reporter, [
-      ['Reported By', incident.reporterName],
-      ['Department', incident.department],
-      ['Filed On', dateTime(incident.createdAt)],
+    const reporter = trackDocumentSection(root, 'Reporter Details');
+    details(
+      reporter,
       [
-        'Reviewing HEAD',
-        incident.assignedHeadEmail ||
-          'Awaiting An ADMIN HEAD To Take This Report'
-      ]
-    ]);
+        ['Reported By', incident.reporterName],
+        ['Department', incident.department],
+        ['Filed On', dateTime(incident.createdAt)],
+        [
+          'Reviewing HEAD',
+          incident.assignedHeadEmail ||
+            'Awaiting An ADMIN HEAD To Take This Report'
+        ]
+      ],
+      true
+    );
     documents(root, incident);
     if (incident.hearingStatus !== 'NONE') {
-      const panel = section(root, 'Hearing');
-      details(panel, [
-        ['Status', FormStatus.titleCase(incident.hearingStatus)],
-        ['Hearing Details', incident.hearingDetails],
-        ['Completed On', dateTime(incident.hearingCompletedAt)]
-      ]);
+      const panel = trackDocumentSection(root, 'Hearing');
+      details(
+        panel,
+        [
+          ['Status', FormStatus.titleCase(incident.hearingStatus)],
+          ['Hearing Details', incident.hearingDetails],
+          ['Completed On', dateTime(incident.hearingCompletedAt)]
+        ],
+        true
+      );
       if (incident.hearingCompletionNotes)
-        details(panel, [
-          ['Completion Remarks', incident.hearingCompletionNotes]
-        ]);
+        details(
+          panel,
+          [['Completion Remarks', incident.hearingCompletionNotes]],
+          true
+        );
     }
     renderRequests(root, incident, reload);
     extensions(root, incident, reload);
@@ -1412,33 +1522,41 @@
       }
     }
     if (incident.decision) {
-      const panel = section(root, 'Final Decision');
-      details(panel, [
+      const panel = trackDocumentSection(root, 'Final Decision');
+      details(
+        panel,
         [
-          'Finding',
-          incident.decision.outcome === 'NO_VIOLATION'
-            ? 'No Violation Established'
-            : 'Violation Established'
+          [
+            'Finding',
+            incident.decision.outcome === 'NO_VIOLATION'
+              ? 'No Violation Established'
+              : 'Violation Established'
+          ],
+          ['Findings', incident.decision.findings],
+          ['Approved Corrective Action', incident.decision.correctiveAction],
+          ['Severity', incident.decision.severity],
+          [
+            'Occurrence',
+            incident.decision.occurrence
+              ? String(incident.decision.occurrence)
+              : '—'
+          ],
+          ['Approved By', incident.decision.approvedBy],
+          ['Issued On', dateTime(incident.decision.issuedAt)]
         ],
-        ['Findings', incident.decision.findings],
-        ['Approved Corrective Action', incident.decision.correctiveAction],
-        ['Severity', incident.decision.severity],
-        [
-          'Occurrence',
-          incident.decision.occurrence
-            ? String(incident.decision.occurrence)
-            : '—'
-        ],
-        ['Approved By', incident.decision.approvedBy],
-        ['Issued On', dateTime(incident.decision.issuedAt)]
-      ]);
+        true
+      );
     }
     if (incident.closedAt) {
-      const panel = section(root, 'Closure');
-      details(panel, [
-        ['Closed On', dateTime(incident.closedAt)],
-        ['Closure Reason', incident.closureReason]
-      ]);
+      const panel = trackDocumentSection(root, 'Closure');
+      details(
+        panel,
+        [
+          ['Closed On', dateTime(incident.closedAt)],
+          ['Closure Reason', incident.closureReason]
+        ],
+        true
+      );
     }
     window.IncidentTimeline.render(root, incident);
   }

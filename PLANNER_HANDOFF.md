@@ -6,6 +6,50 @@ relying on the dated implementation context below.
 
 ## Current handoff - December 15, 2026
 
+### Completed P19 correction - remove section chooser and improve content grouping
+
+The user requested removal of Choose a section / Go navigation,
+stronger separation between major sections AND contents inside them, and
+removal of the standalone Current stage: ... caption. Their Employee Information
+screenshot shows the two employee groups blending together and weak label/value
+grouping. Implemented under docs/TrackSectionSeparationCorrectionPlan.md. This
+overrides the earlier section-navigation requirement below. P19 is complete;
+P20 remains paused.
+
+Remove navigation markup/code/styles/lifecycle hooks cleanly, preserving the
+case selector and stage tracker. Use subtle major-heading treatments, measured
+spacing and quiet flat employee-group surfaces with compact label/value grids;
+do not restore orange stripes, shadows or per-value boxes. Remove only the open-
+case current-stage caption, preserving current-step and closed-case information.
+The Details Of The Alleged Incident fields now use aligned fact and paired
+content rows, stacking naturally on narrow screens. Preserve permissions,
+drafts/signatures, actions, print and refresh behavior.
+
+Verification passed: `npm.cmd run check`, syntax and formatting checks,
+`git diff --check`, Track source assertions and a transient Progress DOM check.
+IncidentSecurity passed 5/5, IncidentReview 9/9, and focused Track/print
+BrowserWorkflow checks 2/2. IncidentTracking and
+LegacyIncidentConfidentiality passed 30/35; the same five known failures remain
+in unchanged legacy audit/evidence facade assertions. No test files were edited.
+Rendered appearance remains unverified; no browser or live operation was used.
+
+### Superseded P19 follow-up - long Track case readability and navigation
+
+The first implementation added a way to jump to visible case sections. The user
+later removed that navigation in the correction recorded above. Implemented at
+the time under
+docs/TrackReadabilityAndSectionNavigationPlan.md; P19 is complete and P20 remains
+paused.
+
+Track's read-only current and legacy details use one outer document surface,
+section whitespace and light separators. Person subgroups and field values no
+longer have nested card outlines or orange/green stripes. A compact sticky Go to
+section selector is built from visible rendered headings after each accepted
+render; it stays outside draft listeners, scrolls and focuses in place, and
+clears targets on case changes and empty states. Actions, role gates, evidence,
+signatures, Case Timeline, print behavior, stage tracking and P19 improvements
+remain in place. The guide and shared asset version were updated.
+
 ### Completed P19 - Incident Management / Track
 
 P19 makes each current-workflow action disclosure identify its purpose beside
@@ -21,17 +65,24 @@ action row as Issue/Save or Submit/Save, reusing the existing
 
 Case-specific server access, section masking, protected evidence endpoints,
 role-specific actions, signatures, attachments, printable documents, and legacy
-read-only behavior remain unchanged. `public/index.html` uses the shared
-`20261215-p19-track-2` asset version for styles and the fragment loader.
+read-only behavior remain unchanged. The readability follow-up adds no server
+or database changes. `public/index.html` uses the shared
+`20261215-p19-track-3` asset version for styles and the fragment loader.
 
-Verification passed: `npm.cmd run check` (140 files/assets/paths/IDs), syntax
-checks for both changed incident controllers, targeted Prettier, and
-`git diff --check`. No incident workflow/browser tests are present in the
-current `tests/` directory; no tests were edited or run. No Browser Use, live
-API, database or migration operation was used. Rendered layout, focus,
-screen-reader output and live role-specific workflows remain unverified. P20
-Incident Management / Review remains paused; stop before P20 until explicit
-resume.
+Verification passed: `npm.cmd run check` (140 JavaScript files/assets/paths/IDs),
+syntax checks for all changed incident controllers, targeted Prettier,
+`git diff --check`, source assertions, and a transient DOM stub for visible
+targets, scroll/focus, role-rendered lists, clean/dirty refresh, draft retention,
+case switches, legacy rendering and empty cleanup. `IncidentSecurity` passed
+5/5; `IncidentReview` passed 9/9; the focused BrowserWorkflow Track/print checks
+passed 2/2. The broader focused BrowserWorkflow run had three failures on older
+visible-label/detail-text expectations. `IncidentTracking` plus
+`LegacyIncidentConfidentiality` had 30/35 pass; five failures were in legacy
+audit/evidence facade assertions against unchanged server code. No tests were
+edited. No Browser Use, live API, database, migration or other live operation
+was used. Rendered appearance, sticky positioning, focus styling and real
+role-specific workflows remain unverified. P20 Incident Management / Review
+remains paused; stop before P20 until explicit resume.
 
 ### Completed P18 - Incident Management / File
 
