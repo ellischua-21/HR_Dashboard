@@ -6,6 +6,36 @@ relying on the dated implementation context below.
 
 ## Current handoff - December 15, 2026
 
+### Completed P17 - Update Changelog
+
+P17 changed the textarea label to **Changelog message** and gives each existing
+role option a 32px minimum clickable label height. The five role choices,
+checked defaults, order, wrapping, publish flow and ADMIN-only server permission
+remain unchanged. `public/index.html` now uses the shared
+`20261215-p17-changelog-1` asset version for styles and the fragment loader.
+Existing changelog service tests passed (17/17), focused publish UI checks
+passed (2/2), as did the structural, formatting, source and diff checks. No
+tests, authorization rules, server behavior, database or stored history changed.
+Rendered appearance and assistive-technology output remain unverified. P18 is
+paused until the user's next explicit resume.
+
+### Completed P16 correction - rejected announcement heading and audience notes
+
+The user supplied old/new screenshots and rejected the duplicated Create
+Announcement heading and new audience notes as contrary to the design direction.
+Implemented docs/AnnouncementUiCorrectionAndReviewPlan.md. The duplicate
+fragment heading and composer/popup audience notes and their dead code/styles
+are removed. The shell title, useful empty state, 16px panel gap and existing
+publishing/recipient behavior remain. Preserve all unrelated uncommitted work.
+
+The P16 brief falsely diagnosed no composer heading by overlooking the shell
+title in Main.js; role-context notes were added without a demonstrated task need.
+Behavior checks did not establish improved design. The correction reviewed the
+shell and fragment, removed those additions, and retains useful panel spacing
+and all publishing/recipient behavior. P01-P16 were recorded complete at that
+checkpoint; the user later resumed P17, now complete. No new rule catalog or
+design-guide rewrite.
+
 ### Completed plan - suppress passive read/view audit entries
 
 Implemented docs/AuditReadViewSuppressionImplementationPlan.md. AuditService
@@ -445,9 +475,9 @@ tests also passed as a focused run (2/2).
 The user works with a planner/prompt writer and manually switches to Luna for
 implementation. Planning requests produce inspected, concrete instructions;
 they do not authorize application implementation. The latest saved active plan
-records **P01-P15 complete, 15 of 28**. P15 Reports / Audit Logs is complete.
-**P16 Reports / Create Announcement** is next only after explicit resume.
-Complete only that page when resumed, save the checkpoint and stop before P17.
+records **P01-P17 complete, 17 of 28**. P17 Reports / Update Changelog is
+complete. **P18 Incident Management / File** is next only after explicit resume.
+Complete only that page when resumed, save the checkpoint and stop before P19.
 
 Read AGENTS.md, relevant README sections, the current
 docs/UiUxPageByPageImplementationPlan.md, and docs/SharedControls.md. Read
@@ -511,11 +541,19 @@ The existing audit filter test passed (1/1), Authorization passed (21/21),
 `npm.cmd run check` passed (140 files/assets), and source assertions,
 formatting and `git diff --check` passed. No tests, permissions, service,
 stored audit history or live data changed. Rendered layout and assistive-
-technology output remain unverified; P16 remains paused.
+technology output remain unverified.
+
+P16's composer and recipient dialog have no added audience explanations; the
+shell title, previous-announcement list, popup content and 16px panel gap remain.
+`AnnouncementAudience.test.js` passed (4/4), the focused existing
+notification-popup check passed (1/1), and `npm.cmd run check`, targeted
+Prettier, JavaScript syntax checks and `git diff --check` passed after the
+correction. No tests, permissions, server, database, recipients, acknowledgment
+or stored history changed. Rendered variants remain unverified.
 
 For the UI/UX sequence only: after the user's next explicit UI/UX resume,
-inspect and implement only P16 from the active plan. Save actual outcomes/limits
-in history, update its checkpoint and stop before P17. The separately authorized
+inspect and implement only P18 from the active plan. Save actual outcomes/limits
+in history, update its checkpoint and stop before P19. The separately authorized
 feature plans above do not advance the UI/UX sequence. The dated details below
 are reference history; their earlier P11-P13 pending instructions are
 superseded here.
@@ -622,28 +660,29 @@ end-to-end deployment were not thereby verified.
 
 ## Persistence and next-chat instruction
 
-### Active UI/UX cleanup handoff — December 11, 2026
+### Active UI/UX cleanup handoff — December 15, 2026
 
 Use docs/UiUxPageByPageImplementationPlan.md as the compact, authoritative
 execution brief and checkpoint. Read docs/HrisUiUxRulesForLuna.md completely:
 all 11 categories and 180 entries, retrieving truncated ranges. Both planner
 and implementer must do this in a new chat or after the guide changes.
 
-Latest checkpoint after the user's explicit resume: **P13 Reports / Executive
-Summary is complete**. P01-P13 are recorded, 13 of 28; P14 HR Reports is pending
-until explicit resume. The print-visible report context now includes the actual
-period, prior-year comparison date, and selected company/department. Chart data
-is also available as text, and empty charts/tables have explicit messages.
-Existing filters, KPI/chart hierarchy, aggregate values, API and ADMIN-only
-authorization were preserved. Existing `Authorization.test.js` passed 21/21
-before and after; `npm.cmd run check`, targeted Prettier, `node --check
-public/js/Reports.js`, and `git diff --check` passed. No test files changed.
-No Browser Use, rendered or print output, or live API/database behavior was
-verified. Layout, contrast, focus, assistive-technology output, and print
-pagination remain unverified. Asset version:
-`20261214-p13-executive-summary-1`. See the active plan and implementation
-history. Dated P12 and earlier checkpoint notes below preserve prior history;
-the active plan is authoritative and stops before P14.
+Latest checkpoint after the user's explicit P17 resume: **P17 Reports / Update
+Changelog is complete**. P01-P17 are recorded, 17 of 28; P18 Incident
+Management / File remains paused until explicit resume. The field label says
+Changelog message; role labels have a 32px minimum target height and still wrap.
+All five roles remain checked by default, and ADMIN-only permission, audience
+selection, publication feedback and stored history are unchanged.
+
+Existing `Changelog.test.js` passed 17/17. Focused BrowserWorkflow checks for
+selected-role publishing/retry and empty-audience rejection passed 2/2.
+`npm.cmd run check`, targeted Prettier, source assertions and `git diff --check`
+passed. No test files changed. No Browser Use, rendered role variants, live API,
+or database operation was used. Rendered wrapping, focus and screen-reader output
+remain unverified. Asset version: `20261215-p17-changelog-1`. See the active plan
+and implementation history. Stop before P18.
+Dated P16 and earlier checkpoint notes below preserve prior history; the active
+plan is authoritative and stops before P18.
 
 The previous plan/root UI notes were archived without losing their content in
 docs/UiUxPageByPageImplementationHistory.md. Read only history relevant to the

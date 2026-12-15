@@ -627,7 +627,7 @@ async function loadAnnouncementsForManagement() {
   const list = $('announcement-list');
   list.replaceChildren();
   if (!announcements.length) {
-    list.appendChild(el('p', 'No announcements have been published.'));
+    list.appendChild(el('p', 'No announcements have been published.', 'note'));
     return;
   }
   announcements.forEach((announcement) => {
