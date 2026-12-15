@@ -33,6 +33,164 @@ const sameEmail = (left, right) =>
   String(right || '')
     .trim()
     .toLowerCase();
+const taskStates = new Set([
+  'ALL',
+  'UNASSIGNED',
+  'READY',
+  'WAITING',
+  'COMPLETED'
+]);
+const incidentStages = new Set([
+  'IR FILED',
+  'PENDING SIGNATURE',
+  'SIGNED',
+  'UNDER_REVIEW',
+  'UNDER INVESTIGATION',
+  'NTE ISSUED',
+  'EXPLANATION SENT',
+  'EVALUATION',
+  'DECISION ISSUED',
+  'CLOSED',
+  'NO_VIOLATION',
+  'WRITTEN_WARNING',
+  'SUSPENSION',
+  'TERMINATION',
+  'OTHER_CORRECTIVE_ACTION',
+  'CLOSED_FOR_DOCUMENTATION',
+  'INVESTIGATION_CLOSED',
+  'UNDER_HR_REVIEW',
+  'UNDER_HEAD_REVIEW'
+]);
+const taskStages = new Set(['HEAD', 'HR']);
+const assignmentStatuses = new Set([
+  'ALL',
+  'UNASSIGNED',
+  'CURRENT_OWNER',
+  'TRANSFERRED',
+  'COMPLETED'
+]);
+function readFilterObject(value, name, allowedKeys) {
+  if (value === undefined) return {};
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => !allowedKeys.has(key))
+  )
+    throw httpError(`Choose valid ${name} filters.`, 400);
+  return value;
+}
+function filterText(filters, key, fallback = '') {
+  const value = filters[key];
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string')
+    throw httpError('Choose valid performance filters.', 400);
+  return value;
+}
+function submissionDate(filters, name) {
+  const date = filterText(filters, 'submittedDate');
+  if (date && !isValidDate(date))
+    throw httpError(`Choose a valid ${name} submission date.`, 400);
+  return { date, active: Boolean(date) };
+}
+function submissionDateSql(column, date) {
+  return {
+    sql: `${column} >= ? AND ${column} < DATE_ADD(?, INTERVAL 1 DAY)`,
+    values: [`${date} 00:00:00`, `${date} 00:00:00`]
+  };
+}
+function taskSubmissionDateSql(filter) {
+  if (!filter.active) return { sql: '', values: [] };
+  const forms = submissionDateSql('f.submitted_at', filter.date),
+    start = Date.parse(`${filter.date}T00:00:00+08:00`),
+    nextDay = start + 86400000;
+  return {
+    sql: `OR (t.resource_type = 'FORM' AND (${forms.sql} OR (f.submitted_at IS NULL AND EXISTS (
+      SELECT 1 FROM hr_task_events registered_submission
+      WHERE registered_submission.task_id = t.id
+        AND registered_submission.action = 'REGISTERED'
+        AND registered_submission.event_ms >= ? AND registered_submission.event_ms < ?
+    ))))`,
+    values: [...forms.values, start, nextDay]
+  };
+}
+function assignmentTaskSubmissionDateSql(filter) {
+  if (!filter.active) return { sql: '', values: [] };
+  const incidents = submissionDateSql('i.created_at', filter.date);
+  return {
+    sql: `OR (t.resource_type = 'INCIDENT' AND ${incidents.sql})`,
+    values: incidents.values
+  };
+}
+function timestampMs(value) {
+  if (value == null || value === '') return null;
+  const date = DateUtils.displayTimestamp(value),
+    timestamp = date.getTime();
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+function taskRank(task) {
+  if (
+    task.state === 'COMPLETED' ||
+    (task.type === 'FORM' &&
+      ['APPROVED', 'REJECTED'].includes(task.parentFormStatus))
+  )
+    return 2;
+  return !task.owner && task.state !== 'WAITING' ? 0 : 1;
+}
+function compareKnownDates(left, right, descending = false) {
+  if (left == null && right == null) return 0;
+  if (left == null) return 1;
+  if (right == null) return -1;
+  return descending ? right - left : left - right;
+}
+function compareTaskOrder(left, right) {
+  const leftRank = taskRank(left),
+    rightRank = taskRank(right);
+  if (leftRank !== rightRank) return leftRank - rightRank;
+  const dateOrder =
+    leftRank === 2
+      ? compareKnownDates(left.completionSortMs, right.completionSortMs, true)
+      : compareKnownDates(left.submissionSortMs, right.submissionSortMs);
+  return (
+    dateOrder ||
+    left.type.localeCompare(right.type) ||
+    left.resourceId - right.resourceId ||
+    String(left.phase || '').localeCompare(String(right.phase || '')) ||
+    left.id - right.id
+  );
+}
+function assignmentRank(assignment) {
+  if (
+    assignment.ownershipStatus === 'UNASSIGNED' &&
+    !['COMPLETED', 'WAITING'].includes(assignment.state)
+  )
+    return 0;
+  if (assignment.isCurrentTask && assignment.state !== 'COMPLETED') return 1;
+  return 2;
+}
+function compareAssignmentOrder(left, right) {
+  const leftRank = assignmentRank(left),
+    rightRank = assignmentRank(right);
+  if (leftRank !== rightRank) return leftRank - rightRank;
+  return (
+    compareKnownDates(left.submissionSortMs, right.submissionSortMs) ||
+    String(left.taskId).localeCompare(String(right.taskId), undefined, {
+      numeric: true
+    }) ||
+    String(left.email || '').localeCompare(String(right.email || ''))
+  );
+}
+function taskMatchesFilters(task, filters, dateFilter) {
+  return (
+    (!filters.templateKey || task.templateKey === filters.templateKey) &&
+    (!filters.stage || task.stage === filters.stage) &&
+    (!dateFilter.active || task.submissionDate === dateFilter.date) &&
+    (filters.state === 'ALL' ||
+      (filters.state === 'UNASSIGNED'
+        ? !task.owner && task.state !== 'COMPLETED'
+        : task.state === filters.state))
+  );
+}
 function completedReviewer(row) {
   if (row.resource_type !== 'FORM' || row.state !== 'COMPLETED') return null;
   const eventActor =
@@ -92,17 +250,59 @@ async function getDashboard(req, input = {}) {
   )
     throw httpError('Choose a valid date range of up to one year.', 400);
   const type = input.type || 'ALL',
-    state = input.state || 'ALL',
+    taskFilterInput = readFilterObject(
+      input.taskFilters,
+      'task-list',
+      new Set(['templateKey', 'submittedDate', 'stage', 'state'])
+    ),
+    assignmentFilterInput = readFilterObject(
+      input.assignmentFilters,
+      'assignment-list',
+      new Set(['submittedDate', 'stage', 'ownership'])
+    ),
+    state = filterText(
+      taskFilterInput,
+      'state',
+      filterText(input, 'state', 'ALL')
+    ),
+    taskDate = submissionDate(taskFilterInput, 'task-list'),
+    assignmentDate = submissionDate(assignmentFilterInput, 'assignment-list'),
+    templateKey = filterText(taskFilterInput, 'templateKey'),
+    taskStage = filterText(taskFilterInput, 'stage'),
+    assignmentStage = filterText(assignmentFilterInput, 'stage'),
+    assignmentStatus = filterText(assignmentFilterInput, 'ownership', 'ALL'),
     email = String(input.email || '').toLowerCase();
   if (!['DAY', 'WEEK', 'MONTH'].includes(input.interval || 'WEEK'))
     throw httpError('Choose a valid chart interval.', 400);
-  if (
-    !['ALL', 'FORM', 'INCIDENT'].includes(type) ||
-    !['ALL', 'UNASSIGNED', 'READY', 'WAITING', 'COMPLETED'].includes(state)
-  )
+  if (!['ALL', 'FORM', 'INCIDENT'].includes(type) || !taskStates.has(state))
     throw httpError('Choose valid performance filters.', 400);
+  if (
+    (templateKey &&
+      !templates.some((template) => template.key === templateKey)) ||
+    (taskStage && !taskStages.has(taskStage)) ||
+    (assignmentStage && !incidentStages.has(assignmentStage)) ||
+    !assignmentStatuses.has(assignmentStatus)
+  )
+    throw httpError('Choose valid task-list filters.', 400);
+  const taskFilters = {
+      templateKey,
+      stage: taskStage,
+      state,
+      submittedDate: taskDate.date
+    },
+    assignmentFilters = {
+      stage: assignmentStage,
+      ownership: assignmentStatus,
+      submittedDate: assignmentDate.date
+    };
   const start = Date.parse(`${from}T00:00:00+08:00`),
-    end = Date.parse(`${to}T23:59:59.999+08:00`);
+    end = Date.parse(`${to}T23:59:59.999+08:00`),
+    taskSubmissionFilter = taskSubmissionDateSql(taskDate),
+    assignmentTaskSubmissionFilter =
+      assignmentTaskSubmissionDateSql(assignmentDate),
+    assignmentSubmissionFilter = assignmentDate.active
+      ? submissionDateSql('i.created_at', assignmentDate.date)
+      : null;
   const [[accounts], [formRows], [incidentReviews], [assignments], [tracked]] =
     await Promise.all([
       pool.execute(
@@ -153,20 +353,29 @@ async function getDashboard(req, input = {}) {
         `SELECT t.id AS taskId, t.resource_id AS incidentId, i.case_number AS caseNumber, i.subject,
           e.owner_email AS email, COALESCE(NULLIF(u.full_name, ''), e.owner_email) AS reviewerName,
           MAX(e.event_ms) AS takenMs, t.owner_email AS currentOwner, t.state,
+          t.stage, i.created_at AS submittedAt,
           MAX(CASE WHEN ${incidentScope.sql} THEN 1 ELSE 0 END) AS canViewCase
         FROM hr_task_events e JOIN hr_tasks t ON t.id = e.task_id AND t.resource_type = 'INCIDENT'
         JOIN incident_reports i ON i.id = t.resource_id
         JOIN user_roles u ON ${sameCollationEqualsSql('u.email', 'e.owner_email')} AND u.role = 'HR'
-        WHERE e.action IN ('TAKEN', 'REASSIGNED') AND e.event_ms BETWEEN ? AND ?
-        GROUP BY t.id, t.resource_id, i.case_number, i.subject, e.owner_email, u.full_name, t.owner_email, t.state
+        WHERE e.action IN ('TAKEN', 'REASSIGNED') AND ${assignmentSubmissionFilter?.sql || 'e.event_ms BETWEEN ? AND ?'}
+        GROUP BY t.id, t.resource_id, i.case_number, i.subject, e.owner_email, u.full_name, t.owner_email, t.state, t.stage, i.created_at
         ORDER BY takenMs DESC, t.id DESC`,
-        [...incidentScope.values, start, end]
+        [
+          ...incidentScope.values,
+          ...(assignmentSubmissionFilter
+            ? assignmentSubmissionFilter.values
+            : [start, end])
+        ]
       ),
       pool.execute(
         `SELECT t.*, COALESCE(NULLIF(owner_employee.name, ''), NULLIF(u.full_name, ''), t.owner_email) AS ownerName,
       COALESCE(f.control_no, i.case_number) AS reference,
       COALESCE(i.subject, f.template_key) AS title,
       COALESCE(i.reported_employee_name, applicant.full_name, f.user_email) AS employeeName,
+      f.template_key AS templateKey, COALESCE(f.submitted_at, i.created_at) AS submittedAt,
+      (SELECT MIN(registered.event_ms) FROM hr_task_events registered
+        WHERE registered.task_id = t.id AND registered.action = 'REGISTERED') AS registeredMs,
       ${submitterRoleSql('f')} AS submitterRole,
       f.status AS parentFormStatus, f.review_stage AS parentReviewStage,
       f.reviewed_by AS finalReviewerEmail, f.reviewed_at AS finalReviewedAt,
@@ -212,8 +421,14 @@ async function getDashboard(req, input = {}) {
         AND ${activeFormTaskSql('t', 'f')}
         AND (t.resource_type <> 'FORM' OR t.phase <> 'HEAD' OR f.id IS NULL
           OR ${submitterRoleSql('f')} = 'HR')
-        AND (t.state <> 'COMPLETED' OR t.completed_ms BETWEEN ? AND ?)`,
-        [...incidentScope.values, start, end]
+        AND (t.state <> 'COMPLETED' OR t.completed_ms BETWEEN ? AND ? ${taskSubmissionFilter.sql} ${assignmentTaskSubmissionFilter.sql})`,
+        [
+          ...incidentScope.values,
+          start,
+          end,
+          ...taskSubmissionFilter.values,
+          ...assignmentTaskSubmissionFilter.values
+        ]
       )
     ]);
   const visibleTracked = tracked.filter(
@@ -271,12 +486,26 @@ async function getDashboard(req, input = {}) {
     const ownerMs =
       (creditMap.get(`${row.id}:${row.owner_email?.toLowerCase()}`) || 0) +
       live;
+    const registeredMs =
+        row.registeredMs == null ? null : Number(row.registeredMs),
+      submittedAt =
+        row.submittedAt ??
+        (Number.isFinite(registeredMs) ? new Date(registeredMs) : null),
+      submittedMs = timestampMs(submittedAt),
+      submittedDate =
+        submittedMs == null ? '' : DateUtils.manilaDate(new Date(submittedMs)),
+      completedMs = row.completed_ms == null ? null : Number(row.completed_ms);
     return {
       id: Number(row.id),
       type: row.resource_type,
       resourceId: Number(row.resource_id),
       phase: row.phase,
       reference: row.reference,
+      templateKey: row.templateKey || null,
+      submittedAt,
+      submissionDate: submittedDate,
+      submissionSortMs: submittedMs,
+      completionSortMs: completedMs ?? timestampMs(row.finalReviewedAt),
       title:
         row.resource_type === 'FORM'
           ? templates.find((template) => template.key === row.title)?.title ||
@@ -310,7 +539,7 @@ async function getDashboard(req, input = {}) {
       ownerActiveMs: ownerMs - live,
       takenMs: row.taken_ms == null ? null : Number(row.taken_ms),
       lastActionMs: row.lastActionMs == null ? null : Number(row.lastActionMs),
-      completedMs: row.completed_ms == null ? null : Number(row.completed_ms),
+      completedMs,
       serverNow: now
     };
   });
@@ -336,7 +565,14 @@ async function getDashboard(req, input = {}) {
   ].filter(
     (row) => selected(row.type) && (!email || row.email.toLowerCase() === email)
   );
-  const selectedTasks = tasks.filter(
+  const metricTasks = tasks.filter(
+    (task) =>
+      task.state !== 'COMPLETED' ||
+      (Number.isFinite(task.completedMs) &&
+        task.completedMs >= start &&
+        task.completedMs <= end)
+  );
+  const selectedTasks = metricTasks.filter(
     (task) =>
       selected(task.type) &&
       (!email ||
@@ -346,9 +582,25 @@ async function getDashboard(req, input = {}) {
   );
   // Backlog is the current HR-wide queue, including work with no reviewer yet.
   // Reviewer and completion-date filters must not hide that unassigned work.
-  const backlog = tasks.filter(
+  const backlog = metricTasks.filter(
     (task) => selected(task.type) && task.state !== 'COMPLETED'
   );
+  const formTaskListCandidates = tasks.filter(
+    (task) =>
+      task.type === 'FORM' &&
+      type !== 'INCIDENT' &&
+      (!email ||
+        (task.type === 'FORM' && task.state === 'COMPLETED'
+          ? task.completedBy?.toLowerCase() === email
+          : task.owner?.toLowerCase() === email))
+  );
+  const availableTaskStages = [
+    ...new Map(
+      formTaskListCandidates
+        .filter((task) => task.stage)
+        .map((task) => [task.stage, { value: task.stage, type: task.type }])
+    ).values()
+  ];
   // Count reports, not activity rows. Multiple stages/actions on the same report
   // earn one reviewed-report count per HR in the selected period.
   const reviewedIncidents = new Map();
@@ -405,6 +657,116 @@ async function getDashboard(req, input = {}) {
     bucket[row.type === 'FORM' ? 'forms' : 'incidents']++;
     buckets.set(key, bucket);
   }
+  const publicTask = ({
+    submittedAt,
+    submissionDate: _submissionDate,
+    submissionSortMs: _submissionSortMs,
+    completionSortMs: _completionSortMs,
+    ...task
+  }) => ({
+    ...task,
+    ...(task.type !== 'INCIDENT' || task.canViewCase ? { submittedAt } : {})
+  });
+  const assignmentRows = new Map();
+  const assignmentKey = (taskId, owner) =>
+    `${taskId}:${String(owner || '')
+      .trim()
+      .toLowerCase()}`;
+  assignments
+    .filter((row) => !email || row.email.toLowerCase() === email)
+    .forEach((row) => {
+      const canViewCase = Boolean(row.canViewCase),
+        takenMs = row.takenMs == null ? null : Number(row.takenMs),
+        taskId = Number(row.taskId),
+        isCurrent = sameEmail(row.currentOwner, row.email);
+      assignmentRows.set(assignmentKey(taskId, row.email), {
+        taskId,
+        incidentId: Number(row.incidentId),
+        caseNumber: row.caseNumber,
+        subject: canViewCase ? row.subject : '',
+        email: row.email,
+        reviewerName: row.reviewerName,
+        takenMs: Number.isFinite(takenMs) ? takenMs : null,
+        currentOwner: row.currentOwner,
+        state: row.state,
+        stage: row.stage,
+        submissionSortMs: timestampMs(row.submittedAt),
+        canViewCase,
+        ownershipStatus: isCurrent
+          ? row.state === 'COMPLETED'
+            ? 'COMPLETED'
+            : 'CURRENT_OWNER'
+          : 'TRANSFERRED',
+        isCurrentTask: isCurrent,
+        type: 'INCIDENT',
+        resourceId: Number(row.incidentId),
+        reference: row.caseNumber,
+        title: canViewCase ? row.subject : 'Restricted Incident',
+        owner: row.currentOwner,
+        ownerName: isCurrent ? row.reviewerName : null,
+        canReassign: false
+      });
+    });
+  for (const task of tasks) {
+    if (task.type !== 'INCIDENT') continue;
+    if (assignmentDate.active && task.submissionDate !== assignmentDate.date)
+      continue;
+    if (email && !sameEmail(task.owner, email)) continue;
+    if (!task.owner && task.state === 'COMPLETED') continue;
+    const key = assignmentKey(task.id, task.owner),
+      existing = assignmentRows.get(key),
+      isUnassigned = !task.owner && task.state !== 'COMPLETED';
+    assignmentRows.set(key, {
+      ...existing,
+      taskId: task.id,
+      incidentId: task.resourceId,
+      caseNumber: task.reference,
+      subject: task.canViewCase ? task.title : '',
+      email: task.owner || null,
+      reviewerName: task.owner
+        ? existing?.reviewerName || task.ownerName || task.owner
+        : 'Unassigned',
+      takenMs: task.owner
+        ? (existing?.takenMs ??
+          (Number.isFinite(task.takenMs) ? task.takenMs : null))
+        : null,
+      currentOwner: task.owner,
+      state: task.state,
+      stage: task.stage,
+      submissionSortMs: task.submissionSortMs,
+      canViewCase: task.canViewCase,
+      ownershipStatus: isUnassigned
+        ? 'UNASSIGNED'
+        : task.state === 'COMPLETED'
+          ? 'COMPLETED'
+          : 'CURRENT_OWNER',
+      isCurrentTask: true,
+      type: 'INCIDENT',
+      resourceId: task.resourceId,
+      reference: task.reference,
+      title: task.title,
+      owner: task.owner,
+      ownerName: task.ownerName,
+      canReassign: task.canReassign
+    });
+  }
+  const assignmentCandidates = [...assignmentRows.values()];
+  const availableAssignmentStages = [
+    ...new Set(assignmentCandidates.map((row) => row.stage).filter(Boolean))
+  ];
+  const filteredAssignments =
+    type === 'FORM'
+      ? []
+      : assignmentCandidates
+          .filter(
+            (row) =>
+              (!assignmentFilters.stage ||
+                row.stage === assignmentFilters.stage) &&
+              (assignmentFilters.ownership === 'ALL' ||
+                row.ownershipStatus === assignmentFilters.ownership)
+          )
+          .sort(compareAssignmentOrder)
+          .map(({ submissionSortMs: _submissionSortMs, ...row }) => row);
   return {
     from,
     to,
@@ -424,29 +786,17 @@ async function getDashboard(req, input = {}) {
           .map((task) => task.duration)
       )
     },
-    tasks: selectedTasks
-      .filter(
-        (task) =>
-          state === 'ALL' ||
-          (state === 'UNASSIGNED'
-            ? !task.owner && task.state !== 'COMPLETED'
-            : task.state === state)
-      )
-      .sort((a, b) => b.duration - a.duration),
+    tasks: formTaskListCandidates
+      .filter((task) => taskMatchesFilters(task, taskFilters, taskDate))
+      .sort(compareTaskOrder)
+      .map(publicTask),
+    taskAnalytics: selectedTasks.map(publicTask),
+    taskStages: availableTaskStages,
     trend: [...buckets.values()].sort((a, b) =>
       a.period.localeCompare(b.period)
     ),
-    incidentAssignments:
-      type === 'FORM'
-        ? []
-        : assignments
-            .filter((row) => !email || row.email.toLowerCase() === email)
-            .map((row) => ({
-              ...row,
-              subject: row.canViewCase ? row.subject : '',
-              canViewCase: Boolean(row.canViewCase),
-              takenMs: Number(row.takenMs)
-            }))
+    incidentAssignments: filteredAssignments,
+    assignmentStages: availableAssignmentStages
   };
 }
 async function history(req, taskId) {

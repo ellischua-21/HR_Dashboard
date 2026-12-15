@@ -1,9 +1,96 @@
 (function () {
   let data,
     version = 0,
-    filtersDirty = false;
+    filtersDirty = false,
+    taskFiltersDirty = false,
+    assignmentFiltersDirty = false,
+    appliedReportFilters = null,
+    appliedTaskFilters = {
+      templateKey: '',
+      submittedDate: '',
+      stage: '',
+      state: 'ALL'
+    },
+    appliedAssignmentFilters = {
+      submittedDate: '',
+      stage: '',
+      ownership: 'ALL'
+    };
   const charts = new Map();
   const byId = (id) => document.getElementById(`performance-${id}`);
+  function readReportFilters() {
+    return {
+      from: byId('from').value,
+      to: byId('to').value,
+      email: byId('reviewer').value,
+      type: byId('type').value,
+      interval: byId('interval').value
+    };
+  }
+  function addStageOptions(select, stages, incidentOnly = false) {
+    const existing = new Set([...select.options].map((option) => option.value));
+    [...new Set(stages)]
+      .filter((stage) => stage && !existing.has(stage.value || stage))
+      .map((stage) =>
+        typeof stage === 'string' ? { value: stage, type: 'INCIDENT' } : stage
+      )
+      .filter((stage) => !incidentOnly || stage.type === 'INCIDENT')
+      .sort((left, right) => {
+        const label = (stage) =>
+          stage.type === 'INCIDENT'
+            ? window.IncidentProgress?.label(stage.value) || stage.value
+            : FormStatus.titleCase(stage.value);
+        return label(left).localeCompare(label(right));
+      })
+      .forEach((stage) => {
+        const label =
+          stage.type === 'INCIDENT'
+            ? window.IncidentProgress?.label(stage.value) || stage.value
+            : FormStatus.titleCase(stage.value);
+        select.add(new Option(label, stage.value));
+      });
+  }
+  function initTaskTypeOptions() {
+    const select = byId('task-type');
+    select.replaceChildren(new Option('All Form Types', ''));
+    FORM_TEMPLATES.forEach((template) =>
+      select.add(new Option(template.title, template.key))
+    );
+  }
+  function syncTaskTypeDisabled() {
+    byId('task-type').disabled = byId('type').value === 'INCIDENT';
+  }
+  function readTaskFilters() {
+    return {
+      templateKey: byId('task-type').value,
+      submittedDate: byId('task-date').value,
+      stage: byId('task-stage').value,
+      state: byId('state').value
+    };
+  }
+  function readAssignmentFilters() {
+    return {
+      submittedDate: byId('assignment-date').value,
+      stage: byId('assignment-stage').value,
+      ownership: byId('assignment-status').value
+    };
+  }
+  function validDate(id) {
+    return byId(id).reportValidity();
+  }
+  function anyFiltersBeingEdited() {
+    const active = document.activeElement;
+    return (
+      filtersDirty ||
+      taskFiltersDirty ||
+      assignmentFiltersDirty ||
+      byId('filters').contains(active) ||
+      byId('task-filters').contains(active) ||
+      byId('assignment-filters').contains(active)
+    );
+  }
+  initTaskTypeOptions();
+  syncTaskTypeDisabled();
   const time = (value) =>
     value == null ? 'Not Available' : WorkTime.format(value);
   function cell(row, value) {
@@ -107,7 +194,9 @@
         '#9b855e'
       )
     ]);
-    const tasks = data.tasks.filter((task) => task.state !== 'COMPLETED');
+    const tasks = data.taskAnalytics.filter(
+      (task) => task.state !== 'COMPLETED'
+    );
     const stages = new Map();
     tasks.forEach((task) =>
       stages.set(task.stage, (stages.get(task.stage) || 0) + 1)
@@ -138,7 +227,7 @@
       [series('Tasks', age, '#9b855e')]
     );
     const daily = new Map();
-    data.tasks
+    data.taskAnalytics
       .filter((task) => task.state === 'COMPLETED')
       .forEach((task) => {
         const date = DateUtils.manilaDate(new Date(task.completedMs));
@@ -307,59 +396,88 @@
       actions.append(...ownership.querySelectorAll('button'));
       body.appendChild(row);
     });
-    if (!body.children.length) AppUI.emptyRow(body, 10, 'No matching tasks.');
+    if (!body.children.length)
+      AppUI.emptyRow(body, 10, 'No Review Tasks match the selected filters.');
   }
   function renderAssignments() {
     const body = byId('assignment-rows');
     body.replaceChildren();
     data.incidentAssignments.forEach((entry) => {
       const row = el('tr');
-      const isCurrent =
-        entry.currentOwner?.toLowerCase() === entry.email.toLowerCase();
       [
         entry.caseNumber,
         entry.subject,
         entry.reviewerName,
-        DateUtils.formatDateTime(new Date(entry.takenMs)),
-        isCurrent
-          ? entry.state === 'COMPLETED'
-            ? 'Completed'
-            : 'Current Owner'
-          : 'Transferred'
+        entry.takenMs == null || !Number.isFinite(Number(entry.takenMs))
+          ? entry.ownershipStatus === 'UNASSIGNED'
+            ? 'Not taken'
+            : 'Not available'
+          : DateUtils.formatDateTime(new Date(Number(entry.takenMs))),
+        {
+          UNASSIGNED: 'Unassigned',
+          CURRENT_OWNER: 'Current Owner',
+          TRANSFERRED: 'Transferred',
+          COMPLETED: 'Completed'
+        }[entry.ownershipStatus] || 'Transferred'
       ].forEach((value) => cell(row, value));
       const view = el('button', 'View', 'ghost');
       view.setAttribute('aria-label', `View case ${entry.caseNumber}`);
       view.type = 'button';
       view.onclick = () =>
-        window.openIncidentRoute(entry.incidentId, 'incident-track');
-      const action = cell(row, '');
-      if (entry.canViewCase !== false) action.appendChild(view);
+        openTask(entry).catch((error) => AppErrors.show(error.message));
+      const log = el('button', 'Logs', 'ghost');
+      log.setAttribute(
+        'aria-label',
+        `View logs for ${entry.caseNumber || 'incident task'}`
+      );
+      log.type = 'button';
+      log.onclick = () =>
+        history({ ...entry, id: entry.taskId }).catch((error) =>
+          AppErrors.show(error.message)
+        );
+      const action = cell(row, ''),
+        actions = el('div', undefined, 'actions');
+      action.appendChild(actions);
+      if (entry.canViewCase !== false) actions.append(view, log);
+      if (entry.isCurrentTask) {
+        const ownership = TaskUI.render(
+          {
+            ...entry,
+            canTake: false,
+            takenMs: null,
+            isMine: entry.owner === session.email
+          },
+          load,
+          true
+        );
+        actions.append(...ownership.querySelectorAll('button'));
+      }
       body.appendChild(row);
     });
     if (!body.children.length)
       AppUI.emptyRow(
         body,
         6,
-        'No incident tasks taken or assigned in this period.'
+        'No Incident Task Assignments match the selected filters.'
       );
   }
-  async function load({ background = false } = {}) {
+  async function load({
+    background = false,
+    preserveReportFilters = false
+  } = {}) {
     if (session?.role !== 'ADMIN')
       throw new Error('Only ADMIN can view HR performance.');
-    if (
-      background &&
-      (filtersDirty || byId('filters').contains(document.activeElement))
-    )
-      return;
+    if (background && anyFiltersBeingEdited()) return;
+    const reportFilters =
+      background || preserveReportFilters
+        ? appliedReportFilters || readReportFilters()
+        : readReportFilters();
     const ticket = ++version,
       owner = session.email;
     const result = await api('getHrPerformance', {
-      from: byId('from').value,
-      to: byId('to').value,
-      email: byId('reviewer').value,
-      type: byId('type').value,
-      state: byId('state').value,
-      interval: byId('interval').value
+      ...reportFilters,
+      taskFilters: appliedTaskFilters,
+      assignmentFilters: appliedAssignmentFilters
     });
     if (
       ticket !== version ||
@@ -367,10 +485,19 @@
       $('view-hr-performance').hidden
     )
       return;
+    if (background && anyFiltersBeingEdited()) return;
     data = result;
-    filtersDirty = false;
-    byId('from').value = data.from;
-    byId('to').value = data.to;
+    if (!preserveReportFilters && !background) {
+      appliedReportFilters = { ...reportFilters, from: data.from, to: data.to };
+      filtersDirty = false;
+      byId('from').value = data.from;
+      byId('to').value = data.to;
+    } else if (!appliedReportFilters) {
+      appliedReportFilters = { ...reportFilters, from: data.from, to: data.to };
+    }
+    addStageOptions(byId('task-stage'), data.taskStages);
+    addStageOptions(byId('assignment-stage'), data.assignmentStages, true);
+    syncTaskTypeDisabled();
     const selected = byId('reviewer').value;
     byId('reviewer').replaceChildren(new Option('All Reviewers', ''));
     data.accounts.forEach((account) =>
@@ -435,7 +562,52 @@
   });
   byId('filters').addEventListener('change', () => {
     filtersDirty = true;
+    syncTaskTypeDisabled();
   });
+  for (const [id, markDirty] of [
+    ['task-filters', () => (taskFiltersDirty = true)],
+    ['assignment-filters', () => (assignmentFiltersDirty = true)]
+  ]) {
+    byId(id).addEventListener('input', markDirty);
+    byId(id).addEventListener('change', markDirty);
+  }
+  byId('task-apply').onclick = () => {
+    if (!validDate('task-date')) return;
+    appliedTaskFilters = readTaskFilters();
+    taskFiltersDirty = false;
+    load({ preserveReportFilters: true }).catch((error) =>
+      AppErrors.show(error.message)
+    );
+  };
+  byId('task-clear').onclick = () => {
+    byId('task-type').value = '';
+    byId('task-date').value = '';
+    byId('task-stage').value = '';
+    byId('state').value = 'ALL';
+    appliedTaskFilters = readTaskFilters();
+    taskFiltersDirty = false;
+    load({ preserveReportFilters: true }).catch((error) =>
+      AppErrors.show(error.message)
+    );
+  };
+  byId('assignment-apply').onclick = () => {
+    if (!validDate('assignment-date')) return;
+    appliedAssignmentFilters = readAssignmentFilters();
+    assignmentFiltersDirty = false;
+    load({ preserveReportFilters: true }).catch((error) =>
+      AppErrors.show(error.message)
+    );
+  };
+  byId('assignment-clear').onclick = () => {
+    byId('assignment-date').value = '';
+    byId('assignment-stage').value = '';
+    byId('assignment-status').value = 'ALL';
+    appliedAssignmentFilters = readAssignmentFilters();
+    assignmentFiltersDirty = false;
+    load({ preserveReportFilters: true }).catch((error) =>
+      AppErrors.show(error.message)
+    );
+  };
   byId('refresh').onclick = () =>
     load().catch((error) => AppErrors.show(error.message));
   window.addEventListener('review-tasks-changed', () => {
@@ -454,7 +626,7 @@
       !$('view-hr-performance').hidden &&
       !document.hidden &&
       !document.querySelector('dialog[open]') &&
-      !byId('filters').contains(document.activeElement)
+      !anyFiltersBeingEdited()
     )
       load({ background: true }).catch((error) =>
         AppErrors.show(error.message)

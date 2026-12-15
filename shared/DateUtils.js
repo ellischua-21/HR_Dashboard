@@ -212,6 +212,7 @@
 
   return {
     isValidDate,
+    displayTimestamp,
     manilaDate,
     ageOnDate,
     tenureYearsOnDate,

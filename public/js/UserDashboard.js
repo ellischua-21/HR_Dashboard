@@ -2215,13 +2215,57 @@ function renderFormsForReview() {
   const status = $(`${prefix}_status`).value;
   const type = $(`${prefix}_type`).value;
   const search = $(`${prefix}_search`).value.trim();
+  const dateMs = (value) => {
+    if (value == null || value === '') return null;
+    const date = DateUtils.displayTimestamp(value),
+      timestamp = date.getTime();
+    return Number.isFinite(timestamp) ? timestamp : null;
+  };
+  const taskMs = (value) => {
+    const timestamp = value == null ? NaN : Number(value);
+    return Number.isFinite(timestamp) ? timestamp : null;
+  };
+  const submittedMs = (form) =>
+    dateMs(form.submitted_at) ?? taskMs(form.task?.registeredMs);
+  const completedMs = (form) =>
+    dateMs(form.reviewed_at) ?? taskMs(form.task?.completedMs);
+  const rank = (form) => {
+    if (form.status !== 'PENDING' || form.task?.state === 'COMPLETED') return 2;
+    return form.task?.state === 'WAITING' ||
+      form.task?.state === 'ARCHIVED' ||
+      form.task?.owner
+      ? 1
+      : 0;
+  };
+  const compareDate = (left, right, newestFirst) => {
+    if (left == null && right == null) return 0;
+    if (left == null) return 1;
+    if (right == null) return -1;
+    return newestFirst ? right - left : left - right;
+  };
+  const compareQueue = (left, right) => {
+    const leftRank = rank(left),
+      rightRank = rank(right);
+    if (leftRank !== rightRank) return leftRank - rightRank;
+    const dateOrder =
+      leftRank === 2
+        ? compareDate(completedMs(left), completedMs(right), true)
+        : compareDate(submittedMs(left), submittedMs(right), false);
+    return (
+      dateOrder ||
+      String(left.task?.type || 'FORM').localeCompare(
+        String(right.task?.type || 'FORM')
+      ) ||
+      Number(left.id) - Number(right.id) ||
+      String(left.task?.stage || left.review_stage || '').localeCompare(
+        String(right.task?.stage || right.review_stage || '')
+      ) ||
+      Number(left.task?.id || 0) - Number(right.task?.id || 0)
+    );
+  };
   const forms = formsForReview
     .filter((form) => matchesFormFilters(form, status, search, type))
-    .sort(
-      (left, right) =>
-        new Date(right.submitted_at) - new Date(left.submitted_at) ||
-        right.id - left.id
-    );
+    .sort(compareQueue);
   body.replaceChildren();
   if (!formsForReview.length) {
     userEmptyRow(

@@ -308,6 +308,11 @@ not approved, cancelled, answered, or transferred by the replacement. Select
 sign in again after restore. Restore does not activate a disabled account or
 reclaim transferred responsibilities.
 
+In **Employees → Archive**, use Company and Department with the search box to
+filter archived employees. The selections combine, and the count reflects the
+matching rows. These filters do not change the responsibility or HR-correction
+lists below the table.
+
 When registering or editing an employee, choosing **Resigned**, **Terminated**,
 or **Retired** requires its matching date. The employment status changes as soon
 as you save. A future-dated employee keeps site access until 12:00 AM Philippine
@@ -716,16 +721,26 @@ Only HR accounts are included in the performance figures. ADMIN can view perform
    In **Current Workload** and **Reviewer Performance**, **Tasks Assigned** counts
    all unfinished tasks owned by that HR. **Tasks Waiting for Employee Response**
    counts the portion awaiting signatures, an explanation, or requested information.
-4. In **Review Tasks**, use **View** to open a form or incident. **Reviewer** shows
-   the assigned HR for pending work and the verified HR completer for completed
-   forms, including when task ownership is missing. **History** shows who took
-   or handled the task, changes of reviewer, and recorded pauses.
-5. Select **Assign** or **Reassign**, choose an authorized reviewer, enter a
-   reason, and select **Save**. Previous reviewers keep their recorded
-   time in the history. Only the current owner can process the task.
-6. **Incident Task Assignments** lists which HR took or was assigned each incident,
-   the most recent assignment date within the selected dates, and whether they
-   remain the current owner, transferred the task, or completed it.
+4. **Review Tasks** contains forms only. Use **View** to open a form. **Reviewer**
+   shows the assigned HR for pending work and the verified HR completer for
+   completed forms, including when task ownership is missing. **Logs** shows who
+   took or handled the task, changes of reviewer, and recorded pauses.
+5. Use the form task's **Assign** or **Reassign** action, choose an authorized
+   reviewer, enter a reason, and select **Save**. Previous reviewers keep their
+   recorded time in the history. Only the current owner can process the task.
+6. **Incident Task Assignments** contains eligible incident/NTE tasks and
+   ownership history. Current untaken tasks appear as **Unassigned**, even without
+   an ownership event; historical transfers remain separate. **Date Taken /
+   Assigned** shows the ownership-event time. Untaken tasks show **Not taken**.
+   Use **View**, **Logs**, and authorized **Assign** or **Reassign** actions here.
+
+Use the filters above **Review Tasks** to narrow forms by form type, date of
+submission, stage, or task status. The submission date is the original date for
+forms and incidents. Apply or clear these filters without changing report
+metrics. **Incident Task Assignments** has its own date of submission, stage, and
+status filters; **Unassigned** means current unfinished work with no owner, and
+its displayed assignment date remains the ownership-event date. The global
+**Request Type** filter shows forms, incidents, or both in their respective lists.
 
 **Total Backlog** counts all unfinished HR tasks, assigned or unassigned, including
 tasks waiting for employee responses. **Unassigned Backlog** counts the portion

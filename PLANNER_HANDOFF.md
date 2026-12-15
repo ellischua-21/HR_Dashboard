@@ -1,8 +1,97 @@
 # Planner and implementer handoff
 
-Updated December 14, 2026. This file preserves the user's workflow across chats.
+Updated December 15, 2026. This file preserves the user's workflow across chats.
 Follow AGENTS.md for project standards; inspect current code and Git status before
 relying on the dated implementation context below.
+
+## Current handoff - December 15, 2026
+
+### Completed correction - forms and incidents in separate task lists
+
+Implemented docs/SeparateFormAndIncidentTaskListsCorrectionPlan.md. Review Tasks
+now contains forms only. Incident Task Assignments combines current eligible
+incident/NTE work with the existing HR ownership history, including untaken
+tasks without assignment events. The current owner appears once; transferred
+reviewers remain as history; completed tasks without an owner are not labeled
+Unassigned. ALL/FORM/INCIDENT list selection, independent original-submission
+date filters, current unfinished-first order, HR-only report metrics, incident
+case masking, and authorized View/Logs/Assign/Reassign behavior are preserved.
+
+The six-column incident table and existing scroll wrapper remain. Null taken
+times stay null and display as Not taken for current untaken rows or Not
+available for other missing times. The prior task-list plan's mixed-list clauses
+were corrected. P14 remains paused.
+
+Verification passed: transient mocked service assertions for list separation,
+no-event incidents, reviewer/history deduplication, dates, metrics, status,
+ordering and confidentiality; transient DOM-stub controller assertions for
+six-column rendering, null dates and View/Logs/Assign/Reassign handlers; the
+named BrowserWorkflow check (1/1), the ADMIN scope regression (1/1),
+Authorization (21/21), `npm.cmd run check` (140 files/assets/paths/IDs), targeted
+Prettier and `git diff --check`. No test files or live records were changed.
+The current-task SQL starts from `hr_tasks` without requiring ownership events,
+but actual MySQL and rendered behavior remain unverified. Preserve all existing
+uncommitted implementation below and stop before P14.
+
+### Completed plan - task filters, Archive filters and backlog order
+
+Implemented the user's requested changes from
+docs/ReviewTaskFiltersArchiveAndBacklogOrderingPlan.md. Review Tasks now has form
+type, one Date Of submission field, stage and task-status filters. Incident Task
+Assignments has its own Date Of submission, stage and status filters. Both dates
+use the original submission day: user_forms.submitted_at for forms and
+incident_reports.created_at for incidents. The list filters do not change report
+metrics. Archive has independent Company and Department filters. Review Tasks
+and Review Requests put oldest untaken/unreviewed work first, other unfinished
+work next and finished work last.
+
+Preserve the current HR-only analytics, Reviewer/Stage/status table presentation,
+verified HR completion fallback, unsigned-form guards, ADMIN reporting scope,
+collation/null-credit fixes, task ownership, incident visibility and lower Archive
+panels. No test files or live data were changed. P14 remains paused.
+
+Verification passed: `npm.cmd run check`; the three focused BrowserWorkflow cases
+(3/3); the ADMIN review-list regression (1/1); Authorization and SharedUtilities
+(33/33); transient mocked service/controller checks for submission-date filters,
+registration fallback, cross-list/analytics independence, ordering and Archive
+filters; targeted Prettier; and `git diff --check`. No browser or live database
+was used. Rendered layout, actual MySQL filtering and behavior with the user's
+archived records remain unverified.
+
+### Preserved implementation checkpoint
+
+At inspection, `main` matched `origin/main` at `8a67fa2` and the worktree was
+clean. The latest committed correction restores the familiar Admin View HR
+analytics: only current HR accounts qualify for reviewer lists, completed-form
+counts and time credit. It removes the inferred **Historical HR** category and
+restores the **Reviewer**, **Stage** and original status/waiting display. A
+verified HR completer can still appear on a completed form task whose owner is
+missing. Earlier collation and nullable-credit fixes remain in place. The
+previous attribution plan's historical-role and phase/stage presentation choices
+are superseded by the user's correction, even where older sections below describe
+them as implemented.
+
+The last correction passed a mocked HR analytics check, `npm.cmd run check`,
+`Authorization.test.js` (21/21), the ADMIN reporting regression (1/1), and the
+existing HR Performance task-action controller check (1/1). It also passed syntax,
+targeted Prettier and diff checks. Those checks do not verify the corrected page
+against the user's live records or its rendered appearance. The pending-form
+conversion and the reported older unsigned form still require separate live
+investigation and authorization before any repair. Do not infer an HR role from a
+signature, task event or form audit.
+
+P01-P13 are recorded complete, 13/28. P14 HR Reports remains paused until the
+user explicitly resumes it. Preserve the ADMIN reporting restriction and the
+completed layout corrections. Follow the user's no Browser Use/browser automation,
+no test-file edits and no live startup/migration/repair instructions. Do not
+commit, push or deploy without a new request. Read the applicable plan before
+implementing another scoped change. Plans under Git-ignored `docs/` require
+separate transfer; `docs/UserGuide.md` and this handoff are tracked.
+
+Next-chat brief: Read `AGENTS.md`, this handoff, current Git status and the
+relevant plan. Treat this section as the current checkpoint. Address only the
+user's next request; keep P14 paused. Verify the actual affected behavior and
+report source/mock checks separately from live or rendered verification.
 
 ## Latest handoff - December 14, 2026
 

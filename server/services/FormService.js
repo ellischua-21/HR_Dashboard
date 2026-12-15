@@ -1227,7 +1227,7 @@ async function listFormsForReview(req, scope = 'HR', filters = {}) {
      LEFT JOIN user_roles head_signer ON head_signer.email = f.head_signed_by
      LEFT JOIN employees head_signer_employee ON head_signer_employee.record_id = head_signer.employee_record_id
      WHERE ${reviewScope.whereSql}${dateClauses.length ? ' AND ' + dateClauses.join(' AND ') : ''}
-     ORDER BY f.submitted_at DESC, f.id DESC`,
+     ORDER BY f.submitted_at ASC, f.id ASC`,
     [...reviewScope.whereValues, ...dateValues]
   );
   return {

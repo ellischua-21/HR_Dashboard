@@ -306,7 +306,8 @@ async function attachForms(forms, user) {
   if (!viewers.has(user.role) || !forms.length) return forms;
   const [rows] = await pool.execute(
     `SELECT t.*, COALESCE(NULLIF(u.full_name, ''), t.owner_email) AS owner_name,
-    (SELECT COALESCE(SUM(e.active_ms), 0) FROM hr_task_events e WHERE e.task_id = t.id AND LOWER(e.credit_owner) = LOWER(t.owner_email)) AS owner_ms
+    (SELECT COALESCE(SUM(e.active_ms), 0) FROM hr_task_events e WHERE e.task_id = t.id AND LOWER(e.credit_owner) = LOWER(t.owner_email)) AS owner_ms,
+    (SELECT MIN(e.event_ms) FROM hr_task_events e WHERE e.task_id = t.id AND e.action = 'REGISTERED') AS registered_ms
     FROM hr_tasks t LEFT JOIN user_roles u ON u.email = t.owner_email
     JOIN user_forms f ON f.id = t.resource_id
     WHERE t.resource_type = 'FORM' AND t.resource_id IN (${forms.map(() => '?').join(',')})
@@ -334,6 +335,7 @@ async function attachForms(forms, user) {
         state: row.state,
         stage: row.stage,
         waitingReason: row.waiting_reason,
+        completedMs: row.completed_ms == null ? null : Number(row.completed_ms),
         isMine: mine,
         canTake:
           user.role === 'HR' &&
@@ -342,6 +344,8 @@ async function attachForms(forms, user) {
           form.user_email !== user.email &&
           (row.phase === 'HR' || canReviewHeadStage(user, form)),
         activeMs: Number(row.owner_ms),
+        registeredMs:
+          row.registered_ms == null ? null : Number(row.registered_ms),
         runStartedMs:
           row.run_started_ms == null ? null : Number(row.run_started_ms),
         takenMs: row.taken_ms == null ? null : Number(row.taken_ms),

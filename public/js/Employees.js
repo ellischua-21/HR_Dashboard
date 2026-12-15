@@ -11,6 +11,8 @@ let registrationSecondarySearch = null;
 let restoreStatusResolve = null;
 let responsibilityHandover = null;
 let reviewerCorrection = null;
+const archiveFilterValues = { company: new Set(), department: new Set() };
+let archiveFilterValuesReady = false;
 window.addEventListener('employee-options-changed', () => {
   META = null;
 });
@@ -383,7 +385,8 @@ VIEWS.employees = guard(async () => {
   await list;
 });
 VIEWS['employee-archive'] = guard(async () => {
-  await ensureMeta();
+  META = await api('getFormMeta');
+  fillArchiveFilterOptions();
   await Promise.all([
     loadArchivedEmployees(),
     loadEmployeeResponsibilityQueue(),
@@ -494,7 +497,23 @@ async function loadArchivedEmployees() {
   const body = $('ea_body');
   const search = $('ea_search');
   const searchButton = $('ea_go');
+  const company = $('ea_company');
+  const department = $('ea_department');
   const info = $('ea_info');
+  const filteredParams = () => {
+    const params = {
+      archive: true,
+      search: search.value,
+      allRows: true,
+      sortKey: EQ.sortKey,
+      sortDir: EQ.sortDir
+    };
+    if (company.value) params.company = company.value;
+    if (department.value) params.department = department.value;
+    return params;
+  };
+  const hasFilters = () =>
+    Boolean(search.value.trim() || company.value || department.value);
   const setMessageRow = (message) => {
     const row = el('tr');
     const cell = el('td', message);
@@ -504,22 +523,32 @@ async function loadArchivedEmployees() {
   };
 
   table.setAttribute('aria-busy', 'true');
-  search.disabled = true;
-  searchButton.disabled = true;
+  [search, searchButton, company, department].forEach(
+    (control) => (control.disabled = true)
+  );
   body.replaceChildren();
   info.textContent = 'Loading archived employees…';
   try {
-    const result = await api('listEmployees', {
-      archive: true,
-      search: search.value,
-      allRows: true,
-      sortKey: EQ.sortKey,
-      sortDir: EQ.sortDir
-    });
+    let discovered;
+    if (!archiveFilterValuesReady) {
+      discovered = await api('listEmployees', {
+        archive: true,
+        allRows: true,
+        sortKey: EQ.sortKey,
+        sortDir: EQ.sortDir
+      });
+      rememberArchiveFilterValues(discovered.rows);
+      fillArchiveFilterOptions();
+      archiveFilterValuesReady = true;
+    }
+    const result =
+      discovered && !hasFilters()
+        ? discovered
+        : await api('listEmployees', filteredParams());
     if (!result.rows.length) {
       setMessageRow(
-        search.value.trim()
-          ? 'No archived employees match this search.'
+        hasFilters()
+          ? 'No archived employees match the current search and filters.'
           : 'No archived employees found.'
       );
     }
@@ -562,8 +591,33 @@ async function loadArchivedEmployees() {
     throw error;
   } finally {
     table.setAttribute('aria-busy', 'false');
-    search.disabled = false;
-    searchButton.disabled = false;
+    [search, searchButton, company, department].forEach(
+      (control) => (control.disabled = false)
+    );
+  }
+}
+function rememberArchiveFilterValues(rows) {
+  rows.forEach((employee) => {
+    if (employee.company) archiveFilterValues.company.add(employee.company);
+    if (employee.department)
+      archiveFilterValues.department.add(employee.department);
+  });
+}
+function fillArchiveFilterOptions() {
+  for (const [key, listName, label] of [
+    ['company', 'Company_List', 'All Companies'],
+    ['department', 'Department_List', 'All Departments']
+  ]) {
+    const select = $('ea_' + key);
+    const selected = select.value;
+    const metadataValues = META?.lists?.[listName] || [];
+    const archivedValues = [...archiveFilterValues[key]].sort((a, b) =>
+      a.localeCompare(b)
+    );
+    const values = [...new Set([...metadataValues, ...archivedValues])];
+    select.replaceChildren(new Option(label, ''));
+    values.forEach((value) => select.add(new Option(value, value)));
+    select.value = values.includes(selected) ? selected : '';
   }
 }
 async function loadEmployeeResponsibilityQueue() {
@@ -691,6 +745,8 @@ $('ea_go').onclick = guard(async () => loadArchivedEmployees());
 $('ea_search').onkeydown = (event) => {
   if (event.key === 'Enter') $('ea_go').onclick();
 };
+for (const id of ['ea_company', 'ea_department'])
+  $(id).onchange = $('ea_go').onclick;
 
 /* ---------- Profile ---------- */
 async function showProfile(id) {

@@ -39,16 +39,6 @@
       </select></label
     >
     <label
-      ><span class="visually-hidden">Task list status</span
-      ><select id="performance-state" aria-label="Task list status">
-        <option value="ALL">All Task Statuses</option>
-        <option value="UNASSIGNED">Unassigned</option>
-        <option value="READY">Awaiting HR</option>
-        <option value="WAITING">Waiting on Others</option>
-        <option value="COMPLETED">Completed</option>
-      </select></label
-    >
-    <label
       ><span class="visually-hidden">Chart interval</span
       ><select id="performance-interval" aria-label="Chart interval">
         <option value="WEEK">Weekly intervals</option>
@@ -180,6 +170,50 @@
   <section class="panel">
     <h2>Review Tasks</h2>
     <div
+      id="performance-task-filters"
+      class="toolbar"
+      role="group"
+      aria-label="Review Tasks filters"
+    >
+      <label>
+        <span class="visually-hidden">Form type</span>
+        <select id="performance-task-type" aria-label="Form type">
+          <option value="">All Form Types</option>
+        </select>
+      </label>
+      <label>
+        <span class="visually-hidden">Date of submission</span>
+        <input
+          id="performance-task-date"
+          type="date"
+          aria-label="Date of submission"
+          data-display-prefix="Date Of"
+        />
+      </label>
+      <label>
+        <span class="visually-hidden">Stage</span>
+        <select id="performance-task-stage" aria-label="Stage">
+          <option value="">All Stages</option>
+        </select>
+      </label>
+      <label>
+        <span class="visually-hidden">Task status</span>
+        <select id="performance-state" aria-label="Task status">
+          <option value="ALL">All Task Statuses</option>
+          <option value="UNASSIGNED">Unassigned</option>
+          <option value="READY">Awaiting HR</option>
+          <option value="WAITING">Waiting on Others</option>
+          <option value="COMPLETED">Completed</option>
+        </select>
+      </label>
+      <div class="toolbar-action-group">
+        <button id="performance-task-apply" type="button">Apply</button>
+        <button id="performance-task-clear" class="ghost" type="button">
+          Clear
+        </button>
+      </div>
+    </div>
+    <div
       class="performance-scroll"
       role="region"
       tabindex="0"
@@ -207,6 +241,47 @@
   <section class="panel">
     <h2>Incident Task Assignments</h2>
     <div
+      id="performance-assignment-filters"
+      class="toolbar"
+      role="group"
+      aria-label="Incident Task Assignments filters"
+    >
+      <label>
+        <span class="visually-hidden">Date of submission</span>
+        <input
+          id="performance-assignment-date"
+          type="date"
+          aria-label="Date of submission"
+          data-display-prefix="Date Of"
+        />
+      </label>
+      <label>
+        <span class="visually-hidden">Stage</span>
+        <select id="performance-assignment-stage" aria-label="Stage">
+          <option value="">All Stages</option>
+        </select>
+      </label>
+      <label>
+        <span class="visually-hidden">Assignment status</span>
+        <select
+          id="performance-assignment-status"
+          aria-label="Assignment status"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="UNASSIGNED">Unassigned</option>
+          <option value="CURRENT_OWNER">Current Owner</option>
+          <option value="TRANSFERRED">Transferred</option>
+          <option value="COMPLETED">Completed</option>
+        </select>
+      </label>
+      <div class="toolbar-action-group">
+        <button id="performance-assignment-apply" type="button">Apply</button>
+        <button id="performance-assignment-clear" class="ghost" type="button">
+          Clear
+        </button>
+      </div>
+    </div>
+    <div
       class="performance-scroll"
       role="region"
       tabindex="0"
@@ -220,7 +295,7 @@
             <th scope="col">HR Reviewer</th>
             <th scope="col">Date Taken / Assigned</th>
             <th scope="col">Ownership</th>
-            <th scope="col">View Case</th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody id="performance-assignment-rows"></tbody>
