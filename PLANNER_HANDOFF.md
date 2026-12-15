@@ -6,6 +6,57 @@ relying on the dated implementation context below.
 
 ## Current handoff - December 15, 2026
 
+### Completed correction - full-width form rows and readable acknowledgments
+
+Implemented under docs/FormViewerGridAndAcknowledgmentCorrectionPlan.md. Leave
+From / To / Days now use the existing full-width EmployeeID / Position /
+Department three-column grid. Generic metadata uses full-width one-, two-,
+three-, or four-column rows based on the actual group size; single-field
+remainders use the full row. Amount and its Authority To Deduct acknowledgment
+share a two-column row. Property accountability and returns acknowledgments
+follow their tables, retain complete wording and saved states, and use readable
+full-width or two-column regions. The return clauses stack on narrow screens.
+Viewer and print continue to use the same builders, and table/signature,
+date, status and approval behavior remain preserved. P19 remains complete;
+P20 remains paused.
+
+Verification passed: `npm.cmd run check` (140 files/assets/paths/IDs),
+`node --check public/js/UserDashboard.js`, targeted Prettier, `git diff --check`,
+six focused existing BrowserWorkflow form/signature/date/table checks, and
+transient DOM/source checks across all eight templates for metadata widths,
+Leave periods and totals, complete acknowledgment wording/states, table order,
+repeat rendering, responsive rules and shared viewer/print builders. The full
+BrowserWorkflow file reports 69/79 passing with 10 failures in broader approval,
+registration, Admin View, overtime and incident workflow assertions; no
+pre-change run was available to establish their baseline. No tests were edited.
+Actual browser appearance and printed output remain unverified. No browser
+automation or live operation was used. The centered-three result documented
+below is superseded by this correction.
+
+### Completed Leave viewer duration alignment correction
+
+The user supplied a Leave viewer screenshot where From/To/Days triples flowed
+through four columns and split across rows. The user later extended this
+correction to all form viewers and printed forms: center three-field rows while
+preserving full four-field rows. Implemented under
+docs/LeaveViewerDurationAlignmentCorrectionPlan.md. `buildLeaveSheet` now groups
+each saved From/To/Days triple in a centered Leave-only three-column grid, with
+Total Days on a separate full-width row below. The same renderer serves review
+viewing and printing. Legacy single-range data, dates, half-days, totals,
+signatures, other form layouts and the existing P19 work are preserved. The
+asset version is `20261215-p19-leave-1`.
+
+Verification passed: `npm.cmd run check` (140 files/assets/paths/IDs), JavaScript
+syntax, targeted Prettier, `git diff --check`, four focused existing
+BrowserWorkflow viewer/signature/date checks, and transient DOM/source checks
+for legacy, 1, 2, 4 and the supported maximum of 100 periods; these checked
+ordered fields, values, totals, centered generic three-field rows, unchanged
+four-field rows, all seven existing non-Leave template builders, shared
+viewer/print rendering and narrow/print CSS rules. No tests were edited.
+Real-browser layout and actual print output remain
+unverified; no browser automation or live
+operation was used. P19 remains complete and P20 remains paused.
+
 ### Completed P19 correction - remove section chooser and improve content grouping
 
 The user requested removal of Choose a section / Go navigation,

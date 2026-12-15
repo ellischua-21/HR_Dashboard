@@ -169,6 +169,37 @@ function appendFormField(parent, label, value, className = '') {
   parent.appendChild(item);
 }
 
+function appendFormAcknowledgment(parent, wording, state) {
+  const item = document.createElement('div');
+  item.className = 'leave-sheet-field leave-sheet-acknowledgment';
+  const statement = document.createElement('p');
+  statement.className = 'leave-sheet-acknowledgment-copy';
+  statement.textContent = wording;
+  const value = document.createElement('strong');
+  value.className = 'leave-sheet-acknowledgment-state';
+  value.textContent = state;
+  item.append(statement, value);
+  parent.appendChild(item);
+}
+
+function appendFormSheetRow(container, fields) {
+  const row = document.createElement('div');
+  row.className = `leave-sheet-row leave-sheet-row-${fields.length}`;
+  if (fields.some((field) => field.acknowledgment))
+    row.classList.add('leave-sheet-acknowledgment-row');
+  fields.forEach((field) =>
+    field.acknowledgment
+      ? appendFormAcknowledgment(row, field.label, field.value)
+      : appendFormField(
+          row,
+          field.label.toUpperCase(),
+          field.value,
+          field.className
+        )
+  );
+  container.appendChild(row);
+}
+
 const leaveSignaturePad = window.createSignaturePad(
   $('leave-signature-pad'),
   $('leave-signature-clear')
@@ -270,7 +301,7 @@ function buildLeaveSheet(data, metadata = {}) {
   requestHeading.textContent = 'LEAVE APPLICATION';
   sheet.appendChild(requestHeading);
   const leave = document.createElement('div');
-  leave.className = 'leave-sheet-grid leave-sheet-request';
+  leave.className = 'leave-sheet-grid leave-sheet-duration-layout';
   appendFormField(
     leave,
     'TYPE OF LEAVE',
@@ -292,22 +323,27 @@ function buildLeaveSheet(data, metadata = {}) {
     appendFormField(
       leave,
       periods.length > 1 ? `DURATION ${index + 1} DAYS` : 'NO. OF DAYS',
-      period.days
+      period.days,
+      'leave-sheet-row-end'
     );
   });
   if (periods.length > 1)
     appendFormField(
       leave,
       'TOTAL DAYS',
-      periods.reduce((sum, period) => sum + Number(period.days || 0), 0)
+      periods.reduce((sum, period) => sum + Number(period.days || 0), 0),
+      'wide'
     );
   appendFormField(leave, 'REASON', data.reason, 'wide');
-  appendFormField(leave, 'WITH PAY', data.payType === 'WITH_PAY' ? 'X' : '');
+  const payRow = document.createElement('div');
+  payRow.className = 'leave-sheet-row leave-sheet-row-two';
+  appendFormField(payRow, 'WITH PAY', data.payType === 'WITH_PAY' ? 'X' : '');
   appendFormField(
-    leave,
+    payRow,
     'WITHOUT PAY',
     data.payType === 'WITHOUT_PAY' ? 'X' : ''
   );
+  leave.appendChild(payRow);
   sheet.appendChild(leave);
 
   const status = document.createElement('p');
@@ -1632,39 +1668,7 @@ function buildGenericFormSheet(formData, metadata, template) {
   sheet.appendChild(control);
 
   const fields = document.createElement('div');
-  fields.className = 'leave-sheet-grid leave-sheet-request';
-  appendFormField(
-    fields,
-    'NAME',
-    formData.name || session.full_name || session.email,
-    'wide'
-  );
-  template.fields.forEach((field) => {
-    if (field.name === 'name') return;
-    if (
-      ['time-records', 'asset-selection'].includes(field.type) ||
-      field.legacyTimeRecordColumn
-    )
-      return;
-    if (field.name === 'reportsTo' && !formData.reportsTo) return;
-    const value =
-      field.type === 'checkbox'
-        ? formData[field.name]
-          ? 'Acknowledged'
-          : 'Not acknowledged'
-        : template.key === 'ot-slip' && field.name === 'overtimeHours'
-          ? formatOvertimeHours(formData[field.name])
-          : DateUtils.formatField(formData[field.name], field.type);
-    appendFormField(
-      fields,
-      field.label.toUpperCase(),
-      value,
-      field.type === 'textarea' ? 'wide' : ''
-    );
-  });
-  if (template.key === 'nexus-no-in-out' && formData.witnessName)
-    appendFormField(fields, 'WITNESS NAME', formData.witnessName);
-  sheet.appendChild(fields);
+  fields.className = 'leave-sheet-grid leave-sheet-form-fields';
   let timeRecordField = template.fields.find((field) =>
     ['time-records', 'asset-selection'].includes(field.type)
   );
@@ -1684,12 +1688,119 @@ function buildGenericFormSheet(formData, metadata, template) {
         { name: 'dateReturned', label: 'Date Returned', type: 'date' }
       ]
     };
+
+  const acknowledgmentFields =
+    {
+      'authority-to-deduct': ['employeeAcknowledgment'],
+      'nexus-accountability': ['propertyAcknowledgment'],
+      'nexus-returns': ['confirmation', 'undamagedAcknowledgment']
+    }[template.key] || [];
+  const timeRecordIndex = template.fields.findIndex((field) =>
+    ['time-records', 'asset-selection'].includes(field.type)
+  );
+  const afterRecordsAcknowledgments = [];
+  const fieldItems = [
+    {
+      name: 'name',
+      type: 'text',
+      label: 'NAME',
+      value: formData.name || session.full_name || session.email,
+      className: 'wide'
+    }
+  ];
+  template.fields.forEach((field, fieldIndex) => {
+    if (field.name === 'name') return;
+    if (
+      ['time-records', 'asset-selection'].includes(field.type) ||
+      field.legacyTimeRecordColumn
+    )
+      return;
+    if (field.name === 'reportsTo' && !formData.reportsTo) return;
+    const value =
+      field.type === 'checkbox'
+        ? formData[field.name]
+          ? 'Acknowledged'
+          : 'Not acknowledged'
+        : template.key === 'ot-slip' && field.name === 'overtimeHours'
+          ? formatOvertimeHours(formData[field.name])
+          : DateUtils.formatField(formData[field.name], field.type);
+    const item = {
+      name: field.name,
+      type: field.type,
+      label: field.label,
+      value,
+      className: field.type === 'textarea' ? 'wide' : '',
+      acknowledgment: acknowledgmentFields.includes(field.name)
+    };
+    if (
+      item.acknowledgment &&
+      timeRecordIndex >= 0 &&
+      fieldIndex > timeRecordIndex
+    )
+      afterRecordsAcknowledgments.push(item);
+    else fieldItems.push(item);
+  });
+  if (template.key === 'nexus-no-in-out' && formData.witnessName)
+    fieldItems.push({
+      name: 'witnessName',
+      type: 'text',
+      label: 'WITNESS NAME',
+      value: formData.witnessName
+    });
+
+  const rows = [];
+  for (let index = 0; index < fieldItems.length;) {
+    const item = fieldItems[index];
+    if (item.className) {
+      rows.push([item]);
+      index++;
+      continue;
+    }
+    if (item.acknowledgment) {
+      const previousRow = rows[rows.length - 1];
+      if (
+        template.key === 'authority-to-deduct' &&
+        previousRow?.length === 1 &&
+        previousRow[0].name === 'amount'
+      )
+        previousRow.push(item);
+      else if (
+        template.key === 'nexus-returns' &&
+        fieldItems[index + 1]?.acknowledgment
+      ) {
+        rows.push(fieldItems.slice(index, index + 2));
+        index += 2;
+        continue;
+      } else rows.push([item]);
+      index++;
+      continue;
+    }
+    let end = index;
+    while (
+      end < fieldItems.length &&
+      !fieldItems[end].className &&
+      !fieldItems[end].acknowledgment &&
+      end - index < 4
+    )
+      end++;
+    rows.push(fieldItems.slice(index, end));
+    index = end;
+  }
+  rows.forEach((row) => appendFormSheetRow(fields, row));
+  sheet.appendChild(fields);
   if (timeRecordField)
     appendTimeRecordsToSheet(
       sheet,
       getTimeRecordRows(formData, timeRecordField),
       timeRecordField
     );
+  if (afterRecordsAcknowledgments.length) {
+    const acknowledgments = document.createElement('div');
+    acknowledgments.className =
+      'leave-sheet-grid leave-sheet-form-fields leave-sheet-acknowledgments';
+    appendFormSheetRow(acknowledgments, afterRecordsAcknowledgments);
+    sheet.appendChild(acknowledgments);
+  }
 
   const status = document.createElement('p');
   status.className = 'leave-sheet-status';

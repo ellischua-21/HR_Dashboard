@@ -3278,8 +3278,50 @@ legend {
   white-space: pre-wrap;
   font-weight: 500;
 }
-.leave-sheet-request {
+.leave-sheet-row {
+  display: grid;
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.leave-sheet-row-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.leave-sheet-row-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.leave-sheet-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.leave-sheet-row-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.leave-sheet-row > .leave-sheet-field:last-child {
+  border-right: 0;
+}
+.leave-sheet-grid > .leave-sheet-row:last-child > .leave-sheet-field {
+  border-bottom: 0;
+}
+.leave-sheet-grid > .leave-sheet-field:last-child {
+  border-right: 0;
+  border-bottom: 0;
+}
+.leave-sheet-grid > .leave-sheet-field.wide,
+.leave-sheet-grid > .leave-sheet-field.leave-sheet-row-end {
+  border-right: 0;
+}
+.leave-sheet-acknowledgment-copy {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-transform: none;
+  white-space: normal;
+}
+.leave-sheet-acknowledgments {
+  margin-top: 16px;
+}
+.leave-sheet-acknowledgment .leave-sheet-acknowledgment-state {
+  font-weight: 600;
 }
 .leave-sheet-status {
   font-weight: 700;
@@ -3391,9 +3433,18 @@ legend {
   .leave-sheet {
     padding: 14px;
   }
-  .leave-sheet-grid,
-  .leave-sheet-request {
+  .leave-sheet-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .leave-sheet-duration-layout {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .leave-sheet-row-3,
+  .leave-sheet-row-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .leave-sheet-acknowledgment-row {
+    grid-template-columns: minmax(0, 1fr);
   }
   .leave-sheet-signatures,
   .leave-sheet-signatures.two-signatures {
@@ -4450,9 +4501,11 @@ legend {
   .leave-sheet {
     padding: 12px;
   }
-  .leave-sheet-grid,
-  .leave-sheet-request {
+  .leave-sheet-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .leave-sheet-duration-layout {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 360px) {
