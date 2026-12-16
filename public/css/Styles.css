@@ -4196,6 +4196,9 @@ legend {
   margin: 0;
   overflow-wrap: anywhere;
 }
+#view-incident-code-of-conduct .panel > h3 {
+  margin: 0 0 12px;
+}
 #ir-coc-management {
   max-width: none;
   margin-top: 20px;

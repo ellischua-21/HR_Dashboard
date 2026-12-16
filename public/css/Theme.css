@@ -44,7 +44,6 @@
   }
   .grid > .panel:nth-child(3n + 2),
   .account-lists > .panel:nth-child(2n),
-  .incident-coc-columns > .panel:nth-child(2),
   .password-panel {
     --section-accent: #768758;
   }

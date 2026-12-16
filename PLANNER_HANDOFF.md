@@ -4,6 +4,27 @@ Updated December 16, 2026. This file preserves the user's workflow across chats.
 Follow AGENTS.md for project standards; inspect current code and Git status before
 relying on the dated implementation context below.
 
+## Completed P22 - Incident Management / Code of Conduct - December 16, 2026
+
+The matrix now has a visible **Corrective Action Matrix** heading and uses it as
+its accessible name. The employee-history search action says **View history**;
+the HR editor is titled **Edit Corrective Action Matrix**, and its action column
+is labeled **Actions**. The two main headings align, and the second peer panel
+uses the existing clay accent instead of a positional green accent. The existing
+two-column layout and 1100px stack breakpoint remain.
+
+The page remains available to all five roles. Matrix reads still require
+`inbox.read`; only authorized HR with `incidents.coc.manage` can edit. Personal
+history remains self-scoped, and HR/ADMIN employee searches still require
+`emp.read`. The shared EmployeeSearch suggestion popup is unchanged.
+
+`npm.cmd run check` passed (141 files/assets/paths/IDs), as did targeted Prettier
+and `git diff --check`. No relevant Code of Conduct test exists; no tests were
+changed or run. No browser automation or live operation was used. Rendered role,
+responsive, focus and table-scroll behavior remain unverified. Asset version:
+`20261216-p22-code-of-conduct-1`. P01-P22 are complete; P23 is pending. Stop
+before P23.
+
 ## Cutoff row color correction - December 16, 2026
 
 Updated My Submissions cutoff row shades: blue means **Within cutoff** and pink
@@ -13,7 +34,8 @@ permissions, row-only display, and all stored states remain unchanged. Updated
 UserGuide.md and the cutoff implementation notes. `npm.cmd run check`, targeted
 Prettier, and `git diff --check` passed. No tests, browser automation, or live
 operations ran. Rendered contrast and responsive appearance remain unverified.
-P01-P21 remain complete; P22 remains paused.
+P22 was paused at this earlier checkpoint and was later resumed and completed
+above.
 
 ## Completed HR pre-signing cutoff and owned queue priority - December 16, 2026
 

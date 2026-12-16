@@ -669,7 +669,7 @@ Open **Incident Management > Code of Conduct**. The left panel contains the
 corrective-action matrix; the right panel contains finalized violations.
 Pending allegations and unsubstantiated findings are not confirmed violations.
 USER, OFFICER, and HEAD see their own history. HR and ADMIN can search an
-employee, select a suggestion, and choose **View**.
+employee, select a suggestion, and choose **View history**.
 
 HR can edit matrix rows, use **Add**, and select **Save**.
 The matrix used for a recommendation is preserved with that case, so later

@@ -317,8 +317,9 @@
   <div class="incident-coc-columns">
     <section
       class="panel incident-coc-guide"
-      aria-label="Corrective Action Matrix"
+      aria-labelledby="ir-coc-matrix-heading"
     >
+      <h3 id="ir-coc-matrix-heading">Corrective Action Matrix</h3>
       <div class="tablewrap">
         <table>
           <thead>
@@ -357,7 +358,7 @@
             hidden
           ></div>
         </div>
-        <button type="submit">View</button>
+        <button type="submit">View history</button>
         <button id="ir-violation-own" type="button" class="ghost">
           My records
         </button>
@@ -388,7 +389,7 @@
     </section>
   </div>
   <section id="ir-coc-management" class="panel" hidden>
-    <h3>Edit Matrix</h3>
+    <h3>Edit Corrective Action Matrix</h3>
     <form id="ir-coc-matrix-form">
       <div class="tablewrap">
         <table>
@@ -397,7 +398,7 @@
               <th>Severity</th>
               <th>Occurrence</th>
               <th>Corrective Action</th>
-              <th></th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="ir-coc-matrix-editor"></tbody>
