@@ -34,10 +34,14 @@ const LeaveService = require('./LeaveService');
 const LeaveRules = require('./LeaveRules');
 const {
   getAccountEmployee,
-  isArchivedEmployee
+  isArchivedEmployee,
+  normalizeEmail
 } = require('../utils/EmployeeIdentity');
 const AssetService = require('./AssetService');
 const { hasFirstReviewEvidence } = require('./FormReviewEligibility');
+
+const OVERTIME_CUTOFF_MARKS = new Set(['WITHIN_CUTOFF', 'MISSED_CUTOFF']);
+const OVERTIME_CUTOFF_STATES = new Set(['UNMARKED', ...OVERTIME_CUTOFF_MARKS]);
 
 const { manilaDate } = require('../../shared/DateUtils');
 const currentSerialYear = (date = new Date()) =>
@@ -577,6 +581,7 @@ async function listMyForms(req) {
   );
   const [rows] = await pool.execute(
     `SELECT f.id, f.control_no, f.template_key, f.form_data, f.status, f.review_stage, f.review_revision,
+            f.payroll_cutoff_state,
             f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature,
             COALESCE(NULLIF(applicant_employee.name, ''), NULLIF(applicant.full_name, ''), '') AS applicant_name,
             f.submitted_at, f.reviewed_by, f.reviewed_at, f.review_notes, f.head_reviewer_email, f.secondary_head_reviewer_email,
@@ -1057,15 +1062,16 @@ async function persistUserForm(
     }
     const [result] = await connection.execute(
       `INSERT INTO user_forms
-         (control_no, user_email, template_key, form_data, status, review_stage, head_reviewer_email, secondary_head_reviewer_email)
-       VALUES (NULL, ?, ?, ?, 'PENDING', ?, ?, ?)`,
+         (control_no, user_email, template_key, form_data, status, review_stage, head_reviewer_email, secondary_head_reviewer_email, payroll_cutoff_state)
+       VALUES (NULL, ?, ?, ?, 'PENDING', ?, ?, ?, ?)`,
       [
         email,
         templateKey,
         JSON.stringify(formData),
         headEmail ? 'HEAD' : 'HR',
         headEmail,
-        secondaryHeadEmail
+        secondaryHeadEmail,
+        templateKey === 'ot-slip' ? 'UNMARKED' : null
       ]
     );
     const id = result.insertId;
@@ -1242,6 +1248,7 @@ async function listFormsForReview(req, scope = 'HR', filters = {}) {
     COALESCE(NULLIF(applicant_employee.name, ''), NULLIF(u.full_name, ''), '') AS applicant_name,
     f.template_key, f.form_data, f.status, f.review_stage, f.head_reviewer_email, f.secondary_head_reviewer_email,
     f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature, f.submitted_at,
+    f.payroll_cutoff_state, f.payroll_cutoff_revision,
     f.reviewed_by, f.reviewed_at, f.review_notes,
     COALESCE(NULLIF(reviewer_employee.name, ''), NULLIF(reviewer.full_name, ''), '') AS reviewed_by_name,
     COALESCE(NULLIF(head_signer_employee.name, ''), NULLIF(head_signer.full_name, ''), '') AS head_signed_by_name,
@@ -1344,7 +1351,8 @@ async function reviewUserForm(
   reason = '',
   signature = '',
   hrFields = null,
-  expectedReview = null
+  expectedReview = null,
+  overtimeCutoffMark = null
 ) {
   const current = await getCurrentUser(req);
   if (!current) await requirePerm(req, 'forms.review');
@@ -1357,6 +1365,12 @@ async function reviewUserForm(
     throw httpError('A reason is required to reject a form.', 400);
   if (String(reason || '').length > 500)
     throw httpError('The review reason must be 500 characters or fewer.', 400);
+  const cutoffMark = overtimeCutoffMark == null ? '' : overtimeCutoffMark;
+  if (
+    typeof cutoffMark !== 'string' ||
+    (cutoffMark !== '' && !OVERTIME_CUTOFF_MARKS.has(cutoffMark))
+  )
+    throw httpError('Choose a valid overtime cutoff mark.', 400);
   const connection = await pool.getConnection();
   let releaseAssetTagLock;
   let unlockIdentity;
@@ -1378,7 +1392,9 @@ async function reviewUserForm(
     if (candidate[0]?.user_email)
       await lockApplicantIdentity(connection, candidate[0].user_email);
     const [rows] = await connection.execute(
-      `SELECT f.id, f.control_no, f.status, f.review_stage, f.review_revision, f.head_reviewer_email, f.secondary_head_reviewer_email,
+      `SELECT f.id, f.control_no, f.status, f.review_stage, f.review_revision,
+              f.payroll_cutoff_state, f.payroll_cutoff_revision,
+              f.head_reviewer_email, f.secondary_head_reviewer_email,
               f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature, f.reviewed_by, f.reviewed_at,
               f.user_email, f.template_key, f.form_data, applicant.role AS submitter_role
        FROM user_forms f LEFT JOIN user_roles applicant ON applicant.email = f.user_email
@@ -1393,7 +1409,7 @@ async function reviewUserForm(
       );
     if (rows[0].status !== 'PENDING')
       throw httpError('This form has already been reviewed.', 409);
-    if (rows[0].user_email === reviewer.email)
+    if (normalizeEmail(rows[0].user_email) === normalizeEmail(reviewer.email))
       throw httpError('You cannot review your own form.', 403);
     const template = FORM_TEMPLATES.find(
       (item) => item.key === rows[0].template_key
@@ -1614,6 +1630,20 @@ async function reviewUserForm(
         'This form has not yet been forwarded by its assigned reviewer.',
         409
       );
+    if (cutoffMark) {
+      const eligibleFinalApproval =
+        decision === 'APPROVED' &&
+        !isHead &&
+        reviewer.role === 'HR' &&
+        rows[0].review_stage === 'HR' &&
+        rows[0].template_key === 'ot-slip' &&
+        rows[0].payroll_cutoff_state === 'UNMARKED';
+      if (!eligibleFinalApproval)
+        throw httpError(
+          'Only a new overtime request can be marked during final HR approval.',
+          409
+        );
+    }
 
     let updatedFormData = calculatedLeaveData;
     if (hrFields !== null && hrFields !== undefined)
@@ -1667,6 +1697,8 @@ async function reviewUserForm(
         ]
       );
     }
+    if (cutoffMark)
+      await saveOvertimeCutoffMark(connection, rows[0], reviewer, cutoffMark);
     await logAudit(
       reviewer.email,
       'FORM_REVIEWED',
@@ -1695,6 +1727,116 @@ async function reviewUserForm(
   }
 }
 
+async function saveOvertimeCutoffMark(connection, form, reviewer, mark) {
+  const previous = form.payroll_cutoff_state;
+  const revision = Number(form.payroll_cutoff_revision ?? 0);
+  if (
+    !OVERTIME_CUTOFF_STATES.has(previous) ||
+    !OVERTIME_CUTOFF_MARKS.has(mark) ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0
+  )
+    throw httpError('This overtime request cannot be marked.', 409);
+  if (previous === mark) return { state: previous, revision, unchanged: true };
+
+  const [result] = await connection.execute(
+    `UPDATE user_forms
+     SET payroll_cutoff_state = ?, payroll_cutoff_by = ?,
+         payroll_cutoff_at = CURRENT_TIMESTAMP,
+         payroll_cutoff_revision = payroll_cutoff_revision + 1
+     WHERE id = ? AND payroll_cutoff_state = ? AND payroll_cutoff_revision = ?`,
+    [mark, reviewer.email, form.id, previous, revision]
+  );
+  if (Number(result.affectedRows) !== 1)
+    throw httpError(
+      'This overtime cutoff mark changed. Reload the form and try again.',
+      409
+    );
+  await logAudit(
+    reviewer.email,
+    'FORM_OVERTIME_CUTOFF_CHANGED',
+    String(form.id),
+    `Overtime cutoff mark changed from ${previous} to ${mark}`,
+    connection,
+    'FORM'
+  );
+  return { state: mark, revision: revision + 1, unchanged: false };
+}
+
+async function setOvertimeCutoffMark(req, formId, mark, expectedRevision) {
+  const reviewer = await requirePerm(req, 'forms.review');
+  if (reviewer.role !== 'HR')
+    throw httpError('Only HR may mark an overtime cutoff.', 403);
+  const id = Number(formId);
+  if (!Number.isSafeInteger(id) || id < 1)
+    throw httpError('Choose a valid form.', 400);
+  if (!OVERTIME_CUTOFF_MARKS.has(mark))
+    throw httpError('Choose a valid overtime cutoff mark.', 400);
+  const revision = expectedRevision;
+  if (
+    typeof revision !== 'number' ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0
+  )
+    throw httpError('Reload the form and try again.', 400);
+
+  const reviewScope = buildReviewScope(reviewer, 'ALL');
+  const connection = await pool.getConnection();
+  let transactionStarted = false;
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [rows] = await connection.execute(
+      `SELECT f.id, f.control_no, f.user_email, f.template_key, f.status,
+              f.review_stage, f.payroll_cutoff_state, f.payroll_cutoff_revision
+       FROM user_forms f
+       WHERE f.id = ? AND ${reviewScope.whereSql}
+       FOR UPDATE`,
+      [id, ...reviewScope.whereValues]
+    );
+    if (!rows.length)
+      throw httpError('This form is not available for cutoff marking.', 404);
+    const form = rows[0];
+    if (normalizeEmail(form.user_email) === normalizeEmail(reviewer.email))
+      throw httpError('You cannot mark your own overtime request.', 403);
+    if (
+      form.template_key !== 'ot-slip' ||
+      form.status !== 'APPROVED' ||
+      form.review_stage !== 'HR' ||
+      !OVERTIME_CUTOFF_STATES.has(form.payroll_cutoff_state)
+    )
+      throw httpError(
+        'Only an approved, eligible overtime request can be marked.',
+        409
+      );
+    if (Number(form.payroll_cutoff_revision) !== revision)
+      throw httpError(
+        'This overtime cutoff mark changed. Reload the form and try again.',
+        409
+      );
+
+    const saved = await saveOvertimeCutoffMark(
+      connection,
+      form,
+      reviewer,
+      mark
+    );
+    await connection.commit();
+    transactionStarted = false;
+    return {
+      ok: true,
+      payroll_cutoff_state: saved.state,
+      payroll_cutoff_revision: saved.revision,
+      unchanged: saved.unchanged
+    };
+  } catch (error) {
+    if (transactionStarted) await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 module.exports = {
   getPerformanceForm,
   LEAVE_TYPES,
@@ -1711,5 +1853,6 @@ module.exports = {
   updateMyForm,
   listFormsForReview,
   getFormReviewSummaryForUser,
-  reviewUserForm
+  reviewUserForm,
+  setOvertimeCutoffMark
 };

@@ -243,6 +243,12 @@ before these leave changes because leave records use the central employee key.
 Open **Forms → My Submissions**. Filter by status or form type, or search using the
 serial number or details.
 
+New Overtime Requests submitted after cutoff marking is deployed may be shaded
+blue when HR marks them **Within cutoff** or pink when HR marks them **Did not
+reach cutoff**. HR can choose an optional mark during final approval or change it
+later. The shade records HR's manual classification; it does not change approval
+or payment status. Older overtime requests remain unchanged and cannot be marked.
+
 - **Edit** appears only while editing is allowed. Generally, this is while the
   form is still pending with its assigned reviewer. Editing requires a new signature.
 
@@ -258,6 +264,9 @@ serial number or details.
    **Approved** in that review context and displays **For HR**, then **HR Approved**
    or **HR Rejected** when HR finishes. In HR's combined queue, final HR work stays
    **Pending** until HR decides it, even if that HR account signed the earlier stage.
+   In HR's queue, unfinished tasks you currently own appear first, with the
+   most recently taken at the top. Untaken pending work remains oldest-first;
+   other waiting work follows, and completed review outcomes stay at the bottom.
 3. Select **View** and read the request. Each saved signature shows the signer’s
    name under its signature label when that name is available.
    HR must select **Take** before processing an HR task. ADMIN can review the first stage of forms explicitly assigned to them and their own assigned forms; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign permitted HR tasks. If another
@@ -265,7 +274,10 @@ serial number or details.
 4. Inside **View**, eligible reviewers find **Approve** and **Reject** at the
    top left, opposite **Close**. Each asks one confirmation question with **Yes**
    on the left and **No** on the right. Select **Yes** to continue, then provide the required
-   signature. Officer or Head approval normally forwards the request to HR.
+   signature. For an eligible new Overtime Request at final HR approval, choose
+   **Within cutoff**, **Did not reach cutoff**, or **Not marked** before signing;
+   select **Next** to reveal the signature pad. Officer or Head approval normally
+   forwards the request to HR.
 5. To reject, select **Reject**, confirm **Yes**, and enter the required reason.
    Selecting **No** leaves the request unchanged. In the review list, **Take**
    sits below **View**, while ownership, timing and review history align together.

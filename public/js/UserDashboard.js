@@ -2,6 +2,7 @@ let mySubmittedForms = [];
 let formsForReview = [];
 let formToSign = null;
 let formToApprove = null;
+let hrApprovalDraft = null;
 let formBeingEdited = null;
 let activeReviewScope = 'HR';
 let reviewLoadVersion = 0;
@@ -592,19 +593,36 @@ function renderMyForms() {
   }
   forms.forEach((form) => {
     const row = document.createElement('tr');
+    let cutoffDescription = '';
+    if (form.template_key === 'ot-slip' && form.status === 'APPROVED') {
+      if (form.payroll_cutoff_state === 'WITHIN_CUTOFF') {
+        row.className = 'is-overtime-within-cutoff';
+        cutoffDescription = 'Cutoff: within cutoff.';
+      } else if (form.payroll_cutoff_state === 'MISSED_CUTOFF') {
+        row.className = 'is-overtime-missed-cutoff';
+        cutoffDescription = 'Cutoff: did not reach cutoff.';
+      }
+    }
+    const statusCell = userCell(
+      FormStatus.formatFormStatus(
+        form.status,
+        form.review_stage,
+        form.submitter_role || session.role,
+        FormStatus.workflowPolicy(form)
+      )
+    );
+    if (cutoffDescription) {
+      const accessibleMark = document.createElement('span');
+      accessibleMark.className = 'visually-hidden';
+      accessibleMark.textContent = ` ${cutoffDescription}`;
+      statusCell.appendChild(accessibleMark);
+    }
     row.append(
       userCell(form.control_no),
       userCell(formTemplate(form.template_key).title),
       userCell(form.days_pending === null ? '—' : form.days_pending),
       userCell(userDate(form.submitted_at)),
-      userCell(
-        FormStatus.formatFormStatus(
-          form.status,
-          form.review_stage,
-          form.submitter_role || session.role,
-          FormStatus.workflowPolicy(form)
-        )
-      )
+      statusCell
     );
     const notes = document.createElement('td');
     notes.textContent =
@@ -2070,16 +2088,142 @@ function reviewRow(form) {
   return row;
 }
 
+function isOwnSubmittedForm(form) {
+  return (
+    String(form.user_email || '')
+      .trim()
+      .toLowerCase() ===
+    String(session.email || '')
+      .trim()
+      .toLowerCase()
+  );
+}
+
+function canMarkApprovedOvertime(form, review) {
+  return Boolean(
+    review &&
+    session.role === 'HR' &&
+    session.perms.includes('forms.review') &&
+    !isOwnSubmittedForm(form) &&
+    form.template_key === 'ot-slip' &&
+    form.status === 'APPROVED' &&
+    form.review_stage === 'HR' &&
+    ['UNMARKED', 'WITHIN_CUTOFF', 'MISSED_CUTOFF'].includes(
+      form.payroll_cutoff_state
+    )
+  );
+}
+
+function addOvertimeCutoffEditor(actions, form) {
+  const editor = document.createElement('div');
+  editor.className = 'form-cutoff-editor';
+  const label = document.createElement('label');
+  const labelText = document.createElement('span');
+  labelText.textContent = 'Cutoff';
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', `Cutoff mark for form ${form.control_no}`);
+  if (form.payroll_cutoff_state === 'UNMARKED') {
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Not marked';
+    placeholder.disabled = true;
+    select.appendChild(placeholder);
+  }
+  [
+    ['WITHIN_CUTOFF', 'Within cutoff'],
+    ['MISSED_CUTOFF', 'Did not reach cutoff']
+  ].forEach(([value, text]) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    select.appendChild(option);
+  });
+  select.value =
+    form.payroll_cutoff_state === 'UNMARKED' ? '' : form.payroll_cutoff_state;
+  label.append(labelText, select);
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'ghost';
+  save.textContent = 'Save';
+  save.disabled = true;
+  select.onchange = () => {
+    save.disabled =
+      !['WITHIN_CUTOFF', 'MISSED_CUTOFF'].includes(select.value) ||
+      select.value === form.payroll_cutoff_state;
+  };
+  save.onclick = guard(() => saveOvertimeCutoffMark(form, select, save));
+  editor.append(label, save);
+  actions.appendChild(editor);
+}
+
+async function reloadOvertimeCutoffEditor(form, owner, dialog) {
+  await loadFormsForReview();
+  if (session?.email !== owner || !dialog.open) return;
+  const current = formsForReview.find(
+    (item) => Number(item.id) === Number(form.id)
+  );
+  const actions = $('form-view-actions');
+  if (current) {
+    setFormViewReviewActions(current, true);
+  } else {
+    actions.replaceChildren();
+    actions.hidden = true;
+  }
+}
+
+async function saveOvertimeCutoffMark(form, select, save) {
+  const owner = session.email;
+  const dialog = $('leave-view-dialog');
+  save.disabled = true;
+  select.disabled = true;
+  try {
+    const result = await api(
+      'setOvertimeCutoffMark',
+      form.id,
+      select.value,
+      Number(form.payroll_cutoff_revision)
+    );
+    if (session?.email !== owner || !dialog.open) return;
+    form.payroll_cutoff_state = result.payroll_cutoff_state;
+    form.payroll_cutoff_revision = result.payroll_cutoff_revision;
+    setFormViewReviewActions(form, true);
+    try {
+      await reloadOvertimeCutoffEditor(form, owner, dialog);
+    } catch (error) {
+      showErr(
+        `The cutoff mark was saved, but the review list could not be refreshed. ${error.message || String(error)}`
+      );
+      return;
+    }
+    AppFeedback.success('Cutoff mark saved.');
+  } catch (error) {
+    if (error.status === 409) {
+      try {
+        await reloadOvertimeCutoffEditor(form, owner, dialog);
+      } catch (_) {
+        // Keep the server's stale-mark message if the list cannot reload.
+      }
+    }
+    showErr(error.message || String(error));
+  } finally {
+    select.disabled = false;
+    save.disabled =
+      !['WITHIN_CUTOFF', 'MISSED_CUTOFF'].includes(select.value) ||
+      select.value === form.payroll_cutoff_state;
+  }
+}
+
 function setFormViewReviewActions(form, review) {
   const actions = $('form-view-actions');
   actions.replaceChildren();
   actions.hidden = true;
-  if (
-    !review ||
-    form.status !== 'PENDING' ||
-    String(form.user_email).toLowerCase() === session.email.toLowerCase()
-  )
+  if (!review || isOwnSubmittedForm(form)) return;
+  if (canMarkApprovedOvertime(form, review)) {
+    actions.hidden = false;
+    addOvertimeCutoffEditor(actions, form);
     return;
+  }
+  if (form.status !== 'PENDING') return;
   const template = formTemplate(form.template_key);
   const isHead = FormStatus.usesAssignedReviewStage(form, template);
   const canReview = isHead
@@ -2302,39 +2446,173 @@ async function rejectSelectedForm(event) {
   }
 }
 
+function cancelHrSignatureLoad() {
+  signatureLoadCancels.get(hrSignaturePad)?.();
+  signatureLoadCancels.delete(hrSignaturePad);
+  hrSignaturePad.clear();
+}
+
+function resetHrOvertimeCutoff() {
+  cancelHrSignatureLoad();
+  hrApprovalDraft = null;
+  $('hr-overtime-cutoff-step').hidden = true;
+  $('hr-signature-step').hidden = true;
+  $('hr-signature-title').textContent = 'Sign And Approve Form';
+  $('hr-overtime-cutoff').value = '';
+  $('hr-overtime-cutoff').required = false;
+  $('hr-overtime-cutoff-next').disabled = true;
+  $('hr-overtime-cutoff-back').hidden = true;
+  $('hr-signature-submit').disabled = false;
+}
+
+function currentHrApprovalDraft() {
+  if (!hrApprovalDraft || !formToApprove) return null;
+  const sameForm = Number(formToApprove.id) === hrApprovalDraft.formId;
+  const sameActor =
+    String(session?.email || '')
+      .trim()
+      .toLowerCase() === hrApprovalDraft.actorEmail &&
+    session.role === hrApprovalDraft.actorRole &&
+    session.perms?.includes('forms.review');
+  if (sameForm && sameActor) return hrApprovalDraft;
+  if ($('hr-signature-dialog').open) $('hr-signature-dialog').close();
+  return null;
+}
+
+function showHrCutoffStep() {
+  const draft = currentHrApprovalDraft();
+  if (!draft?.requiresCutoff) return;
+  cancelHrSignatureLoad();
+  draft.step = 'cutoff';
+  $('hr-signature-title').textContent = 'Overtime cutoff';
+  $('hr-overtime-cutoff-step').hidden = false;
+  $('hr-signature-step').hidden = true;
+  $('hr-overtime-cutoff').required = true;
+  $('hr-overtime-cutoff').value = draft.cutoffChoice || '';
+  $('hr-overtime-cutoff-next').disabled = ![
+    'WITHIN_CUTOFF',
+    'MISSED_CUTOFF',
+    'NOT_MARKED'
+  ].includes($('hr-overtime-cutoff').value);
+  $('hr-overtime-cutoff-back').hidden = true;
+  $('hr-overtime-cutoff').focus();
+}
+
+function showHrSignatureStep() {
+  const draft = currentHrApprovalDraft();
+  if (!draft) return;
+  draft.step = 'signature';
+  $('hr-signature-title').textContent = 'Sign And Approve Form';
+  $('hr-overtime-cutoff-step').hidden = true;
+  $('hr-signature-step').hidden = false;
+  $('hr-overtime-cutoff').required = false;
+  $('hr-overtime-cutoff-back').hidden = !draft.requiresCutoff;
+  loadDialogSignature(hrSignaturePad, $('hr-signature-dialog'));
+  $('hr-signature-pad').focus();
+}
+
+function advanceHrCutoffStep() {
+  const draft = currentHrApprovalDraft();
+  if (!draft?.requiresCutoff || draft.step !== 'cutoff') return;
+  const choice = $('hr-overtime-cutoff').value;
+  if (!['WITHIN_CUTOFF', 'MISSED_CUTOFF', 'NOT_MARKED'].includes(choice)) {
+    $('hr-overtime-cutoff').reportValidity();
+    $('hr-overtime-cutoff').focus();
+    return;
+  }
+  draft.cutoffChoice = choice;
+  showHrSignatureStep();
+}
+
 function openHrSignature(form) {
+  resetHrOvertimeCutoff();
   formToApprove = form;
+  const requiresCutoff =
+    session.role === 'HR' &&
+    session.perms.includes('forms.review') &&
+    !isOwnSubmittedForm(form) &&
+    form.template_key === 'ot-slip' &&
+    form.status === 'PENDING' &&
+    form.review_stage === 'HR' &&
+    form.payroll_cutoff_state === 'UNMARKED';
+  hrApprovalDraft = {
+    formId: Number(form.id),
+    actorEmail: String(session.email || '')
+      .trim()
+      .toLowerCase(),
+    actorRole: session.role,
+    requiresCutoff,
+    step: requiresCutoff ? 'cutoff' : 'signature',
+    cutoffChoice: null
+  };
   $('hr-signature-control').textContent = `Serial Number ${form.control_no}`;
   setHrLeaveBalances('hr-leave-balances', form);
   $('hr-signature-dialog').showModal();
-  loadDialogSignature(hrSignaturePad, $('hr-signature-dialog'));
+  if (requiresCutoff) showHrCutoffStep();
+  else showHrSignatureStep();
 }
+
+$('hr-overtime-cutoff').addEventListener('change', () => {
+  const draft = currentHrApprovalDraft();
+  if (!draft?.requiresCutoff || draft.step !== 'cutoff') return;
+  $('hr-overtime-cutoff-next').disabled = ![
+    'WITHIN_CUTOFF',
+    'MISSED_CUTOFF',
+    'NOT_MARKED'
+  ].includes($('hr-overtime-cutoff').value);
+});
+$('hr-overtime-cutoff-next').onclick = advanceHrCutoffStep;
+$('hr-overtime-cutoff-back').onclick = showHrCutoffStep;
+
+$('hr-signature-dialog').addEventListener('close', () => {
+  resetHrOvertimeCutoff();
+  formToApprove = null;
+});
 
 async function signAndApproveForm(event) {
   event.preventDefault();
   const form = $('hr-signature-form');
   if (pendingFormSubmissions.has(form)) return;
-  if (!formToApprove) return;
+  const draft = currentHrApprovalDraft();
+  if (!formToApprove || !draft) return;
+  if (draft.requiresCutoff && draft.step === 'cutoff') {
+    advanceHrCutoffStep();
+    return;
+  }
+  if (draft.step !== 'signature') return;
+  if (
+    draft.requiresCutoff &&
+    !['WITHIN_CUTOFF', 'MISSED_CUTOFF', 'NOT_MARKED'].includes(
+      draft.cutoffChoice
+    )
+  )
+    return;
+  const approvingForm = formToApprove;
   if (!hrSignaturePad.hasSignature()) {
     showErr('Add your signature before approving this form.');
     return;
   }
-  const submit = $('hr-signature-form').querySelector('[type="submit"]');
+  const submit = $('hr-signature-submit');
+  const cutoffMark =
+    draft.requiresCutoff && draft.cutoffChoice !== 'NOT_MARKED'
+      ? draft.cutoffChoice
+      : null;
+  const [expectedReview = null] = expectedFormReviewArgs(approvingForm);
   pendingFormSubmissions.add(form);
   submit.disabled = true;
   try {
     await api(
       'reviewUserForm',
-      formToApprove.id,
+      approvingForm.id,
       'APPROVED',
       '',
       hrSignaturePad.toDataURL(),
       null,
-      ...expectedFormReviewArgs(formToApprove)
+      expectedReview,
+      cutoffMark
     );
     $('hr-signature-dialog').close();
     $('leave-view-dialog').close();
-    formToApprove = null;
     await loadFormsForReview();
     AppFeedback.success('Approved successfully.');
   } catch (error) {
@@ -2394,6 +2672,8 @@ function renderFormsForReview() {
   };
   const submittedMs = (form) =>
     dateMs(form.submitted_at) ?? taskMs(form.task?.registeredMs);
+  const ownedSinceMs = (form) =>
+    taskMs(form.task?.ownedSinceMs) ?? taskMs(form.task?.takenMs);
   const completedMs = (form) => {
     const reviewDecisionAt =
       form.review_context === 'HEAD' && form.review_outcome === 'APPROVED'
@@ -2402,12 +2682,27 @@ function renderFormsForReview() {
     return dateMs(reviewDecisionAt) ?? taskMs(form.task?.completedMs);
   };
   const rank = (form) => {
-    if ((form.review_outcome || form.status) !== 'PENDING') return 2;
-    return form.task?.state === 'WAITING' ||
-      form.task?.state === 'ARCHIVED' ||
-      form.task?.owner
-      ? 1
-      : 0;
+    if ((form.review_outcome || form.status) !== 'PENDING') return 3;
+    const task = form.task;
+    if (session.role === 'HR') {
+      if (
+        task?.isMine &&
+        task.owner &&
+        !['COMPLETED', 'ARCHIVED'].includes(task.state)
+      )
+        return 0;
+      if (
+        !task?.owner &&
+        !['WAITING', 'ARCHIVED', 'COMPLETED'].includes(task?.state)
+      )
+        return 1;
+      return 2;
+    }
+    return task?.state === 'WAITING' ||
+      task?.state === 'ARCHIVED' ||
+      task?.owner
+      ? 2
+      : 1;
   };
   const compareDate = (left, right, newestFirst) => {
     if (left == null && right == null) return 0;
@@ -2420,9 +2715,11 @@ function renderFormsForReview() {
       rightRank = rank(right);
     if (leftRank !== rightRank) return leftRank - rightRank;
     const dateOrder =
-      leftRank === 2
-        ? compareDate(completedMs(left), completedMs(right), true)
-        : compareDate(submittedMs(left), submittedMs(right), false);
+      leftRank === 0
+        ? compareDate(ownedSinceMs(left), ownedSinceMs(right), true)
+        : leftRank === 3
+          ? compareDate(completedMs(left), completedMs(right), true)
+          : compareDate(submittedMs(left), submittedMs(right), false);
     return (
       dateOrder ||
       String(left.task?.type || 'FORM').localeCompare(

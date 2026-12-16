@@ -307,6 +307,7 @@ async function attachForms(forms, user) {
   const [rows] = await pool.execute(
     `SELECT t.*, COALESCE(NULLIF(u.full_name, ''), t.owner_email) AS owner_name,
     (SELECT COALESCE(SUM(e.active_ms), 0) FROM hr_task_events e WHERE e.task_id = t.id AND LOWER(e.credit_owner) = LOWER(t.owner_email)) AS owner_ms,
+    (SELECT MAX(e.event_ms) FROM hr_task_events e WHERE e.task_id = t.id AND e.action IN ('TAKEN', 'REASSIGNED') AND LOWER(TRIM(e.owner_email)) = LOWER(TRIM(t.owner_email))) AS owned_since_ms,
     (SELECT MIN(e.event_ms) FROM hr_task_events e WHERE e.task_id = t.id AND e.action = 'REGISTERED') AS registered_ms
     FROM hr_tasks t LEFT JOIN user_roles u ON u.email = t.owner_email
     JOIN user_forms f ON f.id = t.resource_id
@@ -321,9 +322,14 @@ async function attachForms(forms, user) {
   return forms.map((form) => {
     const row = indexed.get(`${form.id}:${form.review_stage}`);
     if (!row) return form;
-    const mine =
-      user.role === 'HR' &&
-      row.owner_email?.toLowerCase() === user.email.toLowerCase();
+    const ownerEmail = String(row.owner_email ?? '')
+      .trim()
+      .toLowerCase();
+    const userEmail = String(user.email ?? '')
+      .trim()
+      .toLowerCase();
+    const mine = user.role === 'HR' && ownerEmail === userEmail;
+    const ownedSinceMs = row.owned_since_ms ?? row.taken_ms;
     return {
       ...form,
       task: {
@@ -337,6 +343,8 @@ async function attachForms(forms, user) {
         waitingReason: row.waiting_reason,
         completedMs: row.completed_ms == null ? null : Number(row.completed_ms),
         isMine: mine,
+        ownedSinceMs:
+          mine && ownedSinceMs != null ? Number(ownedSinceMs) : null,
         canTake:
           user.role === 'HR' &&
           !row.owner_email &&

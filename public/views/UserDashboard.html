@@ -379,7 +379,7 @@
 >
   <form id="hr-signature-form">
     <div class="account-heading">
-      <h2>Sign And Approve Form</h2>
+      <h2 id="hr-signature-title">Sign And Approve Form</h2>
       <button
         id="hr-signature-cancel"
         class="form-close-button"
@@ -398,24 +398,45 @@
         >Miscellaneous (Other) Balance<input name="otherBalance" readonly
       /></label>
     </fieldset>
-    <div class="signature-pad-field">
-      <span data-required-label>HR/Admin signature</span>
-      <canvas
-        id="hr-signature-pad"
-        class="signature-pad"
-        aria-label="Review or draw your electronic signature"
-        tabindex="0"
-      ></canvas>
+    <div id="hr-overtime-cutoff-step" hidden>
+      <label id="hr-overtime-cutoff-field">
+        Payroll cutoff status
+        <select id="hr-overtime-cutoff" aria-label="Overtime cutoff status">
+          <option value="" selected disabled>Choose a cutoff status</option>
+          <option value="WITHIN_CUTOFF">Within cutoff</option>
+          <option value="MISSED_CUTOFF">Did not reach cutoff</option>
+          <option value="NOT_MARKED">Not marked</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button id="hr-overtime-cutoff-next" type="button" disabled>
+          Next
+        </button>
+      </div>
     </div>
-    <div class="actions form-signature-actions">
-      <button type="submit">Approve</button>
-      <button
-        id="hr-signature-clear"
-        class="ghost signature-pad-clear"
-        type="button"
-      >
-        Clear
-      </button>
+    <div id="hr-signature-step" hidden>
+      <div class="signature-pad-field">
+        <span data-required-label>HR/Admin signature</span>
+        <canvas
+          id="hr-signature-pad"
+          class="signature-pad"
+          aria-label="Review or draw your electronic signature"
+          tabindex="0"
+        ></canvas>
+      </div>
+      <div class="actions form-signature-actions">
+        <button id="hr-overtime-cutoff-back" class="ghost" type="button" hidden>
+          Back
+        </button>
+        <button id="hr-signature-submit" type="submit">Approve</button>
+        <button
+          id="hr-signature-clear"
+          class="ghost signature-pad-clear"
+          type="button"
+        >
+          Clear
+        </button>
+      </div>
     </div>
   </form>
 </dialog>

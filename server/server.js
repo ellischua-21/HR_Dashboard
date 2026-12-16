@@ -255,7 +255,8 @@ const methods = {
     notes,
     signature,
     hrFields,
-    expectedReview
+    expectedReview,
+    overtimeCutoffMark
   ) =>
     userForms.reviewUserForm(
       req,
@@ -264,8 +265,11 @@ const methods = {
       notes,
       signature,
       hrFields,
-      expectedReview
+      expectedReview,
+      overtimeCutoffMark
     ),
+  setOvertimeCutoffMark: (req, formId, mark, expectedRevision) =>
+    userForms.setOvertimeCutoffMark(req, formId, mark, expectedRevision),
   getIncidentFileContext: (req) => incidents.getIncidentFileContext(req),
   getIncidentWorkflowConfiguration: (req) =>
     incidents.getIncidentWorkflowConfiguration(req),

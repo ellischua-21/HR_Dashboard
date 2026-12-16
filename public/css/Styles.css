@@ -3204,6 +3204,17 @@ legend {
 #form-view-actions[hidden] {
   display: none;
 }
+.form-cutoff-editor {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--toolbar-gap);
+}
+.form-cutoff-editor label {
+  display: grid;
+  gap: var(--field-gap);
+  min-width: 160px;
+}
 #uf_close_view {
   margin-left: auto;
 }

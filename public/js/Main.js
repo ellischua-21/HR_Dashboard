@@ -29,7 +29,11 @@ const apiBackground = async (fn, ...args) => {
   });
   if (response.status === 401) window.clearSavedSignaturePads?.();
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'The request failed.');
+  if (!response.ok) {
+    const error = new Error(result.error || 'The request failed.');
+    error.status = response.status;
+    throw error;
+  }
   return result;
 };
 const api = (fn, ...args) => AppLoading.run(() => apiBackground(fn, ...args));

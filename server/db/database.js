@@ -319,6 +319,10 @@ async function initializeDatabase() {
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     review_stage VARCHAR(10) NOT NULL DEFAULT 'HR',
     review_revision INT UNSIGNED NOT NULL DEFAULT 1,
+    payroll_cutoff_state VARCHAR(16) NULL DEFAULT NULL,
+    payroll_cutoff_by VARCHAR(191) NULL,
+    payroll_cutoff_at TIMESTAMP NULL,
+    payroll_cutoff_revision INT UNSIGNED NOT NULL DEFAULT 0,
     head_reviewer_email VARCHAR(191) NULL,
     head_signature MEDIUMTEXT NULL,
     head_signed_by VARCHAR(191) NULL,
@@ -427,6 +431,16 @@ async function initializeDatabase() {
 
   const formColumns = [
     ['review_stage', "VARCHAR(10) NOT NULL DEFAULT 'HR' AFTER status"],
+    [
+      'payroll_cutoff_state',
+      'VARCHAR(16) NULL DEFAULT NULL AFTER review_revision'
+    ],
+    ['payroll_cutoff_by', 'VARCHAR(191) NULL AFTER payroll_cutoff_state'],
+    ['payroll_cutoff_at', 'TIMESTAMP NULL AFTER payroll_cutoff_by'],
+    [
+      'payroll_cutoff_revision',
+      'INT UNSIGNED NOT NULL DEFAULT 0 AFTER payroll_cutoff_at'
+    ],
     ['head_reviewer_email', 'VARCHAR(191) NULL AFTER review_stage'],
     [
       'secondary_head_reviewer_email',

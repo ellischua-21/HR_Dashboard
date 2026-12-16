@@ -5,6 +5,10 @@
   --ui-clay-soft: #f8e4d5;
   --ui-sage: #526839;
   --ui-sage-soft: #edf0e4;
+  --ui-blue-soft: #e8f1fb;
+  --ui-blue-hover: #dbe9f8;
+  --ui-pink-soft: #f9e6ee;
+  --ui-pink-hover: #f2d8e5;
   --ui-gold-soft: #faf0d9;
   --ui-surface: #fffdf9;
   --ui-surface-soft: #faf6f0;
@@ -285,6 +289,20 @@
     --table-row-bg: #faf7f2;
   }
   .tablewrap tbody > tr:hover {
+    --table-row-bg: var(--table-hover-bg);
+  }
+  #uf_history > tr.is-overtime-within-cutoff {
+    --table-row-bg: var(--ui-blue-soft);
+    --table-hover-bg: var(--ui-blue-hover);
+  }
+  #uf_history > tr.is-overtime-missed-cutoff {
+    --table-row-bg: var(--ui-pink-soft);
+    --table-hover-bg: var(--ui-pink-hover);
+  }
+  #uf_history > tr.is-overtime-within-cutoff:focus-within,
+  #uf_history > tr.is-overtime-missed-cutoff:focus-within,
+  #uf_history > tr.is-overtime-within-cutoff:hover,
+  #uf_history > tr.is-overtime-missed-cutoff:hover {
     --table-row-bg: var(--table-hover-bg);
   }
   .tablewrap tbody > tr > td,

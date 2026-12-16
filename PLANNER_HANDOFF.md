@@ -4,29 +4,83 @@ Updated December 16, 2026. This file preserves the user's workflow across chats.
 Follow AGENTS.md for project standards; inspect current code and Git status before
 relying on the dated implementation context below.
 
-## Pending overtime cutoff marking plan - December 16, 2026
+## Cutoff row color correction - December 16, 2026
 
-Ready for Luna: docs/OvertimeCutoffRowMarkingImplementationPlan.md. User confirmed
-all five decisions: GREEN = within cutoff; RED = did not reach cutoff. Employee
-My Submissions shows only the row shade, with no added labels, period/date info,
-legend, tooltip, columns, filters or analytics. HR may optionally mark during
-final approval and correct afterward; any current authorized HR can mark except
-their own form. Unmarked stays neutral. Changes are manual only, with no cutoff
-rollover or automatic recoloring. Only OT submitted after activation is eligible;
-older/pending-before-launch forms remain unchanged even if approved later.
+Updated My Submissions cutoff row shades: blue means **Within cutoff** and pink
+means **Did not reach cutoff**. Hover shades follow the same meanings. This is a
+visual-only correction to eligible marked overtime rows; classification, HR
+permissions, row-only display, and all stored states remain unchanged. Updated
+UserGuide.md and the cutoff implementation notes. `npm.cmd run check`, targeted
+Prettier, and `git diff --check` passed. No tests, browser automation, or live
+operations ran. Rendered contrast and responsive appearance remain unverified.
+P01-P21 remain complete; P22 remains paused.
 
-The plan uses separate cutoff metadata columns, with NULL for old/ineligible
-records and server-inserted UNMARKED only for newly submitted ot-slip. No backfill,
-payroll-period model or new settings machinery is required. Initial marking is
-atomic with final HR approval; later marking has its own permission/revision
-checks and audit without changing completed tasks, approvals or signed form_data.
-This is planning only: preserve all current uncommitted implementation work.
-The latest P21 completion below is authoritative; P22 remains paused. No Browser
-Use, test-file changes, live operations or service/database startup. The plan is
-Git-ignored and needs separate transfer when moving machines. Its final section
-contains the Luna prompt.
-Planning consistency, targeted plan formatting and git diff --check passed;
-no application checks or live/rendered verification were run by the planner.
+## Completed HR pre-signing cutoff and owned queue priority - December 16, 2026
+
+Implemented docs/HrPreSigningCutoffAndOwnedQueuePriorityCorrectionPlan.md.
+Eligible new overtime approvals now begin with an explicit cutoff choice before
+the signature pad or saved-signature request appears. Within cutoff, Did not
+reach cutoff, and Not marked are explicit choices; a choice is required to
+advance, while Not marked maps to the existing null/no-mark argument. Submit
+from the first step cannot approve. Back cancels pending signature loading,
+clears the pad, and retains the selected choice. Final approval remains the
+existing atomic approval/signature/mark/audit request. Other form flows and
+postapproval cutoff editing are preserved.
+
+Forms -> Review Requests now sorts the signed-in HR user's pending unfinished
+owned tasks first, latest current ownership first. `TaskService.attachForms`
+derives current ownership time from the latest matching TAKEN/REASSIGNED event,
+with existing taken_ms as a legacy fallback. Unowned pending work stays
+oldest-first, other waiting/owned/archived work follows, and resolved outcomes
+remain at the bottom. The change is scoped to the HR form queue; ADMIN retains
+the previous ordering. Existing filters and awaited Take reload are unchanged.
+UserGuide.md documents both UI changes; the existing asset version was bumped.
+
+Verification passed `npm.cmd run check` (141 files/assets/paths/IDs), JavaScript
+syntax checks, targeted Prettier, and `git diff --check`. Transient in-memory DOM
+and mocked TaskService assertions passed for the three choice values, delayed
+signature loading, no approval from the cutoff step, late-load cancellation,
+HR-owned ordering, ADMIN ordering, owner isolation, and legacy fallback. Existing
+`Test.js` checks were 27/29 with the same baseline failures at lines 175 and 229.
+Focused BrowserWorkflow checks were 5/6 with the previously recorded assigned-HR
+failure at line 224. The current-account authorization check passed 1/1. No test
+files changed. No browser automation, live operation, API/database startup, or
+migration ran. SQL execution and rendered/focus/mobile behavior remain
+unverified. P01-P21 remain complete; P22 remains paused. Stop before P22. The
+implementation plan is Git-ignored locally and needs separate transfer.
+
+## Completed overtime cutoff row marking - December 16, 2026
+
+Implemented docs/OvertimeCutoffRowMarkingImplementationPlan.md. Newly inserted
+overtime requests receive server-owned UNMARKED eligibility; old and non-OT
+records retain NULL. HR can optionally set a mark in the existing final approval
+dialog or change an approved eligible mark through the existing review viewer.
+Both paths require current HR authorization and reject self-processing. Changes
+are manual, revision-checked, and audited in the transaction. Later changes do
+not alter completed tasks, review revisions, signatures, approval fields, or
+signed form_data.
+
+Employee My Submissions colors only approved eligible Overtime Request rows:
+blue for WITHIN_CUTOFF and pink for MISSED_CUTOFF. It adds no visible
+text, columns, filters, legend, or other employee control; the existing status
+cell carries a screen-reader-only meaning. Shared row variables keep frozen,
+striped, hover, and focused cells consistent. HR controls are not added to
+employee views or printed forms. UserGuide.md documents the meaning and eligibility
+limit. README.md records the additive-schema rollout requirement. No browser
+automation, test-file change, live operation, or API/database startup was used.
+
+Verification passed `npm.cmd run check` (141 files/assets/paths/IDs), JavaScript
+syntax checks, targeted Prettier, and `git diff --check`. Transient mocked
+service assertions passed for authorized HR marking/audit, unchanged-mark no-op,
+stale revision conflict, non-HR denial, optional initial mark, neutral approval,
+and transaction rollback after a cutoff-audit failure. Existing `Test.js` checks
+were 27/29, with the same two baseline failures at lines 175 and 229. Focused
+BrowserWorkflow checks were 5/6, with the existing assigned-HR failure at line
+224; it reproduced before implementation. The current-account authorization
+check and focused browser API routing check passed (1/1 each). No test files changed. Real SQL rollout and rendered,
+responsive, and print appearance remain unverified. P01-P21 remain complete;
+P22 remains paused. Stop before P22. The implementation plan is Git-ignored
+locally and needs separate transfer when moving machines.
 
 ## Completed P21 - Incident Management / History — December 16, 2026
 
