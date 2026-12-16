@@ -701,6 +701,149 @@ button.ghost {
 #view-accounts .account-lists {
   grid-template-columns: minmax(0, 1fr);
 }
+#view-accounts .account-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 4px 4px 0;
+}
+#view-accounts .account-tabs > button {
+  flex: 0 0 auto;
+  border: 1px solid;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  padding: 10px 16px;
+  white-space: nowrap;
+}
+#view-accounts .account-tabs > button:focus-visible {
+  outline-offset: -3px;
+}
+#view-accounts .account-workspace {
+  --account-reviewer-width: 200px;
+  --account-assignment-width: 432px;
+  position: relative;
+  border-radius: 0 0 12px 12px;
+  min-width: 0;
+}
+#view-accounts .account-save-actions {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: flex-end;
+}
+#view-accounts [data-account-panel]:not(#am_panel_settings) {
+  padding-top: 50px;
+}
+#view-accounts .account-role-table {
+  table-layout: fixed;
+  min-width: 1300px;
+}
+#view-accounts .account-hr-table {
+  min-width: 1388px;
+}
+#view-accounts .account-role-table :is(th, td) {
+  min-width: 0;
+  max-width: none;
+  padding-inline: 10px;
+  vertical-align: top;
+}
+#view-accounts .account-role-table tr > :first-child {
+  left: auto;
+  box-shadow: none;
+}
+#view-accounts .account-role-table tbody tr > :first-child {
+  position: static;
+  z-index: auto;
+}
+#view-accounts .account-name-column {
+  width: 200px;
+}
+#view-accounts .account-email-column {
+  width: 224px;
+}
+#view-accounts .account-reports-column {
+  width: 200px;
+}
+#view-accounts .account-status-column,
+#view-accounts .account-hr-head-column {
+  width: 88px;
+}
+#view-accounts .account-created-column {
+  width: 156px;
+}
+#view-accounts .account-assignment-column {
+  width: var(--account-assignment-width);
+}
+#view-accounts .account-role-table .account-assignment-cell {
+  min-width: var(--account-assignment-width);
+}
+#view-accounts .account-assignment-fields {
+  grid-template-columns: repeat(2, var(--account-reviewer-width));
+  align-items: start;
+  gap: 12px;
+}
+#view-accounts .account-reviewer-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--field-gap);
+}
+#view-accounts .account-head-assignment {
+  width: var(--account-reviewer-width);
+  min-width: 0;
+}
+#view-accounts .account-reviewer-field > .head-search-results {
+  top: 100%;
+  inset-inline: 0;
+}
+#view-accounts .account-lookup-additions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px 24px;
+}
+#view-accounts .account-lookup-group {
+  min-width: 0;
+}
+#view-accounts .account-lookup-group .toolbar > label {
+  flex: 1 1 180px;
+  width: auto;
+}
+#view-accounts .account-lookup-group > .note {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+#view-accounts #incident-assignment-settings {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 2px solid var(--rule);
+}
+#view-accounts .account-reviewer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#view-accounts .account-reviewer-heading > h3 {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  #view-accounts .account-workspace {
+    --account-assignment-width: 220px;
+  }
+  #view-accounts .account-role-table {
+    min-width: 1088px;
+  }
+  #view-accounts .account-hr-table {
+    min-width: 1176px;
+  }
+  #view-accounts .account-assignment-fields {
+    grid-template-columns: var(--account-reviewer-width);
+  }
+}
 .tablewrap {
   isolation: isolate;
   overflow-x: auto;
@@ -2804,6 +2947,7 @@ legend {
     box-shadow: none;
   }
   .toolbar,
+  #view-accounts .account-tabs,
   .pager {
     display: none !important;
   }
@@ -2854,12 +2998,6 @@ legend {
 }
 .account-heading h2 {
   margin: 0 0 8px;
-}
-.account-list-heading {
-  margin: 16px 0 8px;
-}
-.account-list-heading h2 {
-  margin: 0;
 }
 .account-heading .actions {
   margin: 0;
@@ -3020,6 +3158,36 @@ legend {
 }
 .password-form .actions {
   margin-top: 0;
+}
+#account-password-form .password-new-fields {
+  display: grid;
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+#account-password-form .note {
+  margin: 0;
+}
+#account-password-form .password-new-field {
+  display: grid;
+  gap: var(--field-gap);
+}
+#view-my-signature .signature-pad-field {
+  margin-top: 0;
+}
+#view-my-signature .signature-pad {
+  height: 200px;
+}
+#view-my-signature .my-signature-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+#view-my-signature .my-signature-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-inline-start: auto;
 }
 .leave-reason {
   display: grid;
@@ -3516,19 +3684,47 @@ legend {
 .account-lists table {
   font-size: 13px;
 }
-.account-requests td:last-child {
+#view-account-requests table {
+  table-layout: fixed;
+  min-width: 1440px;
+}
+#view-account-requests th:nth-child(1),
+#view-account-requests th:nth-child(2) {
+  width: 320px;
+}
+#view-account-requests th:nth-child(3) {
+  width: 144px;
+}
+#view-account-requests th:nth-child(4) {
+  width: 240px;
+}
+#view-account-requests th:nth-child(5) {
+  width: 200px;
+}
+#view-account-requests th:nth-child(6) {
+  width: 216px;
+}
+#view-account-requests .tablewrap tr > :first-child {
+  left: auto;
+  box-shadow: none;
+}
+#view-account-requests .tablewrap tbody tr > :first-child {
+  position: static;
+  z-index: auto;
+}
+.account-requests .account-request-actions {
   display: flex;
-  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 16px;
   flex-wrap: wrap;
+}
+.account-requests .account-request-actions > button {
+  min-width: 88px;
 }
 .account-lists select {
   max-width: 220px;
-}
-#am_users td:last-child,
-#am_heads td:last-child {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .account-lists td:last-child button {
   padding: 5px 10px;

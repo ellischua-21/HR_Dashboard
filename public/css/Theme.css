@@ -43,7 +43,6 @@
       var(--ui-shadow);
   }
   .grid > .panel:nth-child(3n + 2),
-  .account-lists > .panel:nth-child(2n),
   .password-panel {
     --section-accent: #768758;
   }
@@ -53,6 +52,31 @@
   }
   .panel h2 {
     color: var(--ink);
+  }
+  #view-accounts .account-workspace,
+  #view-accounts .account-workspace:hover {
+    box-shadow: none;
+  }
+  #view-account-requests > .panel,
+  #view-account-requests > .panel:hover {
+    box-shadow: inset 0 3px 0 var(--section-accent);
+  }
+  #view-accounts .account-tabs > button {
+    background: var(--ui-surface-soft);
+    border-color: #e4d8ce;
+    color: #6e5d50;
+  }
+  #view-accounts .account-tabs > button[aria-selected='true'] {
+    background: var(--ui-surface);
+    color: var(--brand);
+    font-weight: 600;
+    box-shadow: inset 0 3px 0 var(--ui-clay);
+  }
+  @media (hover: hover) {
+    #view-accounts .account-tabs > button:not([aria-selected='true']):hover {
+      background: var(--ui-clay-soft);
+      color: var(--brand);
+    }
   }
   #view-hr-performance .performance-kpis article:nth-child(3n + 2) {
     border-top-color: var(--ui-sage);

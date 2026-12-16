@@ -119,9 +119,23 @@ announcement, and changelog read acknowledgments are unchanged.
 - Use filters to narrow a list. Check for an old filter if you cannot find a record.
 - A field filled from your employee record may be locked. Ask HR to correct the employee record if those details are wrong.
 
+### Change password
+
+Open **My Account → Change Password** (ADMIN uses **Manage Accounts**). Enter
+your current password, a new password with 12–128 characters, and the matching
+confirmation, then select **Save**. The fields pause while saving. If saving
+fails, your entries remain available to correct and retry; a successful change
+clears the fields.
+
 ### Signatures and confirmations
 
 All roles—USER, OFFICER, HEAD, HR, and ADMIN—can open **My Signature** from **My Account** in the sidebar (ADMIN finds it under **Manage Accounts**) to save one signature to their account. It is stored in NexSyncHR, not on the computer, and is available to that account on any device after signing in. Signing boxes fill with the saved signature automatically and lock. Draw your signature, then save or submit directly; select **Clear** before drawing or loading another signature. Existing acknowledgments and confirmations still apply; a document signature is saved with that document and is not changed when the saved signature is later replaced or deleted. Only sign while using your own account.
+
+On **My Signature**, **Save** is on the left and **Clear** and **Delete** are
+on the right. Clear resets the drawing area; Delete removes the reusable saved
+signature after confirmation. Save waits for the account lookup, and actions
+pause during confirmation and saving. If saving fails, the drawing remains
+available to retry.
 
 ### Notification marks
 
@@ -685,6 +699,10 @@ matrix changes do not rewrite previously approved findings.
 2. Check the name, Login Email, assigned role, and assigned reviewer.
 3. Select **Approve** or **Reject** and confirm the action.
 4. Use **Refresh** to update the request list.
+
+The confirmation identifies the employee and the current Login Email shown in
+the row. Both row actions pause while you confirm or the request is being saved;
+Cancel returns to the list without changing the request.
 
 Approval enables the requested account to sign in. Approve a pending reviewer before the accounts assigned to them.
 

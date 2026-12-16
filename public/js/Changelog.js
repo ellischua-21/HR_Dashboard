@@ -28,14 +28,12 @@ function renderChangelogEntry(entry) {
   const card = document.createElement('article');
   card.className = 'announcement-card changelog-entry';
   const title = document.createElement('h3');
-  title.textContent = 'Version Changelog';
+  title.className = 'changelog-entry-title';
+  title.textContent = `Published ${DateUtils.formatDateTime(entry.created_at)}`;
   const message = document.createElement('p');
   message.className = 'announcement-message changelog-message';
   message.textContent = entry.message;
-  const details = document.createElement('p');
-  details.className = 'note';
-  details.textContent = `Published ${DateUtils.formatDateTime(entry.created_at)}`;
-  card.append(title, message, details);
+  card.append(title, message);
   return card;
 }
 

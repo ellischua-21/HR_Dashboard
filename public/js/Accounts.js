@@ -18,6 +18,9 @@ function selectAccountTab(key) {
   document.querySelectorAll('[data-account-panel]').forEach((panel) => {
     panel.hidden = panel.dataset.accountPanel !== key;
   });
+  $(
+    key === 'settings' ? 'am_incident_save_slot' : 'am_account_save_slot'
+  ).appendChild($('am_save_changes'));
 }
 const accountTabs = Array.from(document.querySelectorAll('[data-account-tab]'));
 accountTabs.forEach((button, index) => {
@@ -160,10 +163,14 @@ function renderAccountRequests(requestList) {
     appendEmptyRow(requests, 6, 'No pending account requests.');
   }
   requestList.forEach((request) => {
+    const loginEmail = request.login_email || request.email;
+    const accountLabel = request.full_name
+      ? `${request.full_name} (${loginEmail})`
+      : loginEmail;
     const row = document.createElement('tr');
     row.append(
       accountCell(request.full_name),
-      accountCell(request.login_email || request.email),
+      accountCell(loginEmail),
       accountCell(request.assigned_role),
       accountCell(
         [
@@ -177,56 +184,62 @@ function renderAccountRequests(requestList) {
     );
 
     const actions = document.createElement('td');
+    const actionGroup = document.createElement('div');
+    actionGroup.className = 'account-request-actions';
     const approve = document.createElement('button');
     approve.type = 'button';
     approve.textContent = 'Approve';
-    approve.onclick = async () => {
-      if (
-        !(await window.appConfirm(
-          `Approve ${request.email} as ${request.assigned_role}?`,
-          {
-            title: 'Approve account request',
-            confirmText: 'Approve'
-          }
-        ))
-      )
-        return;
-      approve.disabled = true;
-      try {
-        await api('approveAccountRequest', request.id);
-        await loadAccountRequests();
-      } catch (error) {
-        showErr(error.message || String(error));
-        approve.disabled = false;
-      }
-    };
+    approve.setAttribute('aria-label', `Approve account for ${accountLabel}`);
 
     const reject = document.createElement('button');
     reject.type = 'button';
     reject.className = 'ghost';
     reject.textContent = 'Reject';
-    reject.onclick = async () => {
-      if (
-        !(await window.appConfirm(
-          `Reject and remove the account request from ${request.email}?`,
-          {
-            title: 'Reject account request',
-            confirmText: 'Reject',
-            danger: true
-          }
-        ))
-      )
-        return;
-      reject.disabled = true;
+    reject.setAttribute(
+      'aria-label',
+      `Reject account request for ${accountLabel}`
+    );
+    let busy = false;
+    async function decide(method, message, options) {
+      if (busy) return;
+      busy = true;
+      approve.disabled = reject.disabled = true;
+      actionGroup.setAttribute('aria-busy', 'true');
       try {
-        await api('rejectAccountRequest', request.id);
+        if (!(await window.appConfirm(message, options))) return;
+        await api(method, request.id);
         await loadAccountRequests();
+        AppFeedback.success(
+          method === 'approveAccountRequest'
+            ? 'Account approved.'
+            : 'Account request rejected.'
+        );
       } catch (error) {
         showErr(error.message || String(error));
-        reject.disabled = false;
+      } finally {
+        busy = false;
+        approve.disabled = reject.disabled = false;
+        actionGroup.setAttribute('aria-busy', 'false');
       }
-    };
-    actions.append(approve, reject);
+    }
+    approve.onclick = () =>
+      decide(
+        'approveAccountRequest',
+        `Approve ${accountLabel} as ${request.assigned_role}?`,
+        { title: 'Approve account request', confirmText: 'Approve' }
+      );
+    reject.onclick = () =>
+      decide(
+        'rejectAccountRequest',
+        `Reject and remove the account request from ${accountLabel}?`,
+        {
+          title: 'Reject account request',
+          confirmText: 'Reject',
+          danger: true
+        }
+      );
+    actionGroup.append(approve, reject);
+    actions.appendChild(actionGroup);
     row.appendChild(actions);
     requests.appendChild(row);
   });
@@ -268,7 +281,7 @@ function renderAccountManagement(result) {
     if (!accounts.length) {
       appendEmptyRow(
         body,
-        canAssignHead === 'hr' ? 8 : 7,
+        canAssignHead === 'hr' ? 7 : 6,
         'No accounts in this list.'
       );
       return;
@@ -277,8 +290,7 @@ function renderAccountManagement(result) {
       const row = document.createElement('tr');
       row.append(
         accountCell(account.full_name || ''),
-        accountCell(account.login_email || account.email),
-        accountCell(account.role)
+        accountCell(account.login_email || account.email)
       );
       if (canAssignHead === 'hr') {
         const toggleCell = document.createElement('td');
@@ -322,6 +334,9 @@ function renderAccountManagement(result) {
           )
         );
         const assignmentCell = document.createElement('td');
+        assignmentCell.className = 'account-assignment-cell';
+        const fields = document.createElement('div');
+        fields.className = 'fgrid account-assignment-fields';
         const reviewerRole = ['USER', 'OFFICER'].includes(account.role)
           ? 'Officer/Head'
           : account.role === 'HR'
@@ -356,19 +371,19 @@ function renderAccountManagement(result) {
                   ? result.availableOfficers || []
                   : result.availableHeads || [];
         for (const [key, label] of [
-          [
-            'headEmail',
-            reviewerRole +
-              (['HR', 'ADMIN'].includes(account.role) ? ' (optional)' : '')
-          ],
-          ['secondaryHeadEmail', `Second ${reviewerRole} (optional)`]
+          ['headEmail', reviewerRole],
+          ['secondaryHeadEmail', `Second ${reviewerRole}`]
         ]) {
-          const wrapper = document.createElement('label');
-          wrapper.textContent = label;
+          const wrapper = document.createElement('div');
+          wrapper.className = 'account-reviewer-field';
+          const fieldLabel = document.createElement('label');
+          fieldLabel.textContent = label;
           const select = document.createElement('input');
           select.type = 'hidden';
           const search = document.createElement('input');
           search.type = 'search';
+          search.id = `account-${group}-${accounts.indexOf(account)}-${key}`;
+          fieldLabel.htmlFor = search.id;
           search.className = 'account-head-assignment';
           search.placeholder = 'Search name or email';
           search.setAttribute(
@@ -377,7 +392,7 @@ function renderAccountManagement(result) {
           );
           const suggestions = document.createElement('div');
           suggestions.className = 'head-search-results';
-          suggestions.id = `account-${group}-${accounts.indexOf(account)}-${key}-suggestions`;
+          suggestions.id = `${search.id}-suggestions`;
           const options = reviewerOptions.filter(
             (reviewer) => reviewer.email !== account.email
           );
@@ -429,9 +444,10 @@ function renderAccountManagement(result) {
             else pendingHeadAssignments.set(account.email, next);
             updateAccountSaveButton();
           };
-          wrapper.append(select, search, suggestions);
-          assignmentCell.appendChild(wrapper);
+          wrapper.append(fieldLabel, select, search, suggestions);
+          fields.appendChild(wrapper);
         }
+        assignmentCell.appendChild(fields);
         row.append(
           accountCell(account.active ? 'Active' : 'Inactive'),
           accountCell(formatAccountDate(account.created_at))

@@ -4,6 +4,186 @@ Updated December 16, 2026. This file preserves the user's workflow across chats.
 Follow AGENTS.md for project standards; inspect current code and Git status before
 relying on the dated implementation context below.
 
+## Current checkpoint - P28 Version Changelog complete; P01-P28 complete
+
+The Version Changelog page now shows its title once in the application shell.
+Removed the duplicate panel heading and the static “Version Changelog” heading
+from each generated entry. Each entry's Published date/time now takes the
+existing announcement heading style and sits above its message. Newest-first
+ordering, paging, empty state, read
+acknowledgments, popup, badge, navigation, and audience permissions remain in
+the existing workflow. The rendered article and announcement card classes
+remain; this was a scoped markup/render change.
+P27 and earlier uncommitted work are preserved.
+
+`npm.cmd run check` passed (141 files/assets/paths/IDs). Changelog service tests
+passed 17/17, including role audience boundaries for all five roles; focused
+BrowserWorkflow history rendering and popup acknowledgment checks passed 2/2.
+After making Published the entry title, the focused render test passed 1/1 and a
+simulated DOM assertion confirmed the Published heading precedes the message.
+Targeted Prettier, JavaScript syntax and `git diff --check` passed. No test files
+were changed. No browser automation or live operation ran. The user screenshot
+identifies the original repetition; corrected rendered appearance and
+responsive fit remain unverified. Asset version: `20261216-p28-changelog-3`.
+P01-P28 are complete; stop after P28. UserGuide and this handoff are tracked;
+the active plan/history are locally Git-ignored and require separate transfer.
+
+## Completed P27 My Signature
+
+My Signature retains only the shell title. The duplicate inner heading and,
+at the user's request, the visible Signature label are removed; the canvas
+retains its accessible name. Save sits left, with Clear/Delete together at the
+right in one wrapping action row. The canvas is 200px tall on this page; other
+signature canvases are unchanged. The centered panel remains. No replacement
+text, instructions or cards were added.
+
+Save/Delete wait for the current-account lookup. Drawing/Clear remain available
+during lookup, and manual work cannot be overwritten by a late saved image.
+Conflicting actions and canvas interaction lock during confirmation/write;
+cancellation and failure restore controls and preserve the draft for retry.
+An unsuccessful lookup requires confirmation before potentially replacing an
+existing signature. Same-owner reentry preserves pending work; late writes
+cannot change a different account's displayed state or feedback. Existing
+SignaturePad, SavedSignature, AppConfirm, Loading and feedback are reused.
+Server self-ownership, permissions, audit and stored document signatures remain
+unchanged. Prior P24-P26 work is preserved.
+
+Structural check passed (141 files/assets/paths/IDs), along with syntax,
+targeted formatting and diff checks. Existing SignatureService tests passed
+5/5 and selected BrowserWorkflow checks passed 2/2. Transient simulated-DOM
+checks passed for all five roles: loading, manual drawing, cancel, failed
+save/delete and retry, duplicate/opposite actions, same-owner reentry, lookup
+failure confirmation, account switches and stale reads/writes. No test files
+were changed; no browser automation, service startup or live operation ran.
+Rendered spacing, touch/pen behavior, focus appearance, mobile and print remain
+unverified. The last visible-label removal is covered by final markup/structural
+checks; behavior checks preceded that markup-only correction.
+Asset version: `20261216-p27-signature-2`. P01-P27 are complete, 27 of 28;
+at that checkpoint P28 Version Changelog was still pending. UserGuide and this
+handoff are tracked;
+plan/history remain locally Git-ignored and require separate transfer.
+
+## Completed P26 Change Password
+
+P26 preserves the same self-service route and `account.password` permission for
+USER, OFFICER, HEAD, HR and ADMIN. The centered form retains its field order,
+masked inputs, password-manager autocomplete, required fields, 12–128 new
+password bounds and existing bottom Save action. Length guidance now sits
+beside New password and describes both replacement inputs. A quiet divider
+separates the current password from the matching replacement pair; ordinary
+labels use sentence case. The panel references the shell title without a
+duplicate heading. Existing width, shared controls and mobile sizing remain.
+
+Mismatch feedback now focuses confirmation; reuse feedback focuses New
+password. Save ignores repeated submit calls while pending, holds the three
+fields read-only and exposes `aria-busy`. Failures retain values and restore
+editing for retry; success retains the existing reset and feedback. The
+existing API payload preserves password characters exactly. Server permission,
+current-account ownership, password verification/hashing, transaction and audit
+logic remain unchanged. My Signature/P27 content and behavior were not changed;
+prior P24/P25 work is preserved.
+
+Structural check passed (141 files/assets/paths/IDs), as did JavaScript syntax,
+targeted Prettier and diff checks. Existing checks passed: all-role sidebar
+navigation 1/1, role/current-account authorization 6/6, password hashing 1/1.
+Transient simulated-DOM assertions passed across all five roles for masking,
+autocomplete, field order/help, local-error focus, exact payload, pending lock,
+duplicate prevention, repeated entry, failure retention/retry and success reset.
+The first transient check read native `name` properties unsupported by the
+helper; using its parsed name attributes passed without source/test changes
+for that harness issue. No tests were edited, and no browser automation,
+service startup or live operation ran. Native validation interaction, rendered
+fit, focus appearance, password-manager/device behavior and mobile/print output
+remain unverified. Asset version: `20261216-p26-password-1`. P01-P26 are complete;
+stop before P27. Plan/history remain locally Git-ignored; UserGuide and this
+handoff are tracked.
+
+## Completed P25 Account Requests
+
+P25 retains the ADMIN-only Account Requests route, Refresh, six columns,
+oldest-first ordering, primary/secondary reviewer context and shared date
+formatting. The Actions cell now uses normal table layout with a nested,
+wrapping group of consistently sized buttons and a 16px gap. The surrounding
+panel retains its clay top accent line on normal/hover states, with no hover
+shadow. Name now scrolls horizontally with the other columns; table headers
+remain sticky vertically. The shell remains the only page title.
+The final spacing follow-up gives the request table explicit column base
+widths: Name 320px, Login Email 320px, Assigned Role 144px, Reports To 240px,
+Requested 200px and Actions 216px. This gives longer names more room and
+tightens the surplus Reports To space. Existing horizontal scrolling remains.
+
+Approve/Reject accessible names and confirmations identify the employee and
+current login email shown in the row. A row-local guard disables both buttons
+during confirmation and the request, suppresses duplicate/opposite actions,
+restores controls on cancellation/error, and uses existing success feedback
+after the awaited list/badge refresh. The server still receives the original
+request ID; permission, identity/reviewer prerequisites, transactions and audit
+paths are unchanged. Prior P24 work remains preserved.
+
+`npm.cmd run check` passed (141 files/assets/paths/IDs), as did targeted
+Prettier, JavaScript syntax and diff checks. Existing focused checks passed:
+BrowserWorkflow account navigation/resolution 2/2, authorization 14/14, and
+employee/account approval integrity 10/10. Transient simulated-DOM assertions
+passed for both decisions: current-login identity, both reviewers, six cells,
+cancel without write, duplicate suppression, error recovery/retry, completion
+feedback and in-flight locking. The first transient attempt mocked global
+properties instead of Main.js's lexical api/showErr; rerunning at the existing
+fetch/AppErrors boundaries passed without application or test changes for that
+harness issue. No tests were edited; no browser automation, service startup or
+live operations ran. Rendered spacing, keyboard/focus, narrow layouts and print
+remain unverified. The final accent/Name-scroll correction passed the structural,
+targeted formatting and diff checks; behavior tests above preceded this CSS-only
+follow-ups. Asset version: `20261216-p25-account-requests-3`.
+P01-P25 are complete; stop before P26. The plan/history files under docs remain
+locally Git-ignored and need separate transfer across machines; UserGuide.md
+is tracked.
+
+## Completed P24 Accounts
+
+P23 Inbox is complete per the user's instruction. The user discarded the P23
+changes made in the preceding turn; they were not restored or revisited during
+P24.
+
+P24 Accounts keeps the existing ADMIN-only menu/API permission boundary and all
+six tab functions. Following the user's screenshot correction, the existing
+selector uses folder tabs labeled USER, OFFICER, HEAD, HR, ADMIN, ORG SETTINGS.
+One shared card contains the selected content. The existing Save button appears
+at its upper right for role tabs and beside the Incident Reviewers heading at
+the right for Org Settings. Tab switching moves that same button between two
+slots without replacing it, its handler, or staged state.
+Redundant tabpanel headings and Role columns are removed;
+the shell Manage Accounts heading remains. All role tables now use the same
+two-column reviewer field group with labels above inputs, no optional suffix,
+and a single-column stack below 700px. Suggestions are anchored to each field.
+The spacing follow-up adds explicit base widths for every column in all five
+role tables, including Name at 200px so it no longer absorbs all spare width:
+Login Email 224px, Reports To/Assigned Heads 200px, Status 88px, Created 156px,
+and a 432px assignment column (220px with stacked fields below 700px). Every
+reviewer input stays 200px wide across roles and breakpoints; cell side padding
+is 10px. HR retains its additional 88px Head HR column. Long text wraps.
+All columns, including Name, scroll horizontally together; only the header's
+vertical stickiness remains. Organization Settings starts with three responsive
+lookup-add groups at full available width. The existing help text follows the
+groups. A two-pixel divider with 24px spacing separates Incident Reviewers.
+Reviewer assignment drafts remain in the existing staging maps while changing
+tabs; lookup additions continue to preserve staged assignments. Print continues
+to hide the selector. Account Requests remains P25 and was not changed.
+
+Verification passed `npm.cmd run check` (141 files/assets/paths/IDs),
+the existing simulated-DOM Head HR save/retry check (1/1), and mocked
+ConfigurationIntegrity account save/rollback/authorization checks (3/3).
+For the latest correction, the existing Head HR save/retry check passed (1/1),
+and transient assertions passed 18 tab switches with one Save button, the same
+handler/enabled state, and retained reviewer drafts. The first transient check
+used the helper's simplified append behavior and reported a duplicate; enabling
+its existing enhanced DOM mode supplied normal node moves and passed. No test
+or application change was made to address that harness limitation.
+Targeted Prettier, JavaScript syntax, and `git diff --check` passed. No tests,
+server logic, or permissions changed. No browser automation or live operation
+ran. Rendered appearance, focus, responsive behavior, and end-to-end tab
+switching remain unverified. Asset version: `20261216-p24-accounts-4`.
+P01-P24 are complete; stop before P25.
+
 ## Completed P22 - Incident Management / Code of Conduct - December 16, 2026
 
 The matrix now has a visible **Corrective Action Matrix** heading and uses it as
