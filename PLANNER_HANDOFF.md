@@ -1,10 +1,120 @@
 # Planner and implementer handoff
 
-Updated December 15, 2026. This file preserves the user's workflow across chats.
+Updated December 16, 2026. This file preserves the user's workflow across chats.
 Follow AGENTS.md for project standards; inspect current code and Git status before
 relying on the dated implementation context below.
 
-## Current handoff - December 15, 2026
+## Pending overtime cutoff marking plan - December 16, 2026
+
+Ready for Luna: docs/OvertimeCutoffRowMarkingImplementationPlan.md. User confirmed
+all five decisions: GREEN = within cutoff; RED = did not reach cutoff. Employee
+My Submissions shows only the row shade, with no added labels, period/date info,
+legend, tooltip, columns, filters or analytics. HR may optionally mark during
+final approval and correct afterward; any current authorized HR can mark except
+their own form. Unmarked stays neutral. Changes are manual only, with no cutoff
+rollover or automatic recoloring. Only OT submitted after activation is eligible;
+older/pending-before-launch forms remain unchanged even if approved later.
+
+The plan uses separate cutoff metadata columns, with NULL for old/ineligible
+records and server-inserted UNMARKED only for newly submitted ot-slip. No backfill,
+payroll-period model or new settings machinery is required. Initial marking is
+atomic with final HR approval; later marking has its own permission/revision
+checks and audit without changing completed tasks, approvals or signed form_data.
+This is planning only: preserve all current uncommitted implementation work.
+The latest P21 completion below is authoritative; P22 remains paused. No Browser
+Use, test-file changes, live operations or service/database startup. The plan is
+Git-ignored and needs separate transfer when moving machines. Its final section
+contains the Luna prompt.
+Planning consistency, targeted plan formatting and git diff --check passed;
+no application checks or live/rendered verification were run by the planner.
+
+## Completed P21 - Incident Management / History — December 16, 2026
+
+The visible Incident History title has been removed, and Refresh now occupies
+the title's former left position. The existing search, IR number, closure-date
+and outcome filters share the established wrapping toolbar, with Apply/Clear
+grouped together. All six table columns are named, and the empty message says
+“No matching historical cases” because the archive also includes legacy
+workflow records. The panel retains an accessible name.
+
+USER and OFFICER retain the existing History navigation and server access check.
+HEAD, HR and ADMIN retain their existing Closed Review-to-Track route; no History
+sidebar entries were added. Legacy records continue in the read-only document
+dialog with existing evidence, signatures, timelines, audit reads and Print.
+Closed section-based cases continue through Track and its case-level access.
+No incident service, permission, stored history, evidence route, or test file
+changed. The shared style/theme/fragment-loader asset version is
+`20261216-p21-history-2`.
+
+Verification passed `npm.cmd run check` (141 files/assets/paths/IDs), targeted
+Prettier, `git diff --check`, BrowserWorkflow History role navigation (1/1),
+IncidentTracking scope/case-access checks (2/2), and current-workflow read
+dispatch (1/1). One focused LegacyIncidentConfidentiality historical read test
+failed at its existing `READ` audit assertion, matching the previously recorded
+failure in unchanged service code. No tests were edited. Browser/live
+verification was not used; rendered and responsive quality remain unverified.
+P21 is complete. P22 remains paused; stop before P22.
+
+## Completed P20 scoped correction - December 16, 2026
+
+Implemented docs/ReviewerOutcomeAndTaskTableCorrectionPlan.md. Review Requests
+keeps the same four status choices and four summary cards, and now opens on
+Pending for each authorized role. The chosen status persists through in-page
+refreshes, date changes, task updates and review actions; re-entry resets it to
+Pending.
+
+Review list rows and counts use a shared server-side classification derived from
+the existing authorized scope branches. HEAD uses immediate-stage outcomes; HR
+uses final HR outcomes; ALL prioritizes final HR context only for forms in its
+authorized HR branch. Both assigned immediate reviewers see the same outcome,
+with the saved signer and decision time shown as the actual actor. First-stage
+approval requires saved signing evidence. In immediate-review context, missing
+evidence cannot manufacture immediate approval; a final stored status without
+first-stage evidence remains Pending and shows Review evidence unavailable. HR
+final-context rows retain their saved final HR status. No stored history is
+repaired or inferred from current reviewer roles. Workflow state, actions,
+guards, assignments, permissions, signatures, notifications and audit history
+are preserved.
+
+Review filtering, displayed-status search and backlog ordering use the review
+outcome. Immediate approvals use head_signed_at for completed ordering. My
+Submissions and global status behavior remain unchanged. Existing summary scope
+and HR task-owner suppression are retained.
+
+Review Tasks now has nine aligned columns. Current Owner Time was removed from
+this table only; Total HR Time, per-owner timing data and ownership clocks remain.
+The table keeps its scroll/focus/sticky/frozen structure and 12px cell padding.
+It fills the available scroll-container width while retaining a 1520px minimum
+for its scoped columns (Reference 180px, Stage 100px, six informational columns
+160px each, Actions 280px). This preserves horizontal scrolling on narrower
+screens and uses the previously unused space on wider screens. Existing
+filters/cards and the remaining performance tables are unchanged. Incident Task
+Assignments has a separate sizing follow-up below. UserGuide.md was updated.
+
+Verification passed: npm.cmd run check (141 files/assets/paths/IDs), syntax
+checks for changed JavaScript, targeted Prettier, git diff --check, transient
+source/UI assertions, the Review Tasks action test, review-row test, and the
+Test.js scope/ADMIN-boundary checks. Focused baseline and final results were
+3/4 passing; the assigned-HR approval-view check fails at
+BrowserWorkflow.test.js:224 both before and after this change. No test files were
+changed. No browser automation, API/database startup, live SQL, or live
+operations were used. SQL and visual rendering remain unverified; manual
+role-specific, responsive and print checks remain. The full result is recorded
+in the scoped plan. P01-P20 remain complete. P21 was completed after this P20
+checkpoint; P22 remains paused. See the current P21 result above.
+
+## Incident Task Assignments spacing follow-up - December 16, 2026
+
+Applied the same fill-and-minimum-width treatment to Incident Task Assignments.
+Its table fills the available scroll-container width and retains a 1360px
+minimum, with scoped widths for IR Number (180px), Incident Title (300px), HR
+Reviewer (190px), Date Taken / Assigned (230px), Ownership (180px), and Actions
+(280px). The existing filter/action toolbar, scroll region, sticky header,
+frozen first column, and empty-row behavior remain unchanged. The change is
+limited to this table's column geometry. P21 was completed subsequently; P22
+remains paused.
+
+## Previous handoff - December 15, 2026 (superseded by P21 completion above)
 
 ### Completed Track follow-up - related reports and progress summaries
 

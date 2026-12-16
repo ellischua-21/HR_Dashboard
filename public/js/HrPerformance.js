@@ -351,12 +351,6 @@
       const timing = cell(row, '');
       if (task.takenMs != null) timing.appendChild(TaskUI.clock(task));
       else timing.textContent = 'Not Started';
-      const ownerTiming = cell(row, '');
-      if (task.takenMs != null)
-        ownerTiming.appendChild(
-          TaskUI.clock({ ...task, activeMs: task.ownerActiveMs })
-        );
-      else ownerTiming.textContent = 'Not Started';
       cell(
         row,
         task.lastActionMs == null
@@ -397,7 +391,7 @@
       body.appendChild(row);
     });
     if (!body.children.length)
-      AppUI.emptyRow(body, 10, 'No Review Tasks match the selected filters.');
+      AppUI.emptyRow(body, 9, 'No Review Tasks match the selected filters.');
   }
   function renderAssignments() {
     const body = byId('assignment-rows');

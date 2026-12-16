@@ -249,7 +249,15 @@ serial number or details.
 ### Review a form request
 
 1. Open **Forms → Review Requests**.
-2. Use status, form type, search, and submission-date filters to find the request.
+2. The status filter opens on **Pending** each time you enter Review Requests.
+   Within the page, your selection stays in place through Refresh, date changes,
+   task updates, and review actions. Leaving and re-entering selects **Pending**.
+   Filter by status, form type, search, or submission date to find the request.
+   For assigned immediate reviewers, **Pending** means the first review is
+   unfinished; either assigned reviewer can resolve it. A forwarded request stays
+   **Approved** in that review context and displays **For HR**, then **HR Approved**
+   or **HR Rejected** when HR finishes. In HR's combined queue, final HR work stays
+   **Pending** until HR decides it, even if that HR account signed the earlier stage.
 3. Select **View** and read the request. Each saved signature shows the signer’s
    name under its signature label when that name is available.
    HR must select **Take** before processing an HR task. ADMIN can review the first stage of forms explicitly assigned to them and their own assigned forms; HR-stage processing remains HR-only. ADMIN can also view requests and assign or reassign permitted HR tasks. If another
@@ -782,9 +790,9 @@ signatures before an HR takes it.
 - Time pauses while an incident awaits requested employee information, a hearing,
   or Management approval. It resumes when HR can act, and stops when the task is completed.
 - The timer continues correctly when the page is closed or the server restarts.
-- **Total HR Time** includes HR reviewers' recorded time; ADMIN activity is excluded. **Current Owner Time**
-  includes only the current reviewer's share. Time is a measure of workflow
-  turnaround, not a record of hours actively spent working on the item.
+- **Total HR Time** includes HR reviewers' recorded time; ADMIN activity is
+  excluded. Time is a measure of workflow turnaround, not a record of hours
+  actively spent working on the item.
 - Completion figures use the selected dates; current workload shows unresolved
   tasks now. Older reviews can appear in completion counts, but missing ownership
   and timing records are not guessed.

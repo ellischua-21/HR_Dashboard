@@ -143,6 +143,45 @@ function matchesFormFilters(form, status, search, templateKey = '') {
   return searchable.includes(search.toLocaleLowerCase());
 }
 
+function reviewStatusText(form) {
+  if (!form.review_context || !form.review_outcome)
+    return FormStatus.formatFormStatus(
+      form.status,
+      form.review_stage,
+      form.submitter_role,
+      FormStatus.workflowPolicy(form)
+    );
+  if (form.review_context === 'HR') {
+    if (form.review_outcome === 'PENDING') return 'For HR';
+    return form.review_outcome === 'APPROVED' ? 'HR Approved' : 'HR Rejected';
+  }
+  if (form.review_outcome === 'PENDING' && form.status !== 'PENDING')
+    return 'Review evidence unavailable';
+  if (form.review_outcome === 'PENDING')
+    return FormStatus.formatFormStatus(
+      form.status,
+      form.review_stage,
+      form.submitter_role,
+      FormStatus.workflowPolicy(form)
+    );
+  if (form.review_outcome === 'REJECTED') return 'Rejected';
+  if (form.status === 'PENDING') return 'For HR';
+  if (form.status === 'APPROVED') return 'HR Approved';
+  if (form.status === 'REJECTED') return 'HR Rejected';
+  return 'For HR';
+}
+
+function matchesReviewFormFilters(form, status, search, templateKey = '') {
+  const outcome = form.review_outcome || form.status;
+  if (status && outcome !== status) return false;
+  return matchesFormFilters(
+    { ...form, status: reviewStatusText(form) },
+    '',
+    search,
+    templateKey
+  );
+}
+
 function updateFormSummary(summary) {
   $('uf_total').textContent = String(summary.total);
   $('uf_pending').textContent = String(summary.pending);
@@ -1943,14 +1982,7 @@ function reviewRow(form) {
     userCell(formTemplate(form.template_key).title),
     userCell(form.applicant_name || form.user_email),
     userCell(userDate(form.submitted_at)),
-    userCell(
-      FormStatus.formatFormStatus(
-        form.status,
-        form.review_stage,
-        form.submitter_role,
-        FormStatus.workflowPolicy(form)
-      )
-    ),
+    userCell(reviewStatusText(form)),
     reviewReason
   );
   const actions = document.createElement('td');
@@ -1985,29 +2017,53 @@ function reviewRow(form) {
     taskActions.remove();
     details.appendChild(ownership);
   }
-  if (
-    form.status === 'PENDING' &&
-    form.review_stage === 'HR' &&
-    FormStatus.isAssignedReviewer(form, session.email) &&
-    ['OFFICER', 'HEAD', 'ADMIN'].includes(session.role)
-  ) {
-    details.appendChild(
-      document.createTextNode(
-        `Signed and forwarded to HR/Admin · ${form.head_signed_by || ''} ${userDate(form.head_signed_at)}`
-      )
+  const reviewDetails = [];
+  if (form.head_signed_by && form.head_signed_at) {
+    reviewDetails.push(
+      `Signed and forwarded by ${form.head_signed_by_name || form.head_signed_by} \u00b7 ${userDate(form.head_signed_at)}`
     );
-  } else {
+  }
+  if (!form.review_context || !form.review_outcome) {
     const reviewerAction =
       form.status === 'APPROVED'
         ? `Approved by ${form.reviewed_by_role === 'ADMIN' ? 'Admin' : 'HR'}: ${form.reviewed_by_name || 'HR/Admin'}`
         : form.status === 'REJECTED'
           ? `Rejected by ${form.reviewed_by_role === 'OFFICER' ? 'Officer' : form.reviewed_by_role === 'HEAD' ? 'Head' : form.reviewed_by_role === 'ADMIN' ? 'Admin' : 'HR'}: ${form.reviewed_by_name || 'reviewer'}`
           : form.reviewed_by_name;
-    const reviewDetails = document.createElement('span');
-    reviewDetails.textContent = [reviewerAction, userDate(form.reviewed_at)]
-      .filter(Boolean)
-      .join(' · ');
-    if (reviewDetails.textContent) details.appendChild(reviewDetails);
+    reviewDetails.push(
+      [reviewerAction, userDate(form.reviewed_at)]
+        .filter(Boolean)
+        .join(' \u00b7 ')
+    );
+  } else if (
+    form.review_context === 'HEAD' &&
+    form.review_outcome === 'PENDING' &&
+    form.status !== 'PENDING'
+  ) {
+    reviewDetails.push(
+      `Saved form status: ${FormStatus.titleCase(form.status)} \u00b7 ${form.reviewed_by_name || 'reviewer'} \u00b7 ${userDate(form.reviewed_at)}`
+    );
+  } else if (form.status === 'APPROVED' || form.status === 'REJECTED') {
+    const isHrOutcome =
+      form.review_context === 'HR' || form.review_outcome === 'APPROVED';
+    const decisionLabel =
+      form.status === 'APPROVED'
+        ? isHrOutcome
+          ? 'HR Approved'
+          : 'Approved'
+        : isHrOutcome
+          ? 'HR Rejected'
+          : 'Rejected';
+    reviewDetails.push(
+      `${decisionLabel} by ${form.reviewed_by_name || 'reviewer'} \u00b7 ${userDate(form.reviewed_at)}`
+    );
+  } else if (!reviewDetails.length && form.reviewed_by_name) {
+    reviewDetails.push(form.reviewed_by_name);
+  }
+  if (reviewDetails.length) {
+    const summary = document.createElement('span');
+    summary.textContent = reviewDetails.join(' \u00b7 ');
+    details.appendChild(summary);
   }
   actions.appendChild(section);
   row.appendChild(actions);
@@ -2338,10 +2394,15 @@ function renderFormsForReview() {
   };
   const submittedMs = (form) =>
     dateMs(form.submitted_at) ?? taskMs(form.task?.registeredMs);
-  const completedMs = (form) =>
-    dateMs(form.reviewed_at) ?? taskMs(form.task?.completedMs);
+  const completedMs = (form) => {
+    const reviewDecisionAt =
+      form.review_context === 'HEAD' && form.review_outcome === 'APPROVED'
+        ? form.head_signed_at
+        : form.reviewed_at;
+    return dateMs(reviewDecisionAt) ?? taskMs(form.task?.completedMs);
+  };
   const rank = (form) => {
-    if (form.status !== 'PENDING' || form.task?.state === 'COMPLETED') return 2;
+    if ((form.review_outcome || form.status) !== 'PENDING') return 2;
     return form.task?.state === 'WAITING' ||
       form.task?.state === 'ARCHIVED' ||
       form.task?.owner
@@ -2375,7 +2436,7 @@ function renderFormsForReview() {
     );
   };
   const forms = formsForReview
-    .filter((form) => matchesFormFilters(form, status, search, type))
+    .filter((form) => matchesReviewFormFilters(form, status, search, type))
     .sort(compareQueue);
   body.replaceChildren();
   if (!formsForReview.length) {
@@ -2763,7 +2824,10 @@ window.showPendingAnnouncements = showPendingAnnouncements;
 
 VIEWS['user-dashboard'] = guard(loadMyForms);
 VIEWS['user-forms'] = guard(loadMyForms);
-VIEWS['leave-requests'] = guard(() => loadFormsForReview('ALL'));
+VIEWS['leave-requests'] = guard(() => {
+  $('uf_review_status').value = 'PENDING';
+  return loadFormsForReview('ALL');
+});
 buildFormCatalog();
 $('uf_history_type').replaceChildren();
 fillFormTypeFilter($('uf_history_type'));

@@ -4171,14 +4171,7 @@ legend {
   max-width: none;
 }
 .incident-archive-filters {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, var(--filter-width)), 1fr)
-  );
-  gap: var(--toolbar-gap);
   margin: 16px 0;
-  align-items: end;
 }
 .incident-coc-columns {
   display: grid;
@@ -4777,7 +4770,18 @@ legend {
   min-width: 1180px;
 }
 .performance-tasks-table {
-  width: 1780px;
+  width: 100%;
+  min-width: 1520px;
+}
+.performance-tasks-table th:first-child,
+.performance-tasks-table td:first-child {
+  width: 180px;
+  min-width: 180px;
+}
+.performance-tasks-table th:nth-child(5),
+.performance-tasks-table td:nth-child(5) {
+  width: 100px;
+  min-width: 100px;
 }
 .performance-tasks-table .actions {
   margin: 0;
@@ -4801,7 +4805,37 @@ legend {
 }
 .performance-assignments-table {
   width: 100%;
-  min-width: 1020px;
+  min-width: 1360px;
+}
+.performance-assignments-table th:first-child,
+.performance-assignments-table td:first-child {
+  width: 180px;
+  min-width: 180px;
+}
+.performance-assignments-table th:nth-child(2),
+.performance-assignments-table td:nth-child(2) {
+  width: 300px;
+  min-width: 300px;
+}
+.performance-assignments-table th:nth-child(3),
+.performance-assignments-table td:nth-child(3) {
+  width: 190px;
+  min-width: 190px;
+}
+.performance-assignments-table th:nth-child(4),
+.performance-assignments-table td:nth-child(4) {
+  width: 230px;
+  min-width: 230px;
+}
+.performance-assignments-table th:nth-child(5),
+.performance-assignments-table td:nth-child(5) {
+  width: 180px;
+  min-width: 180px;
+}
+.performance-assignments-table th:last-child,
+.performance-assignments-table td:last-child {
+  width: 280px;
+  min-width: 280px;
 }
 .workflow-form {
   display: grid;

@@ -178,13 +178,13 @@
 </section>
 
 <section id="view-incident-history" class="view" hidden>
-  <section class="panel">
+  <section class="panel" aria-label="Incident history">
     <div class="account-heading">
       <button id="ir-history-refresh" class="ghost" type="button">
         Refresh
       </button>
     </div>
-    <form id="ir-history-filters" class="incident-archive-filters">
+    <form id="ir-history-filters" class="toolbar incident-archive-filters">
       <label>
         <span class="visually-hidden">Search incident history</span>
         <input
@@ -243,24 +243,26 @@
           <option value="CLOSED">Closed</option>
         </select></label
       >
-      <div class="actions">
+      <div class="toolbar-action-group">
         <button type="submit">Apply</button
         ><button id="ir-history-clear" type="button" class="ghost">
           Clear
         </button>
       </div>
     </form>
-    <p id="ir-history-empty" class="note" hidden>No matching closed cases.</p>
+    <p id="ir-history-empty" class="note" hidden>
+      No matching historical cases.
+    </p>
     <div class="tablewrap">
       <table>
         <thead>
           <tr>
-            <th>IR Number</th>
-            <th>Incident Title</th>
-            <th>Date Filed</th>
-            <th>Date Closed</th>
-            <th>Final Status or Outcome</th>
-            <th></th>
+            <th scope="col">IR Number</th>
+            <th scope="col">Incident Title</th>
+            <th scope="col">Date Filed</th>
+            <th scope="col">Date Closed</th>
+            <th scope="col">Final Status or Outcome</th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody id="ir-history-rows"></tbody>

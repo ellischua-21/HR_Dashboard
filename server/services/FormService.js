@@ -29,6 +29,7 @@ const {
 } = require('../utils/EmployeeIdentityLock');
 const { httpError } = require('../utils/HttpError');
 const { buildReviewScope } = require('./FormReviewScope');
+const { reviewOutcomeSql } = require('./FormReviewOutcome');
 const LeaveService = require('./LeaveService');
 const LeaveRules = require('./LeaveRules');
 const {
@@ -1139,21 +1140,46 @@ async function persistUserForm(
   }
 }
 
+function classifiedReviewRowsQuery(reviewScope, columns, joins = '') {
+  return `SELECT scoped_review.*, ${reviewOutcomeSql('scoped_review')} AS review_outcome
+    FROM (
+      SELECT ${columns}, ${reviewScope.reviewContextSql} AS review_context
+      FROM user_forms f${joins}
+      WHERE ${reviewScope.whereSql}
+    ) scoped_review`;
+}
+
 async function getFormReviewSummary(reviewer, scope = null, builtScope = null) {
   const reviewScope = builtScope || buildReviewScope(reviewer, scope);
   const ownedFilter =
     reviewer.role === 'HR'
-      ? " AND NOT EXISTS (SELECT 1 FROM hr_tasks t WHERE t.resource_type = 'FORM' AND t.resource_id = f.id AND t.phase = IF(f.review_stage = 'HEAD' AND (f.template_key NOT IN ('nexus-accountability', 'nexus-returns') OR JSON_UNQUOTE(JSON_EXTRACT(f.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_ASSIGNED')), 'HEAD', 'HR') AND t.owner_email IS NOT NULL AND LOWER(t.owner_email) <> LOWER(?))"
+      ? ` AND NOT EXISTS (
+          SELECT 1 FROM hr_tasks t
+          WHERE t.resource_type = 'FORM'
+            AND t.resource_id = scoped_review.id
+            AND t.phase = IF(
+              scoped_review.review_stage = 'HEAD'
+              AND (scoped_review.template_key NOT IN ('nexus-accountability', 'nexus-returns')
+                OR JSON_UNQUOTE(JSON_EXTRACT(scoped_review.form_data, '$._workflow.policy')) IN ('ADMIN_ASSIGNED', 'HR_ASSIGNED')),
+              'HEAD', 'HR'
+            )
+            AND t.owner_email IS NOT NULL
+            AND LOWER(t.owner_email) <> LOWER(?)
+        )`
       : '';
+  const summaryColumns = `f.id, f.template_key, f.form_data, f.status, f.review_stage,
+    f.head_signature, f.head_signed_by, f.head_signed_at,
+    f.head_reviewer_email, f.secondary_head_reviewer_email,
+    f.reviewed_by, f.reviewed_at`;
   const [[summary]] = await pool.execute(
     `SELECT COUNT(*) AS total,
-            COALESCE(SUM((${reviewScope.pendingSql})${ownedFilter}), 0) AS pending,
-            COALESCE(SUM(f.status = 'APPROVED'), 0) AS approved,
-            COALESCE(SUM(f.status = 'REJECTED'), 0) AS rejected
-     FROM user_forms f WHERE ${reviewScope.whereSql}`,
+            COALESCE(SUM((scoped_review.review_outcome = 'PENDING')${ownedFilter}), 0) AS pending,
+            COALESCE(SUM(scoped_review.review_outcome = 'APPROVED'), 0) AS approved,
+            COALESCE(SUM(scoped_review.review_outcome = 'REJECTED'), 0) AS rejected
+     FROM (${classifiedReviewRowsQuery(reviewScope, summaryColumns)}) scoped_review`,
     [
-      ...reviewScope.pendingValues,
       ...(ownedFilter ? [reviewer.email] : []),
+      ...reviewScope.reviewContextValues,
       ...reviewScope.whereValues
     ]
   );
@@ -1198,11 +1224,13 @@ async function listFormsForReview(req, scope = 'HR', filters = {}) {
   const dateClauses = [];
   const dateValues = [];
   if (dateFrom) {
-    dateClauses.push('f.submitted_at >= ?');
+    dateClauses.push('scoped_review.submitted_at >= ?');
     dateValues.push(`${dateFrom} 00:00:00`);
   }
   if (dateTo) {
-    dateClauses.push('f.submitted_at < DATE_ADD(?, INTERVAL 1 DAY)');
+    dateClauses.push(
+      'scoped_review.submitted_at < DATE_ADD(?, INTERVAL 1 DAY)'
+    );
     dateValues.push(`${dateTo} 00:00:00`);
   }
   const summary = await getFormReviewSummary(
@@ -1210,25 +1238,30 @@ async function listFormsForReview(req, scope = 'HR', filters = {}) {
     reviewScopeName,
     reviewScope
   );
+  const listColumns = `f.id, f.control_no, f.user_email, f.review_revision, u.role AS submitter_role,
+    COALESCE(NULLIF(applicant_employee.name, ''), NULLIF(u.full_name, ''), '') AS applicant_name,
+    f.template_key, f.form_data, f.status, f.review_stage, f.head_reviewer_email, f.secondary_head_reviewer_email,
+    f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature, f.submitted_at,
+    f.reviewed_by, f.reviewed_at, f.review_notes,
+    COALESCE(NULLIF(reviewer_employee.name, ''), NULLIF(reviewer.full_name, ''), '') AS reviewed_by_name,
+    COALESCE(NULLIF(head_signer_employee.name, ''), NULLIF(head_signer.full_name, ''), '') AS head_signed_by_name,
+    reviewer.role AS reviewed_by_role`;
+  const listJoins = `
+    LEFT JOIN user_roles u ON u.email = f.user_email
+    LEFT JOIN employees applicant_employee ON applicant_employee.record_id = u.employee_record_id
+    LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by
+    LEFT JOIN employees reviewer_employee ON reviewer_employee.record_id = reviewer.employee_record_id
+    LEFT JOIN user_roles head_signer ON head_signer.email = f.head_signed_by
+    LEFT JOIN employees head_signer_employee ON head_signer_employee.record_id = head_signer.employee_record_id`;
   const [rows] = await pool.execute(
-    `SELECT f.id, f.control_no, f.user_email, f.review_revision, u.role AS submitter_role,
-            COALESCE(NULLIF(applicant_employee.name, ''), NULLIF(u.full_name, ''), '') AS applicant_name,
-            f.template_key, f.form_data, f.status, f.review_stage, f.head_reviewer_email, f.secondary_head_reviewer_email,
-            f.head_signature, f.head_signed_by, f.head_signed_at, f.hr_signature, f.submitted_at,
-            f.reviewed_by, f.reviewed_at, f.review_notes,
-            COALESCE(NULLIF(reviewer_employee.name, ''), NULLIF(reviewer.full_name, ''), '') AS reviewed_by_name,
-            COALESCE(NULLIF(head_signer_employee.name, ''), NULLIF(head_signer.full_name, ''), '') AS head_signed_by_name,
-            reviewer.role AS reviewed_by_role
-     FROM user_forms f
-     LEFT JOIN user_roles u ON u.email = f.user_email
-     LEFT JOIN employees applicant_employee ON applicant_employee.record_id = u.employee_record_id
-     LEFT JOIN user_roles reviewer ON reviewer.email = f.reviewed_by
-     LEFT JOIN employees reviewer_employee ON reviewer_employee.record_id = reviewer.employee_record_id
-     LEFT JOIN user_roles head_signer ON head_signer.email = f.head_signed_by
-     LEFT JOIN employees head_signer_employee ON head_signer_employee.record_id = head_signer.employee_record_id
-     WHERE ${reviewScope.whereSql}${dateClauses.length ? ' AND ' + dateClauses.join(' AND ') : ''}
-     ORDER BY f.submitted_at ASC, f.id ASC`,
-    [...reviewScope.whereValues, ...dateValues]
+    `${classifiedReviewRowsQuery(reviewScope, listColumns, listJoins)}
+     ${dateClauses.length ? 'WHERE ' + dateClauses.join(' AND ') : ''}
+     ORDER BY scoped_review.submitted_at ASC, scoped_review.id ASC`,
+    [
+      ...reviewScope.reviewContextValues,
+      ...reviewScope.whereValues,
+      ...dateValues
+    ]
   );
   return {
     forms: await Tasks.attachForms(rows.map(parseForm), reviewer),

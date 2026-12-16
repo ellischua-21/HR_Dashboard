@@ -30,7 +30,7 @@ function buildReviewScope(reviewer, requestedScope = null) {
           ? ['USER', 'OFFICER', 'HEAD', 'HR', 'ADMIN']
           : ['HR'];
 
-  function addBranch(where, values, pendingStage) {
+  function addBranch(where, values, pendingStage, reviewContext) {
     if (pendingStage === 'HR_OR_NEXUS')
       where = `(${where}) AND (f.status <> 'PENDING' OR f.review_stage <> 'HR' OR ${firstReviewEligibleSql('f')})`;
     if (reviewer.role === 'ADMIN') {
@@ -42,7 +42,7 @@ function buildReviewScope(reviewer, requestedScope = null) {
       ) AND (${where})`;
       values = [reviewer.email, reviewer.email, reviewer.email, ...values];
     }
-    branches.push({ where, values, pendingStage });
+    branches.push({ where, values, pendingStage, reviewContext });
   }
 
   if (
@@ -59,6 +59,7 @@ function buildReviewScope(reviewer, requestedScope = null) {
     addBranch(
       `((f.template_key <> 'nexus-accountability' AND f.template_key <> 'nexus-returns') OR ${workflowPolicy} IN ('ADMIN_ASSIGNED', 'HR_ASSIGNED')) AND ${isHr ? 'f.user_email <> ? AND ' : ''}${assigned} AND ${submitterRole} IN (${submitterFilter}) AND (${submitterRole} <> 'HR' OR ${workflowPolicy} = 'HR_ASSIGNED') AND ${assignmentState} <> 'NEEDS_ASSIGNMENT'`,
       [...(isHr ? [reviewer.email] : []), reviewer.email, reviewer.email],
+      'HEAD',
       'HEAD'
     );
   }
@@ -71,11 +72,37 @@ function buildReviewScope(reviewer, requestedScope = null) {
     addBranch(
       `${hrQueueStageFilter} AND (${submitterRole} <> 'HR' OR ${workflowPolicy} IN ('HR_ASSIGNED', 'HR_DIRECT')) AND ${assignmentState} <> 'NEEDS_ASSIGNMENT'${excludeOwn ? ' AND f.user_email <> ?' : ''}`,
       excludeOwn ? [reviewer.email] : [],
-      'HR_OR_NEXUS'
+      'HR_OR_NEXUS',
+      'HR'
     );
   }
 
+  const reviewContextBranches = [...branches].sort(
+    (left, right) =>
+      (left.reviewContext === 'HR' ? 0 : 1) -
+      (right.reviewContext === 'HR' ? 0 : 1)
+  );
+  const reviewContexts = [
+    ...new Set(branches.map((branch) => branch.reviewContext))
+  ];
+  const reviewContextSql =
+    scope === 'HEAD'
+      ? "'HEAD'"
+      : scope !== 'ALL' || reviewContexts.length <= 1
+        ? `'${reviewContexts[0] || 'HR'}'`
+        : `CASE ${reviewContextBranches
+            .map(
+              (branch) =>
+                `WHEN (${branch.where}) THEN '${branch.reviewContext}'`
+            )
+            .join(' ')} ELSE 'HR' END`;
+
   return {
+    reviewContextSql,
+    reviewContextValues:
+      scope === 'ALL' && reviewContexts.length > 1
+        ? reviewContextBranches.flatMap((branch) => branch.values)
+        : [],
     whereSql: branches.length
       ? `(${branches.map((branch) => `(${branch.where})`).join(' OR ')})`
       : '1 = 0',
