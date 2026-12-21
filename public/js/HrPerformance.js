@@ -117,20 +117,116 @@
       summary.appendChild(el('li', 'No chart data for current filters.'));
     }
     if (!window.Chart) return;
+    const canvas = byId(`${id}-chart`);
+    const isMobile =
+      typeof window !== 'undefined' && window.innerWidth < 640;
+    const horizontal =
+      type === 'bar' &&
+      (id === 'completions' ? isMobile || labels.length > 6 : false);
+    const wrap = canvas?.parentElement;
+    if (wrap) {
+      wrap.style.height = horizontal
+        ? `${Math.max(220, labels.length * 44)}px`
+        : '';
+    }
+    const styledDatasets = datasets.map((dataset) => {
+      if (type === 'bar') {
+        return {
+          ...dataset,
+          borderRadius: 6,
+          maxBarThickness: 28,
+          minBarLength: 4
+        };
+      }
+      if (type === 'line') {
+        return {
+          ...dataset,
+          tension: 0.35,
+          borderWidth: 2.5,
+          pointRadius: labels.length <= 1 ? 5 : 3,
+          pointHoverRadius: 5,
+          fill: true,
+          backgroundColor: (ctx) => {
+            const chartObj = ctx.chart;
+            const { chartArea, ctx: c } = chartObj;
+            if (!chartArea) return 'rgba(37, 99, 235, 0.14)';
+            const grad = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+            const isTeal = String(dataset.borderColor).toLowerCase() === '#14b8a6';
+            grad.addColorStop(
+              0,
+              isTeal ? 'rgba(20, 184, 166, 0.2)' : 'rgba(37, 99, 235, 0.2)'
+            );
+            grad.addColorStop(1, 'rgba(37, 99, 235, 0)');
+            return grad;
+          }
+        };
+      }
+      return dataset;
+    });
+    const truncateTick = (val) => {
+      const text = String(val ?? '');
+      return text.length > 16 ? `${text.slice(0, 15)}…` : text;
+    };
     charts.set(
       id,
-      new Chart(byId(`${id}-chart`), {
+      new Chart(canvas, {
         type,
-        data: { labels, datasets },
+        data: { labels, datasets: styledDatasets },
         options: {
+          indexAxis: horizontal ? 'y' : 'x',
           animation: false,
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom' } },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'start',
+              labels: {
+                usePointStyle: true,
+                color: '#475569',
+                font: { size: 13 }
+              }
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              cornerRadius: 8,
+              padding: 10,
+              titleFont: { size: 13 },
+              bodyFont: { size: 13 }
+            }
+          },
           scales: {
+            x: {
+              grid: {
+                display: horizontal,
+                color: '#e2e8f0',
+                tickLength: 0
+              },
+              border: { display: false },
+              ticks: {
+                color: '#475569',
+                font: { size: 12 },
+                autoSkip: type === 'line'
+              }
+            },
             y: {
               beginAtZero: true,
-              ticks: { precision: type === 'line' ? 1 : 0 }
+              grid: {
+                display: !horizontal,
+                color: '#e2e8f0',
+                tickLength: 0
+              },
+              border: { display: false },
+              ticks: {
+                color: '#475569',
+                font: { size: 12 },
+                precision: type === 'line' ? 1 : 0,
+                callback: horizontal
+                  ? function (value) {
+                      return truncateTick(this.getLabelForValue(value));
+                    }
+                  : undefined
+              }
             }
           }
         }
@@ -153,12 +249,12 @@
       series(
         'Forms',
         rows.map((row) => row.forms),
-        '#a65138'
+        '#2563eb'
       ),
       series(
         'Incidents Reviewed',
         rows.map((row) => row.incidentsReviewed),
-        '#768758'
+        '#14b8a6'
       )
     ]);
     chart(
@@ -172,12 +268,12 @@
         series(
           'Forms',
           data.trend.map((row) => row.forms),
-          '#a65138'
+          '#2563eb'
         ),
         series(
           'Incidents Reviewed',
           data.trend.map((row) => row.incidents),
-          '#768758'
+          '#14b8a6'
         )
       ],
       'line'
@@ -186,12 +282,12 @@
       series(
         'Tasks Assigned',
         rows.map((row) => row.assigned),
-        '#a65138'
+        '#2563eb'
       ),
       series(
         'Tasks Waiting for Employee Response',
         rows.map((row) => row.waiting),
-        '#9b855e'
+        '#6366f1'
       )
     ]);
     const tasks = data.taskAnalytics.filter(
@@ -204,7 +300,7 @@
     chart(
       'stages',
       [...stages.keys()].map((stage) => FormStatus.titleCase(stage)),
-      [series('Tasks', [...stages.values()], '#768758')]
+      [series('Tasks', [...stages.values()], '#14b8a6')]
     );
     const age = [0, 0, 0, 0];
     tasks
@@ -224,7 +320,7 @@
     chart(
       'age',
       ['Up to 1 Workday', '1–3 Workdays', '3–5 Workdays', 'Over 5 Workdays'],
-      [series('Tasks', age, '#9b855e')]
+      [series('Tasks', age, '#6366f1')]
     );
     const daily = new Map();
     data.taskAnalytics
@@ -247,7 +343,7 @@
               daily.get(date).reduce((a, b) => a + b, 0) /
               daily.get(date).length
           ),
-          '#a65138'
+          '#2563eb'
         )
       ],
       'line'

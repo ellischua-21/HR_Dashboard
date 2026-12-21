@@ -667,16 +667,38 @@ function renderMyForms() {
   });
 }
 
+const FORM_CATALOG_ICONS = {
+  'leave-2026':
+    '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/>',
+  'authority-to-deduct':
+    '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  'nexus-no-in-out':
+    '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/><path d="m17 3 4 4"/>',
+  'official-business-trip':
+    '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  'ot-slip':
+    '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M12 2v3"/>',
+  'time-in-out':
+    '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="M8 2v4"/><path d="M16 2v4"/><circle cx="12" cy="16" r="2"/>',
+  'nexus-accountability':
+    '<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/>',
+  'nexus-returns':
+    '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/><path d="m16 18 2 2 4-4"/>',
+  default:
+    '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>'
+};
+
 function buildFormCatalog() {
   const catalog = $('uf_form_catalog');
   catalog.replaceChildren();
   FORM_TEMPLATES.forEach((template) => {
     const card = document.createElement('article');
     card.className = 'panel form-template';
+    card.dataset.template = template.key;
     const icon = document.createElement('span');
     icon.className = 'form-catalog-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = '▤';
+    icon.innerHTML = `<svg viewBox="0 0 24 24">${FORM_CATALOG_ICONS[template.key] || FORM_CATALOG_ICONS.default}</svg>`;
     const title = document.createElement('h2');
     title.textContent = template.title;
     const description = document.createElement('p');
@@ -691,6 +713,10 @@ function buildFormCatalog() {
       template.key === 'leave-2026'
         ? openLeaveForm()
         : openTemplateForm(template);
+    card.onclick = (event) => {
+      if (event.target.closest('button')) return;
+      open.click();
+    };
     actions.appendChild(open);
     card.append(icon, title, description, actions);
     catalog.appendChild(card);

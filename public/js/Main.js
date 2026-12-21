@@ -135,15 +135,80 @@ const FORM_NAV = [
   ['leave-requests', 'Review Requests', 'forms.review']
 ];
 const PALETTE = [
-  '#c86b4b',
-  '#6b8e23',
-  '#a75b43',
-  '#9b855e',
-  '#80571b',
-  '#4f6240',
-  '#526839',
-  '#79685b'
+  '#2563eb',
+  '#10b981',
+  '#f59e0b',
+  '#8b5cf6',
+  '#ef4444',
+  '#06b6d4',
+  '#6366f1',
+  '#64748b'
 ];
+const NAV_ICONS = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  'employee-dashboard': '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  register: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>',
+  employees: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  attendance: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
+  'leave-allowance': '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  assets: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
+  'employee-archive': '<polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>',
+  executive: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+  reports: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+  'hr-performance': '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+  audit: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  announcements: '<path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  'changelog-update': '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+  accounts: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  'account-requests': '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/>',
+  'account-settings': '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  'my-signature': '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
+  changelog: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+  'user-forms': '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  'user-dashboard': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+  'leave-requests': '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  'group-forms': '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
+  'group-employees': '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  'group-reports': '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
+  'group-incidents': '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  'group-accounts': '<circle cx="12" cy="8" r="4"/><path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>',
+  default: '<circle cx="12" cy="12" r="3"/>'
+};
+function createNavIcon(key) {
+  const span = document.createElement('span');
+  span.className = 'nav-icon';
+  span.setAttribute('aria-hidden', 'true');
+  const paths = NAV_ICONS[key] || NAV_ICONS.default;
+  span.innerHTML = `<svg viewBox="0 0 24 24">${paths}</svg>`;
+  return span;
+}
+function setupSidebarCollapse() {
+  const btn = $('sidebarCollapseBtn');
+  if (!btn) return;
+  const applyState = (collapsed) => {
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    btn.setAttribute(
+      'aria-label',
+      collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+    );
+    btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  };
+  try {
+    applyState(window.localStorage?.getItem('hr_sidebar_collapsed') === '1');
+  } catch {
+    applyState(false);
+  }
+  btn.onclick = () => {
+    const next = !document.body.classList.contains('sidebar-collapsed');
+    applyState(next);
+    try {
+      window.localStorage?.setItem('hr_sidebar_collapsed', next ? '1' : '0');
+    } catch {}
+    requestAnimationFrame(() => positionNavigationNotificationDots());
+  };
+}
 let charts = {},
   session = null;
 let activeIncidentCaseCount = 0;
@@ -192,6 +257,15 @@ function initializeLandingWelcome() {
   $('employee-greeting').textContent = parts[0]
     ? `Hello, ${parts[0]}!`
     : 'Hello!';
+  const dateEl = $('employee-greeting-date');
+  if (dateEl) {
+    dateEl.textContent = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    }).format(new Date());
+  }
   $('employee-avatar').textContent = parts
     .map((part) => part.charAt(0).toLocaleUpperCase())
     .slice(0, 2)
@@ -245,6 +319,7 @@ window.updateIncidentNotificationDot = (activeCount) => {
 
 async function init() {
   setupBackToTop();
+  setupSidebarCollapse();
   try {
     session = await api('getSession');
     if (session.error) {
@@ -270,9 +345,14 @@ async function init() {
         : NAV;
     const createNavLink = (n) => {
       const a = document.createElement('a');
-      a.textContent = n[1];
+      a.appendChild(createNavIcon(n[0]));
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'nav-label';
+      labelSpan.textContent = n[1];
+      a.appendChild(labelSpan);
       a.tabIndex = 0;
       a.dataset.id = n[0];
+      a.title = n[1];
       if (n[0] === 'leave-requests') {
         const count = document.createElement('span');
         count.id = 'hr-review-count';
@@ -325,9 +405,21 @@ async function init() {
       const group = document.createElement('details');
       group.className = isForms ? 'nav-group form-nav-group' : 'nav-group';
       const summary = document.createElement('summary');
+      const groupIconKey = isForms
+        ? 'group-forms'
+        : label === 'Employees'
+          ? 'group-employees'
+          : label === 'Reports'
+            ? 'group-reports'
+            : label === 'Incident Management'
+              ? 'group-incidents'
+              : 'group-accounts';
+      summary.appendChild(createNavIcon(groupIconKey));
       const title = document.createElement('span');
+      title.className = 'nav-label';
       title.textContent = label;
       summary.appendChild(title);
+      summary.title = label;
       const isAccounts = label === 'Manage Accounts';
       if (label === 'Incident Management' || isForms || isAccounts) {
         group.classList.add('notification-nav-group');
@@ -955,12 +1047,14 @@ function render(d) {
             data: data.map((x) => x.value),
             backgroundColor:
               c[2] === 'line'
-                ? '#6b8e23'
+                ? 'rgba(37, 99, 235, 0.14)'
                 : c[2] === 'doughnut'
                   ? PALETTE
-                  : '#c86b4b',
-            borderColor: '#6b8e23',
-            tension: 0.25
+                  : '#2563eb',
+            borderColor: c[2] === 'line' ? '#2563eb' : '#1d4ed8',
+            borderRadius: c[2] === 'bar' ? 6 : 0,
+            fill: c[2] === 'line',
+            tension: 0.3
           }
         ]
       },
@@ -970,12 +1064,48 @@ function render(d) {
         maintainAspectRatio: false,
         animation: false,
         plugins: {
-          legend: { display: c[2] === 'doughnut', position: 'bottom' }
+          legend: {
+            display: c[2] === 'doughnut',
+            position: 'top',
+            align: 'start',
+            labels: {
+              usePointStyle: true,
+              color: '#475569',
+              font: { size: 13 }
+            }
+          },
+          tooltip: {
+            backgroundColor: '#0f172a',
+            cornerRadius: 8,
+            padding: 10,
+            titleFont: { size: 13 },
+            bodyFont: { size: 13 }
+          }
         },
         scales:
           c[2] === 'doughnut'
             ? {}
-            : { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            : {
+                x: {
+                  grid: {
+                    display: horizontal,
+                    color: '#e2e8f0',
+                    tickLength: 0
+                  },
+                  border: { display: false },
+                  ticks: { color: '#475569', font: { size: 12 } }
+                },
+                y: {
+                  beginAtZero: true,
+                  grid: {
+                    display: !horizontal,
+                    color: '#e2e8f0',
+                    tickLength: 0
+                  },
+                  border: { display: false },
+                  ticks: { precision: 0, color: '#475569', font: { size: 12 } }
+                }
+              }
       }
     });
   });

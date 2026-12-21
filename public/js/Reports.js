@@ -289,9 +289,16 @@ function drawChart(id, type, data, horizontal) {
       datasets: [
         {
           data: data.map((x) => x.value),
-          backgroundColor: type === 'doughnut' ? PALETTE : '#c86b4b',
-          borderColor: '#6b8e23',
-          tension: 0.25
+          backgroundColor:
+            type === 'line'
+              ? 'rgba(37, 99, 235, 0.14)'
+              : type === 'doughnut'
+                ? PALETTE
+                : '#2563eb',
+          borderColor: type === 'line' ? '#2563eb' : '#1d4ed8',
+          borderRadius: type === 'bar' ? 6 : 0,
+          fill: type === 'line',
+          tension: 0.3
         }
       ]
     },
@@ -300,11 +307,49 @@ function drawChart(id, type, data, horizontal) {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
-      plugins: { legend: { display: type === 'doughnut', position: 'bottom' } },
+      plugins: {
+        legend: {
+          display: type === 'doughnut',
+          position: 'top',
+          align: 'start',
+          labels: {
+            usePointStyle: true,
+            color: '#475569',
+            font: { size: 13 }
+          }
+        },
+        tooltip: {
+          backgroundColor: '#0f172a',
+          cornerRadius: 8,
+          padding: 10,
+          titleFont: { size: 13 },
+          bodyFont: { size: 13 }
+        }
+      },
       scales:
         type === 'doughnut'
           ? {}
-          : { y: { beginAtZero: true, ticks: { precision: 0 } } }
+          : {
+              x: {
+                grid: {
+                  display: horizontal,
+                  color: '#e2e8f0',
+                  tickLength: 0
+                },
+                border: { display: false },
+                ticks: { color: '#475569', font: { size: 12 } }
+              },
+              y: {
+                beginAtZero: true,
+                grid: {
+                  display: !horizontal,
+                  color: '#e2e8f0',
+                  tickLength: 0
+                },
+                border: { display: false },
+                ticks: { precision: 0, color: '#475569', font: { size: 12 } }
+              }
+            }
     }
   });
 }

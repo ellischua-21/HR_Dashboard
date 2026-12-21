@@ -77,7 +77,13 @@
         </div>
       </section>
       <section class="panel employee-dashboard-card employee-assets-card">
-        <h2 class="employee-card-heading">Assets Owned</h2>
+        <h2 class="employee-card-heading">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="7" width="20" height="14" rx="2" />
+            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+          </svg>
+          Assets Owned
+        </h2>
         <p id="employee-assets-state" aria-live="polite">Loading assets…</p>
         <div id="employee-assets-tablewrap" class="tablewrap" hidden>
           <table class="employee-assets-table">
@@ -172,15 +178,17 @@
           </button>
         </div>
       </form>
-      <div class="employee-attendance-status-row">
-        <strong>Status</strong>
-        <div id="employee-attendance-status" aria-live="polite">—</div>
+      <div class="employee-attendance-summary-strip">
+        <p
+          id="employee-attendance-weekday"
+          class="employee-attendance-weekday"
+          aria-live="polite"
+        ></p>
+        <div class="employee-attendance-status-row">
+          <strong>Status</strong>
+          <div id="employee-attendance-status" aria-live="polite">—</div>
+        </div>
       </div>
-      <p
-        id="employee-attendance-weekday"
-        class="employee-attendance-weekday"
-        aria-live="polite"
-      ></p>
       <dl
         id="employee-daily-times"
         class="employee-daily-times"
