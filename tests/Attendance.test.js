@@ -1313,3 +1313,62 @@ test('only HR and ADMIN can access attendance, even when another role has emp.re
       'boolean'
     );
 });
+
+
+test('mobile app punches (clockInSource=3) merge with physical device scans in daily attendance', async () => {
+  const client = {
+    search: async () => ({
+      totalNum: 1,
+      recordList: [
+        {
+          deviceTime: '2026-12-19T17:00:00+08:00',
+          deviceName: 'PASO 1 (LOGISTICS)',
+          devSerialNo: 'DEV-1',
+          personInfo: {
+            baseInfo: {
+              firstName: 'Sample',
+              lastName: 'Employee',
+              personCode: 'E-300',
+              groupName: 'Logistics'
+            }
+          }
+        }
+      ]
+    }),
+    searchDailySummary: async () => ({
+      moreData: 0,
+      reportDataList: [
+        {
+          firstName: 'Sample',
+          lastName: 'Employee',
+          personCode: 'E-300',
+          groupName: 'Logistics',
+          date: '2026/12/19',
+          weekday: 6,
+          clockInTime: '07:51',
+          clockInSource: 3,
+          clockInArea: 'Dalisay',
+          clockOutTime: '17:00',
+          clockOutSource: 1
+        }
+      ]
+    })
+  };
+  const { loadAccountAttendance } = require('../server/services/AttendanceService');
+  const result = await loadAccountAttendance(client, {
+    dateFrom: '2026-12-19',
+    dateTo: '2026-12-19',
+    employee: ''
+  });
+  assert.equal(result.rows.length, 1);
+  const row = result.rows[0];
+  assert.equal(row.timeIn, '07:51');
+  assert.equal(row.timeOut, '17:00');
+  assert.deepEqual(
+    row.timeLogs.map((l) => [l.time, l.device]),
+    [
+      ['07:51', 'Mobile App (Dalisay)'],
+      ['17:00', 'PASO 1 (LOGISTICS)']
+    ]
+  );
+});

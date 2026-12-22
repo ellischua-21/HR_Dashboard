@@ -220,6 +220,56 @@ function normalizeRecords(data) {
   return rows;
 }
 
+function extractMobileSummaryEvents(data) {
+  if (!Array.isArray(data?.reportDataList)) return [];
+  const weekdays = [
+    'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday'
+  ];
+  const events = [];
+  for (const record of data.reportDataList) {
+    if (!record || typeof record !== 'object') continue;
+    const employeeNo = text(record.personCode);
+    const date = text(record.date).replaceAll('/', '-');
+    if (!employeeNo || !isValidDate(date)) continue;
+    const base = {
+      firstName: text(record.firstName),
+      lastName: text(record.lastName),
+      employeeNo,
+      department: text(record.groupName || record.fullPath),
+      date,
+      weekday:
+        typeof record.weekday === 'number' ? weekdays[record.weekday] || '' : '',
+      dataSource: 'Mobile App',
+      deviceSerialNo: ''
+    };
+    for (const [sourceKey, timeKey, areaKey] of [
+      ['clockInSource', 'clockInTime', 'clockInArea'],
+      ['clockOutSource', 'clockOutTime', 'clockOutArea']
+    ]) {
+      if (Number(record[sourceKey]) !== 3) continue;
+      const time = text(record[timeKey]);
+      if (minutesOfDay(time) === null) continue;
+      const area = text(record[areaKey]);
+      const timestamp = `${date}T${time.length === 5 ? `${time}:00` : time}+08:00`;
+      const when = manilaParts(timestamp);
+      events.push({
+        ...base,
+        time: when.time || time,
+        device: area ? `Mobile App (${area})` : 'Mobile App',
+        eventTimestamp: timestamp,
+        sortTime: when.sortTime
+      });
+    }
+  }
+  return events;
+}
+
 function normalizeDailySummaries(data) {
   if (!Array.isArray(data?.reportDataList)) {
     throw httpError(
@@ -479,6 +529,7 @@ async function loadAccountAttendance(client, query) {
     providerPage++;
   }
   const summaries = [];
+  const mobileEvents = [];
   providerPage = 1;
   let hasMoreSummaries = true;
   let summaryAvailable = false;
@@ -501,6 +552,7 @@ async function loadAccountAttendance(client, query) {
         );
       }
       summaries.push(...normalizeDailySummaries(data));
+      mobileEvents.push(...extractMobileSummaryEvents(data));
       hasMoreSummaries = Number(data.moreData) === 1;
       if (summaries.length >= MAX_PROVIDER_ROWS && hasMoreSummaries) {
         throw httpError(
@@ -513,6 +565,26 @@ async function loadAccountAttendance(client, query) {
     summaryAvailable = summaries.length > 0;
   } catch {
     summaries.length = 0;
+    mobileEvents.length = 0;
+  }
+  if (mobileEvents.length) {
+    const existingKeys = new Set(
+      allRows.map((row) =>
+        JSON.stringify([row.employeeNo, row.date, String(row.time || '').slice(0, 5)])
+      )
+    );
+    for (const event of mobileEvents) {
+      if (event.date < query.dateFrom || event.date > query.dateTo) continue;
+      const key = JSON.stringify([
+        event.employeeNo,
+        event.date,
+        String(event.time || '').slice(0, 5)
+      ]);
+      if (!existingKeys.has(key)) {
+        existingKeys.add(key);
+        allRows.push(event);
+      }
+    }
   }
   const summaryNamesByEmployeeDay = new Map();
   for (const summary of summaries) {
@@ -813,5 +885,6 @@ module.exports = {
   matchesStatusFilters,
   normalizeRecords,
   normalizeDailySummaries,
+  loadAccountAttendance,
   manilaParts
 };
