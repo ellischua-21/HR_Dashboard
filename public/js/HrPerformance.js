@@ -551,10 +551,58 @@
         'No Incident Task Assignments match the selected filters.'
       );
   }
-  async function load({
-    background = false,
-    preserveReportFilters = false
-  } = {}) {
+  function renderActiveUsers(result) {
+    const panel = byId('active-users-panel');
+    const body = byId('active-users-body');
+    const count = byId('active-users-count');
+    const note = byId('active-users-note');
+    if (!panel || !body || !count) return;
+    const users = Array.isArray(result?.users) ? result.users : [];
+    panel.hidden = false;
+    count.textContent = String(result?.count ?? users.length);
+    if (note && result?.windowMinutes) {
+      note.textContent = `Active within the last ${result.windowMinutes} minutes.`;
+    }
+    body.replaceChildren();
+    if (!users.length) {
+      const row = el('tr');
+      const cell = el('td', 'No active users right now.', 'note');
+      cell.colSpan = 4;
+      row.appendChild(cell);
+      body.appendChild(row);
+      return;
+    }
+    users.forEach((user) => {
+      const row = el('tr');
+      const nameText =
+        user.sessions > 1
+          ? `${user.fullName} (${user.sessions} sessions)`
+          : user.fullName;
+      const roleCell = el('td');
+      roleCell.appendChild(el('span', user.role || 'USER', 'badge'));
+      const seen = user.lastSeenAt
+        ? DateUtils.formatDateTime(user.lastSeenAt)
+        : 'Just now';
+      row.append(
+        el('td', nameText),
+        el('td', user.email || ''),
+        roleCell,
+        el('td', seen)
+      );
+      body.appendChild(row);
+    });
+  }
+  async function loadActiveUsers() {
+    if (session?.role !== 'ADMIN') return;
+    try {
+      const result = await apiBackground('getActiveUsers');
+      if (result && Array.isArray(result.users)) renderActiveUsers(result);
+    } catch {
+      // Ignore if mock/offline environment does not provide getActiveUsers.
+    }
+  }
+  async function load({ background = false, preserveReportFilters = false } = {}) {
+    loadActiveUsers();
     if (session?.role !== 'ADMIN')
       throw new Error('Only ADMIN can view HR performance.');
     if (background && anyFiltersBeingEdited()) return;
@@ -700,6 +748,10 @@
   };
   byId('refresh').onclick = () =>
     load().catch((error) => AppErrors.show(error.message));
+  const activeRefresh = byId('active-users-refresh');
+  if (activeRefresh) {
+    activeRefresh.onclick = () => loadActiveUsers();
+  }
   window.addEventListener('review-tasks-changed', () => {
     if (
       session?.role === 'ADMIN' &&

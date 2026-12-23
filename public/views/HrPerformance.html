@@ -54,6 +54,44 @@
     </div>
   </form>
   <div id="performance-kpis" class="performance-kpis"></div>
+  <section
+    id="performance-active-users-panel"
+    class="panel"
+    style="margin-bottom: 18px"
+    hidden
+  >
+    <div class="account-heading">
+      <h2>
+        Currently Logged-In Users
+        <span id="performance-active-users-count" class="badge ok">0</span>
+      </h2>
+      <div class="actions">
+        <button
+          id="performance-active-users-refresh"
+          class="ghost"
+          type="button"
+        >
+          Refresh
+        </button>
+      </div>
+    </div>
+    <p class="note" id="performance-active-users-note">
+      Active within the last 15 minutes.
+    </p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Email</th>
+            <th scope="col">Role</th>
+            <th scope="col">Last Active</th>
+          </tr>
+        </thead>
+        <tbody id="performance-active-users-body"></tbody>
+      </table>
+    </div>
+  </section>
   <div class="performance-charts">
     <section class="panel">
       <h2>Reviews By Reviewer</h2>

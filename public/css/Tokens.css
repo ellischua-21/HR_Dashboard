@@ -46,13 +46,17 @@
   --color-brand-hover: #1d4ed8;
   --color-brand-soft: #eff6ff;
   --color-brand-border: #bfdbfe;
-  --color-indigo: #6366f1;
-  --color-teal: #14b8a6;
+  --color-sidebar-bg: #0b132b;
+  --color-sidebar-surface: #131e3a;
+  --color-sidebar-text: #cbd5e1;
+  --color-sidebar-active: linear-gradient(90deg, #2563eb 0%, #1d4ed8 100%);
+  --color-indigo: #1e3a8a;
+  --color-teal: #0d9488;
   --color-chart-primary: #2563eb;
   --color-chart-teal: #14b8a6;
   --color-chart-indigo: #6366f1;
   --color-chart-grid: #e2e8f0;
-  --color-hero-gradient: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #4f46e5 100%);
+  --color-hero-gradient: linear-gradient(135deg, #0b132b 0%, #1e3a8a 55%, #1d4ed8 100%);
 
   --color-success: #047857;
   --color-success-soft: #ecfdf5;

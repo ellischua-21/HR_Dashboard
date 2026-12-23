@@ -4,7 +4,8 @@ const express = require('express');
 const session = require('express-session');
 const { pool, initializeDatabase } = require('./db/database');
 const { ROLE_PERMS } = require('./config/Permissions');
-const { getSession } = require('./middleware/Auth');
+const { getSession, requirePerm } = require('./middleware/Auth');
+const { httpError } = require('./utils/HttpError');
 const dashboard = require('./services/DashboardService');
 const employees = require('./services/EmployeeService');
 const attendance = require('./services/AttendanceService');
@@ -30,6 +31,32 @@ const { sendAttachment } = require('./utils/AttachmentResponse');
 
 const app = express();
 const port = Number(process.env.API_PORT || 3001);
+const ACTIVE_SESSION_WINDOW_MS = 15 * 60 * 1000;
+const activeSessions = new Map();
+
+function pruneActiveSessions(now = Date.now()) {
+  for (const [id, entry] of activeSessions) {
+    if (now - entry.lastSeenAt > ACTIVE_SESSION_WINDOW_MS) {
+      activeSessions.delete(id);
+    }
+  }
+}
+
+function touchActiveSession(req, sessionInfo = null) {
+  const sid = req.sessionID;
+  const email = sessionInfo?.email || req.session?.userEmail;
+  if (!sid || !email) return;
+  const now = Date.now();
+  const existing = activeSessions.get(sid);
+  activeSessions.set(sid, {
+    email,
+    loginEmail: sessionInfo?.login_email || existing?.loginEmail || email,
+    fullName: sessionInfo?.full_name || existing?.fullName || '',
+    role: sessionInfo?.role || existing?.role || '',
+    loggedInAt: existing?.loggedInAt || now,
+    lastSeenAt: now
+  });
+}
 const sessionSecret = process.env.SESSION_SECRET;
 if (!sessionSecret || sessionSecret.length < 32) {
   throw new Error(
@@ -106,13 +133,16 @@ app.post('/api/login', async (req, res, next) => {
       req.session.regenerate((error) => (error ? reject(error) : resolve()))
     );
     req.session.userEmail = user.email;
-    res.json(await getSession(req));
+    const sessionData = await getSession(req);
+    touchActiveSession(req, sessionData);
+    res.json(sessionData);
   } catch (error) {
     next(error);
   }
 });
 
 app.post('/api/logout', (req, res, next) => {
+  activeSessions.delete(req.sessionID);
   req.session.destroy((error) => {
     if (error) return next(error);
     res.clearCookie('hr_dashboard_session', {
@@ -132,7 +162,47 @@ const methods = {
   getHrPerformance: (req, filters) => performance.getDashboard(req, filters),
   getPerformanceForm: (req, id) => userForms.getPerformanceForm(req, id),
   getReviewTaskHistory: (req, id) => performance.history(req, id),
-  getSession: (req) => getSession(req),
+  getSession: async (req) => {
+    const data = await getSession(req);
+    if (data && !data.error) touchActiveSession(req, data);
+    return data;
+  },
+  getActiveUsers: async (req) => {
+    const user = await requirePerm(req, 'admin.manage');
+    if (user.role !== 'ADMIN') {
+      throw httpError('Only Admin can view active users.', 403);
+    }
+    const now = Date.now();
+    pruneActiveSessions(now);
+    const byEmail = new Map();
+    for (const entry of activeSessions.values()) {
+      const current = byEmail.get(entry.email);
+      if (!current) {
+        byEmail.set(entry.email, { ...entry, sessions: 1 });
+      } else {
+        current.sessions += 1;
+        current.loggedInAt = Math.min(current.loggedInAt, entry.loggedInAt);
+        current.lastSeenAt = Math.max(current.lastSeenAt, entry.lastSeenAt);
+        if (!current.fullName && entry.fullName) current.fullName = entry.fullName;
+        if (!current.role && entry.role) current.role = entry.role;
+      }
+    }
+    const users = [...byEmail.values()]
+      .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+      .map((entry) => ({
+        email: entry.loginEmail || entry.email,
+        fullName: entry.fullName || entry.loginEmail || entry.email,
+        role: entry.role,
+        sessions: entry.sessions,
+        loggedInAt: new Date(entry.loggedInAt).toISOString(),
+        lastSeenAt: new Date(entry.lastSeenAt).toISOString()
+      }));
+    return {
+      count: users.length,
+      windowMinutes: Math.round(ACTIVE_SESSION_WINDOW_MS / 60000),
+      users
+    };
+  },
   getMySavedSignature: (req) => signatures.getMySavedSignature(req),
   saveMySavedSignature: (req, signature) =>
     signatures.saveMySavedSignature(req, signature),
@@ -362,6 +432,9 @@ app.post('/api/:method', async (req, res, next) => {
     if (req.params.method.endsWith('MySavedSignature'))
       res.setHeader('Cache-Control', 'no-store, private');
     const args = Array.isArray(req.body.args) ? req.body.args : [];
+    if (req.session?.userEmail && req.params.method !== 'getSession') {
+      touchActiveSession(req);
+    }
     res.json(await method(req, ...args));
   } catch (error) {
     next(error);
